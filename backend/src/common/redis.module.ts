@@ -6,7 +6,7 @@ import { Permission } from './permissions';
 export const redisClient = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
 
 // Role → permission seeding (matches db/schema.sql role_permissions)
-const ROLE_PERMISSIONS: Record<string, Permission[]> = {
+export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   SUPER_ADMIN: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read',
     'visitor.create', 'visitor.blacklist', 'checkin.execute', 'checkout.execute', 'branch.manage',
     'branch.emergency.set', 'role.assign', 'report.read', 'audit.read', 'screening.manage'],

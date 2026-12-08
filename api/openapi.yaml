@@ -455,7 +455,7 @@ paths:
           application/json:
             schema:
               type: object
-                required: [visitIds]
+              required: [visitIds]
               properties:
                 visitIds: {type: array, items: {type: string, format: uuid}}
                 assemblyPoint: {type: string}

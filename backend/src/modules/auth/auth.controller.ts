@@ -1,8 +1,16 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { Public } from '../../common/public.decorator';
+import { RequirePermissions } from '../../common/guards/permissions.guard';
+
+function loginRateLimit() {
+  const configured = Number(process.env.LOGIN_RATE_LIMIT);
+  const valid = Number.isSafeInteger(configured) && configured > 0;
+  if (process.env.NODE_ENV === 'development') return valid ? configured : 20;
+  return valid ? Math.min(configured, 5) : 5;
+}
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -10,10 +18,9 @@ export class AuthController {
   constructor(private auth: AuthService) {}
 
   @Public()
-  // Strict by default (5/min); relaxed only for local dev via env.
-  // Decorator args are evaluated at import time, after env is loaded.
-  @Throttle({ default: { limit: Number(process.env.LOGIN_RATE_LIMIT ?? (process.env.NODE_ENV === 'development' ? 20 : 5)), ttl: 60_000 } })
+  @Throttle({ default: { limit: loginRateLimit(), ttl: 60_000 } })
   @Post('login')
+  @HttpCode(200)
   login(@Body() b: { email: string; password: string }) {
     return this.auth.login(b.email, b.password);
   }
@@ -30,10 +37,12 @@ export class AuthController {
   refresh(@Body() b: { refreshToken: string }) { return this.auth.refresh(b.refreshToken); }
 
   @ApiBearerAuth()
+  @RequirePermissions()
   @Post('logout')
   logout(@Body() b: { refreshToken: string }) { return this.auth.logout(b.refreshToken); }
 
   @ApiBearerAuth()
+  @RequirePermissions()
   @Get('me')
   me() { return { ok: true }; }
 }

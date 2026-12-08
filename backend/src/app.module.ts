@@ -24,7 +24,7 @@ import { HealthController } from './modules/health.controller';
 @Module({
   imports: [
     ConfigModule,
-    JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET, signOptions: { expiresIn: 900, issuer: 'hal-vms' } }),
+    JwtModule.register({ global: true, secret: AppConfig.jwt.accessSecret, signOptions: { expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer } }),
     ScheduleModule.forRoot(),
     // Redis-backed sliding-window rate limit; stricter buckets set on auth endpoints.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 600 }]),

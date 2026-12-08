@@ -7,7 +7,7 @@
     "start": "nest start",
     "start:worker": "IS_WORKER=true nest start",
     "seed": "node scripts/seed.mjs",
-    "test": "jest",
+    "test": "jest --preset ts-jest",
     "test:e2e": "jest --config test/jest-e2e.json",
     "migration:run": "typeorm migration:run -d dist/config/data-source.js",
     "lint": "eslint src"

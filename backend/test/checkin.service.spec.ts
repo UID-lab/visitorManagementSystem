@@ -1,3 +1,5 @@
+jest.mock('../src/common/redis.module', () => ({ redisClient: { get: jest.fn() } }));
+
 import { CheckinService } from '../src/modules/checkin/checkin.service';
 
 /**

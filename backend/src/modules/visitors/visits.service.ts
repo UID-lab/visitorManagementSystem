@@ -1,4 +1,4 @@
-import { Injectable, UnprocessableEntityException, ConflictException } from '@nestjs/common';
+import { Injectable, UnprocessableEntityException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { createHmac, createHash, randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
@@ -70,10 +70,20 @@ export class VisitsService {
   }
 
   async createVisit(tenantId: string, input: CreateVisitInput): Promise<{ visit: Visit; qrToken: string }> {
-    if (input.scheduledEnd <= input.scheduledStart)
+    const scheduledStart = new Date(input.scheduledStart);
+    const scheduledEnd = new Date(input.scheduledEnd);
+    if (!(scheduledEnd > scheduledStart))
       throw new UnprocessableEntityException('End must be after start');
 
     return this.ds.transaction(async (em) => {
+      const host = await em.query(
+        `SELECT u.id FROM users u JOIN user_roles ur ON u.id = ur.user_id
+         JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
+         WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
+           AND r.code = 'HOST' AND u.is_active = TRUE`,
+        [input.hostUserId, tenantId, input.branchId, tenantId],
+      );
+      if (!host.length) throw new ForbiddenException('Host must be active at the visit branch');
       const visitor = await this.resolveVisitor(tenantId, input.visitor);
       const screen = await this.screening.screen(tenantId, visitor);
       if (screen.matchType === 'BLACKLIST') throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: screen.detail });
@@ -81,13 +91,13 @@ export class VisitsService {
       const visit = await em.save(Visit, {
         id: randomUUID(), tenantId, branchId: input.branchId, visitorId: visitor.id,
         hostUserId: input.hostUserId, purpose: input.purpose, source: input.source ?? 'WALK_IN',
-        scheduledStart: input.scheduledStart, scheduledEnd: input.scheduledEnd,
+        scheduledStart, scheduledEnd,
         status: 'PENDING_APPROVAL', approvalPolicy: input.approvalPolicy ?? 'HOST_ONLY',
         noOfPersons: input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
 
       // Resolve approval plan; AUTO rules can approve immediately.
-      const plan = await this.approvalPlan.build(visit, visitor, screen);
+      const plan = await this.approvalPlan.build(visit, visitor, screen, em);
       // HOST_ONLY: host creating the visit implicitly approves it → INVITED.
       // HOST_THEN_APPROVER / APPROVER_ONLY: needs an explicit decision → PENDING_APPROVAL.
       // AUTO: rule fired → APPROVED.
@@ -99,11 +109,11 @@ export class VisitsService {
         visit.status = 'PENDING_APPROVAL';
       }
 
-      const qrToken = this.signQr(visit.id, input.scheduledEnd);
+      const qrToken = this.signQr(visit.id, scheduledEnd);
 
       // Async side effects — queued, never blocking:
       await this.queue.enqueueScreening(visit.id);        // full re-screen
-      if (input.source !== 'WALK_IN')
+      if (visit.source === 'PRE_REG')
         await this.queue.enqueueInvite(visit.id, qrToken); // email + SMS with QR
 
       await em.update(Visit, visit.id, { status: visit.status });

@@ -1,9 +1,19 @@
 import { CanActivate, ExecutionContext, Injectable, SetMetadata, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { RedisService } from '../redis.module';
+import { RedisService, ROLE_PERMISSIONS } from '../redis.module';
 import { AuthedUser } from '../auth.types';
 import { Permission } from '../permissions';
+
+export function assertResourcePermission(
+  user: AuthedUser, tenantId: string, branchId: string, permission: Permission,
+) {
+  const allowed = user.tenantId === tenantId && user.roles.some((role) =>
+    role.roleCode === 'SUPER_ADMIN'
+    || (role.branchId === branchId && ROLE_PERMISSIONS[role.roleCode]?.includes(permission)),
+  );
+  if (!allowed) throw new ForbiddenException('You cannot perform this action for the resource branch');
+}
 
 export const PERMISSIONS_KEY = 'permissions';
 export const RequirePermissions = (...perms: Permission[]) => SetMetadata(PERMISSIONS_KEY, perms);
@@ -27,7 +37,7 @@ export class PermissionsGuard implements CanActivate {
       ctx.getHandler(),
       ctx.getClass(),
     ]);
-    if (!required?.length) return true; // @Public routes skip this guard too
+    if (!required) return true; // Routes without a permission declaration handle public access.
 
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthedUser }>();
     const user = req.user;
@@ -37,9 +47,11 @@ export class PermissionsGuard implements CanActivate {
 
     const branchId = (req.params.branchId || req.query.branchId || req.body?.branchId) as string | undefined;
 
+    if (required.length === 0) return true;
+
     // Load role→permission mapping (cache keyed by role code, TTL 5 min)
     const allPerms = await Promise.all(
-      user.roles.map(async (r) => {
+      user.roles.filter((role) => !branchId || role.branchId === branchId).map(async (r) => {
         const cached = await this.redis.get(`rbac:${r.roleCode}`);
         if (cached) return JSON.parse(cached) as Permission[];
         // In production this is a DB query on role_permissions; seeded from code.

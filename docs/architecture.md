@@ -96,7 +96,7 @@ flowchart TB
 ### D11 — HOST_ONLY approval semantics
 - **Decision**: a visit with `approvalPolicy = HOST_ONLY` created by a host starts as **INVITED** with zero approval steps; the act of pre-registering is the host's approval. Check-in accepts both INVITED and APPROVED.
 - **Why**: HOST_ONLY would otherwise require the host to approve a request they just made — pure ceremony, and it blocks the gate for no security gain. Explicit steps (HOST_THEN_APPROVER, APPROVER_ONLY) still gate visits where a second party must consent.
-- **Trade-off**: reception cannot create a HOST_ONLY visit "on behalf of" a host without it becoming instantly invitable; if that matters, reception must use HOST_THEN_APPROVER.
+- **Walk-ins**: the local reception flow defaults to `HOST_ONLY` and can issue a QR immediately. Use `HOST_THEN_APPROVER` when a separate host decision is required.
 
 ### D6 — Personal data minimization and retention as first-class
 - **Why**: DPDP/GDPR. ID documents and photos in S3 with SSE-KMS, per-object lifecycle (auto-delete after retention window, default 365 days, configurable per branch), purpose-scoped signed URLs (5-minute TTL), audit of every read of a document. Visitor rows pseudonymized on retention expiry (kept for aggregate stats), not hard-deleted, except on erasure request where supported.

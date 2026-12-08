@@ -1,78 +1,41 @@
-import { useEffect, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
-/**
- * Emergency roll-call (D9). Data source: /emergency/:branchId/presence —
- * a single indexed read. Live updates via a branch-scoped WebSocket; a
- * 10s poll is the fallback when the socket is down. Marking people
- * accounted-for is idempotent, so taps on flaky Wi-Fi are safe.
- */
+interface PresentVisitor {
+  visit_id: string;
+  visitor_name: string;
+  host_name: string;
+  badge_no: string;
+  since: string;
+}
+
 export function EmergencyRollCall() {
   const branchId = 'branch-blr';
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-
   const presence = useQuery({
     queryKey: ['rollcall', branchId],
-    queryFn: () => api.get(`/emergency/${branchId}/presence`).then((r) => r.data),
-    refetchInterval: 10_000, // WS fallback
+    queryFn: () => api.get<PresentVisitor[]>(`/checkin/emergency/${branchId}/presence`).then(({ data }) => data),
+    refetchInterval: 10_000,
   });
-
-  useEffect(() => {
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://api/v1/ws/branch/${branchId}`);
-    ws.onmessage = (m) => {
-      if (JSON.parse(m.data).type === 'presence.updated') presence.refetch();
-    };
-    return () => ws.close();
-  }, [branchId]);
-
-  const mark = useMutation({
-    mutationFn: (visitIds: string[]) => api.post(`/emergency/${branchId}/rollcall`, { visitIds, assemblyPoint: 'Front lawn' }),
-  });
-
-  const rows = (presence.data?.entries ?? []) as any[];
-  const accounted = rows.filter((r) => r.accounted).length;
+  const rows = presence.data ?? [];
 
   return (
-    <div className={`min-h-screen p-6 ${presence.data?.emergencyMode ? 'bg-red-900' : 'bg-gray-900'} text-white`}>
-      <header className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-bold">EMERGENCY ROLL-CALL — Bengaluru</h1>
-        <div className="text-xl">
-          Inside: <b>{presence.data?.totalInside ?? rows.length}</b> · Accounted: <b className="text-green-400">{accounted}</b>
-        </div>
-      </header>
-
-      <button
-        className="mb-4 px-6 py-3 rounded font-bold bg-green-700 disabled:opacity-50"
-        disabled={selected.size === 0 || mark.isPending}
-        onClick={() => { mark.mutate([...selected]); setSelected(new Set()); }}>
-        Mark {selected.size} accounted (at Front lawn)
-      </button>
-
-      <table className="w-full text-lg">
-        <thead><tr className="border-b">
-          <th>Name</th><th>Company</th><th>Host</th><th>Inside since</th><th>Accounted</th><th>Pick</th>
-        </tr></thead>
+    <main className="min-h-screen space-y-4 bg-gray-900 p-6 text-white">
+      <h1 className="text-3xl font-bold">Current presence — Bengaluru</h1>
+      <p>Inside: {rows.length}. Evacuation marking is unavailable.</p>
+      {presence.isError && <p role="alert">Could not load branch presence.</p>}
+      <table className="w-full text-left">
+        <thead><tr className="border-b"><th>Visitor</th><th>Host</th><th>Badge</th><th>Inside since</th></tr></thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.visit_id} className={`border-b ${r.accounted ? 'bg-green-900/40' : ''}`}>
-              <td className="py-3 font-semibold">{r.visitor_name}</td>
-              <td>{r.company}</td>
-              <td>{r.host_name}</td>
-              <td>{new Date(r.since).toLocaleTimeString()}</td>
-              <td>{r.accounted ? '✔' : '—'}</td>
-              <td><input type="checkbox" checked={selected.has(r.visit_id)}
-                onChange={() => toggle(selected, setSelected, r.visit_id)} className="w-6 h-6" /></td>
+          {rows.map((visitor) => (
+            <tr key={visitor.visit_id} className="border-b">
+              <td className="py-3">{visitor.visitor_name}</td>
+              <td>{visitor.host_name}</td>
+              <td>{visitor.badge_no}</td>
+              <td>{new Date(visitor.since).toLocaleTimeString()}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </main>
   );
-}
-
-function toggle(set: Set<string>, setSelected: (s: Set<string>) => void, id: string) {
-  const next = new Set(set);
-  next.has(id) ? next.delete(id) : next.add(id);
-  setSelected(next);
 }
