@@ -615,7 +615,7 @@ flowchart LR
 
 ### Gate scanner
 
-`SecurityCheckInOut → scanner or token form → badge and presence table`. A React Query read fetches `GET /v1/checkin/emergency/branch-blr/presence` initially and every 15 seconds. Camera scan or paste sends `POST /v1/checkin/qr` with `gate-blr-main` and refreshes presence. `OUT` sends checkout and refetches. Local React state holds the token, badge, and error. Printing opens a browser window. [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx)
+`SecurityCheckInOut → scanner or token form → badge and presence table`. A React Query read fetches `GET /v1/checkin/emergency/branch-blr/presence` initially and every 15 seconds. Camera scan or paste sends `POST /v1/checkin/qr` with `gate-blr-main` and refreshes presence. `Check out` sends checkout and refetches. Local React state holds the token, badge, and error. Printing opens a browser window. [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx)
 
 ```mermaid
 flowchart LR
@@ -623,7 +623,7 @@ flowchart LR
   B --> C["Scan or paste token"]
   C --> D["Check in and refresh list"]
   D --> E["Optional badge print"]
-  D --> F["Choose OUT"]
+  D --> F["Choose Check out"]
   F --> G["Check out and refresh list"]
 ```
 

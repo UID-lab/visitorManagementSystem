@@ -202,7 +202,7 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 
 1. Sign in as `host.ravi@hal.example.com`. Choose **Pre-register a visitor**, select Bengaluru, provide the visitor and a time window, and keep the host-only policy. The form returns a QR for manual sharing.
 2. Switch to `reception.blr@hal.example.com`. Choose **Register a walk-in**, enter the visitor, and use `branch-blr` with `user-host-ravi`. Submit for a separate QR. This flow does not verify an ID or phone.
-3. Switch to `security.blr@hal.example.com`. Open **Check in or check out**, scan either QR from another display or paste its token, and check in. The gate displays a badge and lists the visitor inside. Select **OUT** to clear presence.
+3. Switch to `security.blr@hal.example.com`. Open **Check in or check out**, scan either QR from another display or paste its token, and check in. The gate displays a badge and lists the visitor inside. Select **Check out** to clear presence.
 
 **curl**
 
