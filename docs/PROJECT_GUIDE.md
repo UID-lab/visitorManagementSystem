@@ -696,12 +696,12 @@ flowchart LR
 
 ### CI/CD
 
-Continuous integration and delivery (CI/CD) is the automated check and deployment pipeline. The workflow listens for pushes to `main` and `develop` and for pull requests. It plans to build and push to Elastic Container Registry (ECR) using an OpenID Connect (OIDC) assumed role. The lint package/config, build and seed setup before integration, frontend test setup, deployment helper files, and actual frontend deploy step are incomplete. The main-branch k6 smoke is configured for 100 virtual users, while the standalone script defaults to 500. [Workflow](../.github/workflows/ci.yml) · [Backend package](../backend/package.json) · [Frontend package](../frontend/package.json) · [Load script](../k6/load-test.js)
+Continuous integration and delivery (CI/CD) is the automated check and deployment pipeline. The workflow listens for pushes to `main` and `develop` and for pull requests. It plans to build and push to Elastic Container Registry (ECR) using an OpenID Connect (OIDC) assumed role. The workflow checks backend lint and types, builds the API before migrating and seeding the integration database, and builds the frontend. The frontend has no automated test suite. Deployment helper files and the frontend deploy step are incomplete. The main-branch k6 smoke is configured for 100 virtual users, while the standalone script defaults to 500. [Workflow](../.github/workflows/ci.yml) · [Backend package](../backend/package.json) · [Frontend package](../frontend/package.json) · [Load script](../k6/load-test.js)
 
 ```mermaid
 flowchart LR
   T["Push or pull request"] --> L["Lint and typecheck"]
-  L --> V["Migrate and test"]
+  L --> V["Build, migrate, seed, and test"]
   L --> S["Dependency audit and Trivy"]
   V --> E["Push only: build and push to ECR"]
   S --> E
