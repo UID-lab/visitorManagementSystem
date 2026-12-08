@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircleOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from '@ant-design/icons';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
 import { api } from '../../lib/api';
 import { Callout, Field, PageHeader, Panel } from '../../ui/components';
 import { PresenceTable, type PresentVisitor } from '../../ui/PresenceTable';
@@ -42,7 +42,9 @@ export function SecurityCheckInOut() {
   useEffect(() => () => {
     const scanner = scannerRef.current;
     scannerRef.current = null;
-    if (scanner?.isScanning) void scanner.stop().catch(() => undefined);
+    if (scanner?.getState() === Html5QrcodeScannerState.SCANNING) {
+      void scanner.stop().catch(() => undefined);
+    }
   }, []);
 
   const startScanner = async () => {
@@ -66,7 +68,7 @@ export function SecurityCheckInOut() {
         doCheckIn.mutate(decoded);
       }, () => {});
       if (scannerRef.current === scanner) setCamera('active');
-      else if (scanner.isScanning) await scanner.stop();
+      else await scanner.stop();
     } catch {
       if (scannerRef.current !== scanner) return;
       scannerRef.current = null;
