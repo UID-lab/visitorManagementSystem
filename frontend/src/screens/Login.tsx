@@ -1,5 +1,7 @@
 import axios from 'axios';
 import { FormEvent, useState } from 'react';
+import { ArrowRightOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
+import { Brand, Callout } from '../ui/components';
 
 export function Login() {
   const [error, setError] = useState('');
@@ -31,18 +33,38 @@ export function Login() {
   }
 
   return (
-    <main className="mx-auto max-w-md p-8">
-      <h1 className="mb-6 text-2xl font-bold text-hal-blue">Sign in to HAL Visitor Management</h1>
-      <form className="grid gap-4" onSubmit={submit}>
-        <label className="grid gap-1">Email
-          <input className="rounded border p-2" name="email" type="email" autoComplete="username" required />
-        </label>
-        <label className="grid gap-1">Password
-          <input className="rounded border p-2" name="password" type="password" autoComplete="current-password" required />
-        </label>
-        {error && <p role="alert" className="text-red-700">{error}</p>}
-        <button className="rounded bg-hal-blue p-3 text-white" disabled={submitting}>Sign in</button>
-      </form>
+    <main className="sign-in">
+      <div className="sign-in-art aviation-art">
+        <Brand />
+        <p>Visitor operations</p>
+      </div>
+      <div className="sign-in-main">
+        <div className="sign-in-mobile-brand"><Brand /></div>
+        <div className="sign-in-content">
+          <h1>Sign in to HAL Visitor Management</h1>
+          <p className="sign-in-description">Use your staff account to continue.</p>
+          <form className="form-stack" onSubmit={submit} aria-busy={submitting}>
+            <div className="field">
+              <label htmlFor="email">Email</label>
+              <div className="input-with-icon">
+                <MailOutlined aria-hidden="true" />
+                <input id="email" name="email" type="email" autoComplete="username" placeholder="name@hal.example.com" required />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="password">Password</label>
+              <div className="input-with-icon">
+                <LockOutlined aria-hidden="true" />
+                <input id="password" name="password" type="password" autoComplete="current-password" required />
+              </div>
+            </div>
+            {error && <Callout tone="error">{error}</Callout>}
+            <button className="button button--primary sign-in-submit" disabled={submitting}>
+              {submitting ? 'Signing in…' : 'Sign in'} <ArrowRightOutlined aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+      </div>
     </main>
   );
 }

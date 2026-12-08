@@ -2,7 +2,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { QRCodeSVG } from 'qrcode.react';
+import { IdcardOutlined, EnvironmentOutlined, ArrowRightOutlined } from '@ant-design/icons';
+import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
 import { api } from '../../lib/api';
 
 const schema = z.object({
@@ -28,35 +29,54 @@ export function WalkInRegistration() {
   });
 
   if (registration.data) return (
-    <main className="mx-auto max-w-xl space-y-4 p-8">
-      <h1 className="text-2xl font-bold text-hal-blue">Walk-in registered</h1>
-      <p>Present this QR code at the gate for check-in.</p>
-      <QRCodeSVG value={registration.data.qrToken} size={200} />
-      <button className="underline" onClick={() => { registration.reset(); form.reset(); }}>Register another visitor</button>
-    </main>
+    <PassSummary title="Walk-in registered" instructions="Present this QR code at the gate for check-in." token={registration.data.qrToken}>
+      <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); }}>Register another visitor</button>
+    </PassSummary>
   );
 
+  const { errors } = form.formState;
   return (
-    <main className="mx-auto max-w-xl space-y-4 p-8">
-      <h1 className="text-2xl font-bold text-hal-blue">Register a walk-in</h1>
-      <p>Photo capture, ID proof upload, and phone OTP are outside this working flow.</p>
-      <form className="grid gap-4" onSubmit={form.handleSubmit((values) => registration.mutate(values))}>
-        <label className="grid gap-1">Visitor name<input className="rounded border p-2" {...form.register('fullName')} /></label>
-        <label className="grid gap-1">Phone (+91)<input className="rounded border p-2" type="tel" {...form.register('phone')} /></label>
-        <label className="grid gap-1">Company<input className="rounded border p-2" {...form.register('company')} /></label>
-        <label className="grid gap-1">Branch ID<input className="rounded border p-2" {...form.register('branchId')} /></label>
-        <label className="grid gap-1">Host ID<input className="rounded border p-2" {...form.register('hostUserId')} /></label>
-        <label className="grid gap-1">Purpose
-          <select className="rounded border p-2" {...form.register('purpose')}>
-            <option value="MEETING">Meeting</option>
-            <option value="INTERVIEW">Interview</option>
-            <option value="VENDOR_DELIVERY">Vendor delivery</option>
-          </select>
-        </label>
-        {Object.values(form.formState.errors).map((error) => <p key={error.message} role="alert">{error.message}</p>)}
-        {registration.isError && <p role="alert">Registration failed. Check the branch, host, and account permissions.</p>}
-        <button className="rounded bg-hal-blue p-3 text-white" disabled={registration.isPending}>Register visit</button>
+    <>
+      <PageHeader title="Register a walk-in" description="Capture visitor and host details to issue a gate pass." />
+      <form className="form-stack" aria-busy={registration.isPending} onSubmit={form.handleSubmit((values) => registration.mutate(values))}>
+        <Panel title="Visitor details" icon={<IdcardOutlined />} subtitle="Use the visitor’s contact information.">
+          <div className="form-grid">
+            <Field id="walk-in-name" label="Visitor name" error={errors.fullName?.message}>
+              <input id="walk-in-name" placeholder="Full name" autoComplete="name" {...fieldError('walk-in-name', errors.fullName?.message)} {...form.register('fullName')} />
+            </Field>
+            <Field id="walk-in-phone" label="Phone (+91)" error={errors.phone?.message}>
+              <input id="walk-in-phone" type="tel" placeholder="+919876543210" autoComplete="tel" {...fieldError('walk-in-phone', errors.phone?.message)} {...form.register('phone')} />
+            </Field>
+            <Field id="walk-in-company" label="Company" error={errors.company?.message}>
+              <input id="walk-in-company" placeholder="Company name" autoComplete="organization" {...fieldError('walk-in-company', errors.company?.message)} {...form.register('company')} />
+            </Field>
+          </div>
+        </Panel>
+        <Panel title="Visit details" icon={<EnvironmentOutlined />} subtitle="Assign the branch, host, and reason for the visit.">
+          <div className="form-grid">
+            <Field id="walk-in-branch" label="Branch ID" error={errors.branchId?.message}>
+              <input id="walk-in-branch" {...fieldError('walk-in-branch', errors.branchId?.message)} {...form.register('branchId')} />
+            </Field>
+            <Field id="walk-in-host" label="Host ID" error={errors.hostUserId?.message}>
+              <input id="walk-in-host" {...fieldError('walk-in-host', errors.hostUserId?.message)} {...form.register('hostUserId')} />
+            </Field>
+            <Field id="walk-in-purpose" label="Purpose" error={errors.purpose?.message}>
+              <select id="walk-in-purpose" {...fieldError('walk-in-purpose', errors.purpose?.message)} {...form.register('purpose')}>
+                <option value="MEETING">Meeting</option>
+                <option value="VENDOR_DELIVERY">Vendor delivery</option>
+                <option value="INTERVIEW">Interview</option>
+              </select>
+            </Field>
+          </div>
+        </Panel>
+        <Callout>Photo capture, ID proof upload, and phone OTP are unavailable in this workflow.</Callout>
+        {registration.isError && <Callout tone="error">Registration failed. Check the branch, host, and account permissions.</Callout>}
+        <div className="form-actions">
+          <button className="button button--primary" disabled={registration.isPending}>
+            {registration.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
+          </button>
+        </div>
       </form>
-    </main>
+    </>
   );
 }

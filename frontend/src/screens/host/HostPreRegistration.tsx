@@ -2,7 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { QRCodeSVG } from 'qrcode.react';
+import { useState } from 'react';
+import { ArrowRightOutlined, CalendarOutlined, IdcardOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { Link } from 'react-router-dom';
+import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
 import { api } from '../../lib/api';
 
 const schema = z.object({
@@ -40,59 +43,91 @@ export function HostPreRegistration() {
 
   if (invite) {
     return (
-      <div className="p-8 max-w-md mx-auto text-center space-y-4">
-        <h1 className="text-2xl font-bold text-hal-blue">Visit registered</h1>
-        <p>Share this QR code with the visitor.</p>
-        <div className="bg-white p-6 rounded shadow w-fit mx-auto">
-          <QRCodeSVG value={invite.qrToken} size={200} />
-        </div>
-        <a className="block underline" href="/">Back to home</a>
-      </div>
+      <PassSummary title="Visit registered" instructions="Share this QR code with the visitor." token={invite.qrToken}>
+        <Link className="button button--secondary" to="/">Back to home</Link>
+      </PassSummary>
     );
   }
 
+  const { errors } = form.formState;
   return (
-    <div className="p-8 max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-hal-blue mb-6">Pre-register a visitor</h1>
-      <form onSubmit={form.handleSubmit((d) => create.mutate(d))} className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <input className="border p-3 rounded" placeholder="Visitor full name" {...form.register('fullName')} />
-          <input className="border p-3 rounded" placeholder="+919876543210" {...form.register('phone')} />
-          <input className="border p-3 rounded" placeholder="Email" {...form.register('email')} />
-          <input className="border p-3 rounded" placeholder="Company" {...form.register('company')} />
-          <select className="border p-3 rounded" {...form.register('branchId')}>
-            <option value="">Branch…</option>
-            <option value="branch-blr">Bengaluru</option>
-            <option value="branch-hyd">Hyderabad</option>
-          </select>
-          <select className="border p-3 rounded" {...form.register('purpose')}>
-            {['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER'].map((p) => (
-              <option key={p} value={p}>{p.replace('_', ' ')}</option>))}
-          </select>
-          <input type="date" className="border p-3 rounded" {...form.register('date')} />
-          <div className="grid grid-cols-2 gap-2">
-            <input type="time" className="border p-3 rounded" {...form.register('from')} />
-            <input type="time" className="border p-3 rounded" {...form.register('to')} />
+    <>
+      <PageHeader title="Pre-register a visitor" description="Schedule a visit and generate a QR pass for your guest." />
+      <form onSubmit={form.handleSubmit((d) => create.mutate(d))} className="form-stack" aria-busy={create.isPending}>
+        <Panel title="Visitor details" icon={<IdcardOutlined />}>
+          <div className="form-grid">
+            <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
+              <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />
+            </Field>
+            <Field id="pre-phone" label="Phone (+91)" error={errors.phone?.message}>
+              <input id="pre-phone" placeholder="+919876543210" type="tel" autoComplete="tel" {...fieldError('pre-phone', errors.phone?.message)} {...form.register('phone')} />
+            </Field>
+            <Field id="pre-email" label="Email (optional)" error={errors.email?.message}>
+              <input id="pre-email" placeholder="Email" inputMode="email" autoComplete="email" {...fieldError('pre-email', errors.email?.message)} {...form.register('email')} />
+            </Field>
+            <Field id="pre-company" label="Company (optional)">
+              <input id="pre-company" placeholder="Company" autoComplete="organization" {...form.register('company')} />
+            </Field>
           </div>
-          <select className="border p-3 rounded" {...form.register('approvalPolicy')}>
-            <option value="HOST_ONLY">I approve (host)</option>
-            <option value="HOST_THEN_APPROVER">Me + approver</option>
-            <option value="APPROVER_ONLY">Approver only</option>
-          </select>
-          <select className="border p-3 rounded" disabled {...form.register('meetingRoomId')}>
-            <option value="">Meeting rooms unavailable</option>
-
-          </select>
-          <input type="number" min={1} max={50} className="border p-3 rounded" placeholder="Persons" {...form.register('noOfPersons')} />
-          <input className="border p-3 rounded" placeholder="Recurring (e.g. Mon,Wed 10:00)" {...form.register('recurring')} />
+        </Panel>
+        <Panel title="Schedule and location" icon={<CalendarOutlined />}>
+          <div className="form-grid">
+            <Field id="pre-branch" label="Branch" error={errors.branchId?.message}>
+              <select id="pre-branch" {...fieldError('pre-branch', errors.branchId?.message)} {...form.register('branchId')}>
+                <option value="">Select branch</option>
+                <option value="branch-blr">Bengaluru</option>
+                <option value="branch-hyd">Hyderabad</option>
+              </select>
+            </Field>
+            <Field id="pre-purpose" label="Purpose" error={errors.purpose?.message}>
+              <select id="pre-purpose" {...fieldError('pre-purpose', errors.purpose?.message)} {...form.register('purpose')}>
+                {['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER'].map((p) => (
+                  <option key={p} value={p}>{p.replace('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase())}</option>
+                ))}
+              </select>
+            </Field>
+            <Field id="pre-date" label="Visit date" error={errors.date?.message}>
+              <input type="date" id="pre-date" {...fieldError('pre-date', errors.date?.message)} {...form.register('date')} />
+            </Field>
+            <div className="form-grid form-grid--time">
+              <Field id="pre-from" label="From" error={errors.from?.message}>
+                <input type="time" id="pre-from" {...fieldError('pre-from', errors.from?.message)} {...form.register('from')} />
+              </Field>
+              <Field id="pre-to" label="To" error={errors.to?.message}>
+                <input type="time" id="pre-to" {...fieldError('pre-to', errors.to?.message)} {...form.register('to')} />
+              </Field>
+            </div>
+          </div>
+        </Panel>
+        <Panel title="Approval and visit settings" icon={<SafetyCertificateOutlined />}>
+          <div className="form-grid">
+            <Field id="pre-approval" label="Approval policy" error={errors.approvalPolicy?.message}>
+              <select id="pre-approval" {...fieldError('pre-approval', errors.approvalPolicy?.message)} {...form.register('approvalPolicy')}>
+                <option value="HOST_ONLY">I approve (host)</option>
+                <option value="HOST_THEN_APPROVER">Me + approver</option>
+                <option value="APPROVER_ONLY">Approver only</option>
+              </select>
+            </Field>
+            <Field id="pre-room" label="Meeting room">
+              <select id="pre-room" disabled {...form.register('meetingRoomId')}>
+                <option value="">Meeting rooms unavailable</option>
+              </select>
+            </Field>
+            <Field id="pre-count" label="Number of visitors" error={errors.noOfPersons?.message}>
+              <input id="pre-count" type="number" min={1} max={50} placeholder="Persons" {...fieldError('pre-count', errors.noOfPersons?.message)} {...form.register('noOfPersons')} />
+            </Field>
+            <Field id="pre-recurring" label="Recurrence (optional)">
+              <input id="pre-recurring" placeholder="e.g. Mon, Wed 10:00" {...form.register('recurring')} />
+            </Field>
+          </div>
+        </Panel>
+        {create.isError && <Callout tone="error">{(create.error as any)?.response?.data?.message ?? 'Could not create'}</Callout>}
+        <div className="form-actions">
+          <button className="button button--primary" disabled={create.isPending}>
+            {create.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
+          </button>
         </div>
-        {create.isError && <p className="text-red-600">{(create.error as any)?.response?.data?.message ?? 'Could not create'}</p>}
-        <button className="bg-hal-blue text-white px-8 py-3 rounded font-semibold" disabled={create.isPending}>
-          Register visit
-        </button>
       </form>
-    </div>
+    </>
   );
 }
-
-import { useState } from 'react';

@@ -1,91 +1,122 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, LineChart, Line, ResponsiveContainer } from 'recharts';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  BarChartOutlined, CheckCircleOutlined, ClockCircleOutlined, DownloadOutlined, TeamOutlined, UserOutlined,
+} from '@ant-design/icons';
+import type { ReactNode } from 'react';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { api } from '../../lib/api';
+import { Callout, Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
 
-/**
- * Admin dashboard (read-replica-backed). Filters: branch, date range.
- * Tabs: footfall, peak hours, host-wise, overstays. Exports go through
- * the async export job (S3 + notification center) — the UI never
- * synchronously streams large CSVs.
- */
+interface Footfall {
+  total?: number;
+  inside?: number;
+  pendingApprovals?: number;
+  byDay?: Array<{ day: string; checkins: number }>;
+}
+
 export function AdminDashboard() {
   const [range, setRange] = useState({ from: daysAgo(30), to: today() });
 
   const footfall = useQuery({
     queryKey: ['footfall', range],
-    queryFn: () => api.get('/reports/footfall', {
-      params: { ...range, groupBy: 'day' },
-    }).then((r) => r.data),
+    queryFn: () => api.get<Footfall>('/reports/footfall', { params: { ...range, groupBy: 'day' } }).then((r) => r.data),
   });
 
   const peaks = useQuery({
     queryKey: ['peaks', range],
-    queryFn: () => api.get('/reports/footfall', { params: { ...range, groupBy: 'hour' } }).then((r) => r.data),
+    queryFn: () => api.get<{ byHour?: Array<{ hour: string; checkins: number }> }>('/reports/footfall', {
+      params: { ...range, groupBy: 'hour' },
+    }).then((r) => r.data),
   });
 
   const overstays = useQuery({
     queryKey: ['overstays', range],
-    queryFn: () => api.get('/reports/footfall', { params: { ...range, type: 'overstay' } }).then((r) => r.data),
+    queryFn: () => api.get<{ total?: number }>('/reports/footfall', {
+      params: { ...range, type: 'overstay' },
+    }).then((r) => r.data),
   });
 
   return (
-    <div className="p-8 bg-gray-50 min-h-screen">
-      <header className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-hal-blue">VMS Dashboard — All branches</h1>
-        <div className="flex gap-3">
-          <input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} className="border p-2 rounded" />
-          <input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className="border p-2 rounded" />
-          <ExportButtons />
-        </div>
-      </header>
-
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        <Kpi label="Visitors (30d)" value={footfall.data?.total} />
-        <Kpi label="Currently inside" value={footfall.data?.inside} />
-        <Kpi label="Approvals pending" value={footfall.data?.pendingApprovals} />
-        <Kpi label="Overstays (30d)" value={overstays.data?.total} tone="warn" />
+    <>
+      <PageHeader title="Admin dashboard" description="Visitor activity across all branches." actions={<ExportButtons />} />
+      <div className="report-filters">
+        <Field id="report-from" label="From">
+          <input id="report-from" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
+        </Field>
+        <Field id="report-to" label="To">
+          <input id="report-to" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
+        </Field>
       </div>
-
-      <section className="bg-white rounded shadow p-4 mb-6">
-        <h2 className="font-semibold mb-2">Daily footfall</h2>
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={footfall.data?.byDay ?? []}>
-            <XAxis dataKey="day" /><YAxis /><Tooltip />
-            <Legend /><Bar dataKey="checkins" name="Check-ins" fill="#0b3d91" />
-          </BarChart>
-        </ResponsiveContainer>
-      </section>
-
-      <section className="bg-white rounded shadow p-4">
-        <h2 className="font-semibold mb-2">Peak hours</h2>
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={peaks.data?.byHour ?? []}>
-            <XAxis dataKey="hour" /><YAxis /><Tooltip />
-            <Line dataKey="checkins" name="Check-ins" stroke="#e8a317" strokeWidth={2} />
-          </LineChart>
-        </ResponsiveContainer>
-      </section>
-    </div>
+      {(footfall.isError || peaks.isError || overstays.isError) && <Callout tone="warning">Some report data is unavailable.</Callout>}
+      <div className="kpi-grid">
+        <Kpi label="Visitors" value={footfall.data?.total} icon={<UserOutlined />} loading={footfall.isLoading} />
+        <Kpi label="Currently inside" value={footfall.data?.inside} icon={<TeamOutlined />} loading={footfall.isLoading} />
+        <Kpi label="Approvals pending" value={footfall.data?.pendingApprovals} icon={<CheckCircleOutlined />} loading={footfall.isLoading} />
+        <Kpi label="Overstays" value={overstays.data?.total} icon={<ClockCircleOutlined />} loading={overstays.isLoading} />
+      </div>
+      <div className="chart-grid">
+        <Panel title="Daily footfall" subtitle="Check-ins by date" icon={<BarChartOutlined />}>
+          <ChartState loading={footfall.isLoading} error={footfall.isError} empty={!footfall.data?.byDay?.length}>
+            <div className="chart-box" role="img" aria-label={`Daily check-ins: ${footfall.data?.byDay?.map(({ day, checkins }) => `${day} ${checkins}`).join(', ')}`}>
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={footfall.data?.byDay ?? []}>
+                  <CartesianGrid vertical={false} stroke="#e3e9ed" />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: '#536579', fontSize: 11 }} />
+                  <YAxis width={32} tickLine={false} axisLine={false} tick={{ fill: '#536579', fontSize: 11 }} />
+                  <Tooltip /><Bar dataKey="checkins" name="Check-ins" fill="#00756f" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartState>
+        </Panel>
+        <Panel title="Peak hours" subtitle="Check-ins by hour" icon={<ClockCircleOutlined />}>
+          <ChartState loading={peaks.isLoading} error={peaks.isError} empty={!peaks.data?.byHour?.length}>
+            <div className="chart-box" role="img" aria-label={`Check-ins by hour: ${peaks.data?.byHour?.map(({ hour, checkins }) => `${hour} ${checkins}`).join(', ')}`}>
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={peaks.data?.byHour ?? []}>
+                  <CartesianGrid vertical={false} stroke="#e3e9ed" />
+                  <XAxis dataKey="hour" tickLine={false} axisLine={false} tick={{ fill: '#536579', fontSize: 11 }} />
+                  <YAxis width={32} tickLine={false} axisLine={false} tick={{ fill: '#536579', fontSize: 11 }} />
+                  <Tooltip /><Line dataKey="checkins" name="Check-ins" stroke="#0b527a" strokeWidth={2} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartState>
+        </Panel>
+      </div>
+    </>
   );
 }
 
-function Kpi({ label, value, tone }: { label: string; value?: number; tone?: 'warn' }) {
+function ChartState({ loading, error, empty, children }: { loading: boolean; error: boolean; empty: boolean; children: ReactNode }) {
+  if (loading) return <StatusMessage kind="loading">Loading report…</StatusMessage>;
+  if (error) return <StatusMessage kind="error">This report could not be loaded.</StatusMessage>;
+  if (empty) return <StatusMessage>No check-ins for this period.</StatusMessage>;
+  return <>{children}</>;
+}
+
+function Kpi({ label, value, icon, loading }: { label: string; value?: number; icon: ReactNode; loading: boolean }) {
   return (
-    <div className="bg-white rounded shadow p-4">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`text-3xl font-bold ${tone === 'warn' ? 'text-amber-600' : 'text-hal-blue'}`}>{value ?? '—'}</p>
+    <div className="kpi" aria-busy={loading}>
+      <span className="icon-tile" aria-hidden="true">{icon}</span>
+      <dl><dt>{label}</dt><dd>{loading ? '…' : value ?? '—'}</dd></dl>
     </div>
   );
 }
 
 function ExportButtons() {
-  const queue = (format: 'csv' | 'pdf') =>
-    api.post('/reports/export', { reportType: 'footfall', format, from: daysAgo(30), to: today() });
+  const queue = useMutation({
+    mutationFn: (format: 'csv' | 'pdf') => api.post('/reports/export', { reportType: 'footfall', format, from: daysAgo(30), to: today() }),
+  });
   return (
-    <div className="flex gap-2">
-      <button onClick={() => queue('csv')} className="border border-hal-blue text-hal-blue px-4 rounded">CSV</button>
-      <button onClick={() => queue('pdf')} className="border border-hal-blue text-hal-blue px-4 rounded">PDF</button>
+    <div className="export-actions">
+      <div className="button-group">
+        <button disabled={queue.isPending} onClick={() => queue.mutate('csv')} className="button button--secondary"><DownloadOutlined aria-hidden="true" /> CSV</button>
+        <button disabled={queue.isPending} onClick={() => queue.mutate('pdf')} className="button button--secondary"><DownloadOutlined aria-hidden="true" /> PDF</button>
+      </div>
+      {queue.isError && <p className="field-error" role="alert">Export request failed.</p>}
+      {queue.isSuccess && <p className="muted" role="status">Export requested.</p>}
     </div>
   );
 }

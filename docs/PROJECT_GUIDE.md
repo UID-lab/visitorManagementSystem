@@ -615,7 +615,7 @@ flowchart LR
 
 ### Gate scanner
 
-`SecurityCheckInOut → scanner or token form → badge and presence table`. A React Query read fetches `GET /v1/checkin/emergency/branch-blr/presence` initially and every 15 seconds. Camera scan or paste sends `POST /v1/checkin/qr` with `gate-blr-main` and refreshes presence. `OUT` sends checkout and refetches. Local React state holds the token, badge, and error. Printing opens a browser window. [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx)
+`SecurityCheckInOut → scanner or token form → badge and presence table`. A React Query read fetches `GET /v1/checkin/emergency/branch-blr/presence` initially and every 15 seconds. Camera scan or paste sends `POST /v1/checkin/qr` with `gate-blr-main` and refreshes presence. `Check out` sends checkout and refetches. Local React state holds the token, badge, and error. Printing opens a browser window. [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx)
 
 ```mermaid
 flowchart LR
@@ -623,7 +623,7 @@ flowchart LR
   B --> C["Scan or paste token"]
   C --> D["Check in and refresh list"]
   D --> E["Optional badge print"]
-  D --> F["Choose OUT"]
+  D --> F["Choose Check out"]
   F --> G["Check out and refresh list"]
 ```
 
@@ -696,7 +696,7 @@ flowchart LR
 
 ### CI/CD
 
-Continuous integration and delivery (CI/CD) is the automated check and deployment pipeline. The workflow listens for pushes to `main` and `develop` and for pull requests. It plans to build and push to Elastic Container Registry (ECR) using an OpenID Connect (OIDC) assumed role. The workflow checks backend lint and types, builds the API before migrating and seeding the integration database, and builds the frontend. The frontend has no automated test suite. Deployment helper files and the frontend deploy step are incomplete. The main-branch k6 smoke is configured for 100 virtual users, while the standalone script defaults to 500. [Workflow](../.github/workflows/ci.yml) · [Backend package](../backend/package.json) · [Frontend package](../frontend/package.json) · [Load script](../k6/load-test.js)
+Continuous integration and delivery (CI/CD) is the automated check and deployment pipeline. The workflow listens for pushes to `main` and `develop` and for pull requests. It plans to build and push to Elastic Container Registry (ECR) using an OpenID Connect (OIDC) assumed role. The workflow checks backend lint and types, builds the API before migrating and seeding the integration database, and builds the frontend. The shared frontend components have accessibility tests run separately with Vitest. Deployment helper files and the frontend deploy step are incomplete. The main-branch k6 smoke is configured for 100 virtual users, while the standalone script defaults to 500. [Workflow](../.github/workflows/ci.yml) · [Backend package](../backend/package.json) · [Frontend package](../frontend/package.json) · [Frontend component tests](../frontend/src/ui/components.test.tsx) · [Load script](../k6/load-test.js)
 
 ```mermaid
 flowchart LR

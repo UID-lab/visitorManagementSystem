@@ -1,13 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { api } from '../../lib/api';
-
-interface PresentVisitor {
-  visit_id: string;
-  visitor_name: string;
-  host_name: string;
-  badge_no: string;
-  since: string;
-}
+import { Callout, PageHeader, Panel } from '../../ui/components';
+import { PresenceTable, type PresentVisitor } from '../../ui/PresenceTable';
 
 export function EmergencyRollCall() {
   const branchId = 'branch-blr';
@@ -16,26 +11,17 @@ export function EmergencyRollCall() {
     queryFn: () => api.get<PresentVisitor[]>(`/checkin/emergency/${branchId}/presence`).then(({ data }) => data),
     refetchInterval: 10_000,
   });
-  const rows = presence.data ?? [];
 
   return (
-    <main className="min-h-screen space-y-4 bg-gray-900 p-6 text-white">
-      <h1 className="text-3xl font-bold">Current presence — Bengaluru</h1>
-      <p>Inside: {rows.length}. Evacuation marking is unavailable.</p>
-      {presence.isError && <p role="alert">Could not load branch presence.</p>}
-      <table className="w-full text-left">
-        <thead><tr className="border-b"><th>Visitor</th><th>Host</th><th>Badge</th><th>Inside since</th></tr></thead>
-        <tbody>
-          {rows.map((visitor) => (
-            <tr key={visitor.visit_id} className="border-b">
-              <td className="py-3">{visitor.visitor_name}</td>
-              <td>{visitor.host_name}</td>
-              <td>{visitor.badge_no}</td>
-              <td>{new Date(visitor.since).toLocaleTimeString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </main>
+    <>
+      <PageHeader title="Current presence — Bengaluru" description="Live visitor presence for emergency roll-call." />
+      <div className="form-stack">
+        <Callout tone="warning">Evacuation marking is unavailable. Use this list as a reference for a manual roll-call.</Callout>
+        <Panel title="Visitors inside" icon={<SafetyCertificateOutlined />} subtitle="Refreshes every 10 seconds."
+          actions={presence.data && <span className="status-pill"><i /> {presence.data.length} inside</span>}>
+          <PresenceTable visitors={presence.data ?? []} loading={presence.isLoading} error={presence.isError} />
+        </Panel>
+      </div>
+    </>
   );
 }
