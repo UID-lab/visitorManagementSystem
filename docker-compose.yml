@@ -1,0 +1,117 @@
+version: "3.9"
+
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: hal_vms
+      MYSQL_USER: vms
+      MYSQL_PASSWORD: vms
+    command: --default-authentication-plugin=mysql_native_password
+    ports: ["33061:3306"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      retries: 10
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/02-auth.sql:/docker-entrypoint-initdb.d/02-auth.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: s3,sqs,sns
+      AWS_DEFAULT_REGION: ap-south-1
+    ports: ["4566:4566"]
+
+  localstack-init:
+    image: amazon/aws-cli:2.17.0
+    depends_on:
+      localstack: { condition: service_healthy }
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: ap-south-1
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-notifications &&
+        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-notifications-dlq &&
+        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-jobs &&
+        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-jobs-dlq &&
+        aws --endpoint-url=http://localstack:4566 s3 mb s3://hal-vms-documents 2>/dev/null || true &&
+        echo INIT-DONE
+    restart: "no"
+
+  seed:
+    build: ./backend
+    command: ["node", "scripts/seed.mjs"]
+    environment:
+      NODE_ENV: development
+      DB_HOST: db
+      DB_USER: vms
+      DB_PASSWORD: vms
+      DB_NAME: hal_vms
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      NODE_ENV: development
+      DB_HOST: db
+      DB_USER: vms
+      DB_PASSWORD: vms
+      DB_NAME: hal_vms
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: dev-access-secret
+      QR_SIGNING_SECRET: dev-qr-secret
+      OTP_PEPPER: dev-pepper
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-south-1
+      SQS_NOTIFICATIONS_URL: http://localstack:4566/000000000000/hal-vms-notifications
+      SQS_JOBS_URL: http://localstack:4566/000000000000/hal-vms-jobs
+    ports: ["3000:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    build: ./backend
+    healthcheck:
+      disable: true
+    environment:
+      NODE_ENV: development
+      IS_WORKER: "true"
+      DB_HOST: db
+      DB_USER: vms
+      DB_PASSWORD: vms
+      DB_NAME: hal_vms
+      REDIS_URL: redis://redis:6379
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-south-1
+      SQS_NOTIFICATIONS_URL: http://localstack:4566/000000000000/hal-vms-notifications
+      SQS_JOBS_URL: http://localstack:4566/000000000000/hal-vms-jobs
+      JWT_ACCESS_SECRET: dev-access-secret
+      QR_SIGNING_SECRET: dev-qr-secret
+      OTP_PEPPER: dev-pepper
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      localstack-init: { condition: service_completed_successfully }
+      seed: { condition: service_completed_successfully }
+
+  web:
+    build: ./frontend
+    ports: ["5173:80"]
+    depends_on: [api]
