@@ -39,7 +39,7 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | LocalStack 3.8, SQS, S3 | Local emulation of the queue and object-storage APIs used by the application. |
 | NGINX 1.27 | Serves the UI and proxies `/v1/` to the API. |
 | Docker Compose, Terraform, GitHub Actions | Local orchestration, planned AWS infrastructure, and CI/CD. |
-| Jest, Supertest, Vitest, k6 | Backend unit and HTTP integration tests, frontend test tooling, and a load-test draft. |
+| Jest, Supertest, Vitest, k6 | Backend unit and HTTP integration tests, frontend component tests, and a load-test draft. |
 
 ## 4. Architecture at a glance
 
@@ -263,7 +263,9 @@ lifecycle "$(create WALK_IN 'Demo walk-in' '+919880000092' "$RECEPTION_TOKEN")"
 
 ## 13. Testing
 
-Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. The frontend has a Vitest command but no test files. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
+Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. Vitest covers accessible field validation and status messages. From the repo root, run `npm --prefix frontend ci`, `npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1`, and `npm --prefix frontend run build`. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
+
+For a browser smoke test, follow the visit walkthrough above. At 360, 768, and 1440 px, open each workspace page and check for horizontal scrolling, clipped fields, and unreadable table rows. On mobile and tablet, use Tab and Enter to open the navigation and Escape to close it. With a gate device, scan a printed QR pass and confirm the badge prints at the expected size.
 
 ## 14. Deployment
 
