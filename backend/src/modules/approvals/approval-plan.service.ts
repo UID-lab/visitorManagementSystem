@@ -1,10 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Visit, Visitor } from '../visitors/entities';
+import { randomUUID } from 'node:crypto';
+import { EntityManager } from 'typeorm';
+import { ApprovalStepEntity, Visit, Visitor } from '../visitors/entities';
 import { ScreeningOutcome } from '../visitors/screening.service';
-
-export class ApprovalStepEntity { id!: string; visitId!: string; seq!: number; approverUserId?: string; approverRole?: string; status!: string; escalateAfterMinutes?: number; }
 
 /**
  * Approval workflow (functional scope: auto-approve rules, host approval, escalation):
@@ -28,9 +26,7 @@ export class ApprovalStepEntity { id!: string; visitId!: string; seq!: number; a
  */
 @Injectable()
 export class ApprovalPlanService {
-  constructor(@InjectRepository(ApprovalStepEntity) private steps: Repository<ApprovalStepEntity>) {}
-
-  async build(visit: Visit, visitor: Visitor, screen: ScreeningOutcome): Promise<{ autoApproved: boolean; steps: ApprovalStepEntity[] }> {
+  async build(visit: Visit, visitor: Visitor, screen: ScreeningOutcome, manager: EntityManager): Promise<{ autoApproved: boolean; steps: ApprovalStepEntity[] }> {
     const rule = await this.matchRule(visit, visitor);
     if (rule === 'AUTO_APPROVE') return { autoApproved: true, steps: [] };
     if (rule === 'REQUIRE_APPROVER' && !visit.approvalPolicy) visit.approvalPolicy = 'HOST_THEN_APPROVER';
@@ -48,12 +44,12 @@ export class ApprovalPlanService {
       // Dynamic role resolution: any user holding APPROVER at this branch; queue job assigns the least-loaded.
       steps.push(this.mk(visit, seq++, undefined, 'APPROVER', 60));
     }
-    for (const s of steps) await this.steps.save(s);
+    if (steps.length) await manager.save(ApprovalStepEntity, steps);
     return { autoApproved: false, steps };
   }
 
   private mk(visit: Visit, seq: number, approverUserId: string | undefined, approverRole: string | undefined, escalateAfterMinutes: number): ApprovalStepEntity {
-    return this.steps.create({ visitId: visit.id, seq, approverUserId, approverRole, status: 'PENDING', escalateAfterMinutes });
+    return { id: randomUUID(), visitId: visit.id, seq, approverUserId, approverRole, status: 'PENDING', escalateAfterMinutes };
   }
 
   private async matchRule(visit: Visit, visitor: Visitor): Promise<'AUTO_APPROVE' | 'REQUIRE_APPROVER' | 'NONE'> {

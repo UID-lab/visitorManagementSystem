@@ -1,3 +1,5 @@
+jest.mock('../src/common/redis.module', () => ({ RedisService: class {} }));
+
 import { AuthService } from '../src/modules/auth/auth.service';
 
 /** Unit: refresh-token rotation + replay detection. */
@@ -13,9 +15,8 @@ describe('AuthService refresh rotation', () => {
       del: jest.fn(async (k: string) => { delete tokens[k.slice(3)]; }),
       get: jest.fn(), setex: jest.fn(),
     };
-    const load = jest.fn().mockResolvedValue({ userId: 'u1', tenantId: 't1', roles: [] });
-    auth = new AuthService(jwt as any, redis as any);
-    (auth as any).loadUser = load;
+    const ds = { query: jest.fn().mockResolvedValueOnce([{ id: 'u1', tenantId: 't1' }]).mockResolvedValueOnce([]) };
+    auth = new AuthService(jwt, redis, ds as any);
   });
 
   it('issues a new refresh token and consumes the old one', async () => {

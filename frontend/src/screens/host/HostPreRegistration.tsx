@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +10,7 @@ const schema = z.object({
   phone: z.string().regex(/^\+91[0-9]{10}$/),
   email: z.string().email().optional().or(z.literal('')),
   company: z.string().optional(),
-  branchId: z.string().uuid(),
+  branchId: z.string().min(1),
   purpose: z.enum(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER']),
   date: z.string(),
   from: z.string(),
@@ -25,15 +25,9 @@ export function HostPreRegistration() {
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { approvalPolicy: 'HOST_ONLY', noOfPersons: 1 } });
   const [invite, setInvite] = useState<{ qrToken: string; visitId: string } | null>(null);
 
-  const rooms = useQuery({
-    queryKey: ['rooms', form.watch('branchId')],
-    queryFn: () => api.get(`/branches/${form.watch('branchId')}/meeting-rooms`).then((r) => r.data.data),
-    enabled: !!form.watch('branchId'),
-  });
-
   const create = useMutation({
     mutationFn: (d: z.infer<typeof schema>) => api.post('/visits', {
-      branchId: d.branchId, hostUserId: (JSON.parse(localStorage.getItem('user')!) as any).id,
+      branchId: d.branchId, hostUserId: (JSON.parse(localStorage.getItem('user') ?? '{}') as { userId: string }).userId,
       visitor: { fullName: d.fullName, phone: d.phone, email: d.email || undefined, company: d.company },
       purpose: d.purpose, source: 'PRE_REG',
       scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
@@ -47,12 +41,12 @@ export function HostPreRegistration() {
   if (invite) {
     return (
       <div className="p-8 max-w-md mx-auto text-center space-y-4">
-        <h1 className="text-2xl font-bold text-hal-blue">Invite sent</h1>
-        <p>QR + details are being delivered by email and SMS.</p>
+        <h1 className="text-2xl font-bold text-hal-blue">Visit registered</h1>
+        <p>Share this QR code with the visitor.</p>
         <div className="bg-white p-6 rounded shadow w-fit mx-auto">
           <QRCodeSVG value={invite.qrToken} size={200} />
         </div>
-        <a className="block underline" href="/host">Back to my visitors</a>
+        <a className="block underline" href="/">Back to home</a>
       </div>
     );
   }
@@ -85,16 +79,16 @@ export function HostPreRegistration() {
             <option value="HOST_THEN_APPROVER">Me + approver</option>
             <option value="APPROVER_ONLY">Approver only</option>
           </select>
-          <select className="border p-3 rounded" {...form.register('meetingRoomId')}>
-            <option value="">Meeting room (optional)</option>
-            {rooms.data?.map((r: any) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          <select className="border p-3 rounded" disabled {...form.register('meetingRoomId')}>
+            <option value="">Meeting rooms unavailable</option>
+
           </select>
           <input type="number" min={1} max={50} className="border p-3 rounded" placeholder="Persons" {...form.register('noOfPersons')} />
           <input className="border p-3 rounded" placeholder="Recurring (e.g. Mon,Wed 10:00)" {...form.register('recurring')} />
         </div>
         {create.isError && <p className="text-red-600">{(create.error as any)?.response?.data?.message ?? 'Could not create'}</p>}
         <button className="bg-hal-blue text-white px-8 py-3 rounded font-semibold" disabled={create.isPending}>
-          Send invite
+          Register visit
         </button>
       </form>
     </div>

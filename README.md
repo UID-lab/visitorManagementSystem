@@ -1,35 +1,284 @@
 # HAL Visitor Management System
 
-Multi-branch, DPDP-compliant visitor management for ~5,000 visitors/day, 500 concurrent users.
+## 1. What this is
 
-## Repository layout
+HAL VMS tracks visits across branches so staff can see who is expected, who is inside, and when visitors leave.\
+Visitors present a QR code at the gate.\
+Hosts pre-register visitors and can request another approval when needed.\
+Security and Reception register walk-ins, check visitors in and out, and print badges.\
+Approvers review visits assigned to their branch or role.\
+Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 
-- `docs/architecture.md` — architecture diagram + design decisions (D1–D10)
-- `db/schema.sql` — MySQL 8 DDL with index justification + ER description
-- `api/openapi.yaml` — OpenAPI 3 spec for all core endpoints
-- `backend/` — NestJS + TypeORM API (same image runs the SQS worker)
-- `frontend/` — React + TS + Vite + Tailwind + React Query + RHF/Zod
-- `infra/terraform/` — AWS: ECS Fargate, RDS Multi-AZ, ElastiCache, SQS, S3, ALB, WAF, CloudFront
-- `.github/workflows/ci.yml` — CI/CD
-- `k6/load-test.js` — 500-VU load test
-- `docs/rollout.md` — phased rollout (MVP → advanced)
+## 2. Features
 
-## Quick start (local)
+| Feature | Status | Current behavior |
+| --- | --- | --- |
+| Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One HAL tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
+| JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
+| Host pre-registration and walk-in records | Implemented | Both visit sources create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
+| Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The gate returns a printable badge and the API maintains current presence in MySQL. |
+| Invite and host notification delivery | Scaffolded | Queue publication and polling exist. SES, SNS, and push delivery handlers are empty. |
+| Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
+| Approvals, screening, and administration | Scaffolded | Approval decisions, blacklist checks, and identity reuse exist. Auto-approve matching, scheduled escalation, watchlist matching, and admin APIs are incomplete. |
+| Rooms, recurrence, groups, assets, vehicles, NDA, and health declarations | Scaffolded | Some fields, tables, screens, or handlers exist. Complete workflows and persistence remain open. |
+| Emergency mode and reports | Scaffolded | Branch presence API works. Evacuation marking, live push, reports, and CSV/PDF exports remain open. |
+| Audit, retention, and privacy | Scaffolded | Audit and retention structures exist. Audit coverage, erasure, and operational compliance remain open. |
+| Notification center, outbound webhooks, SAML/OIDC | Not built | Some interfaces or worker placeholders exist. |
 
-```bash
-docker compose up --build
-# API + Swagger: http://localhost:3000/docs
-# Web:           http://localhost:5173
-# MySQL schema auto-applied from db/schema.sql
+## 3. Tech stack
+
+| Tool | Purpose |
+| --- | --- |
+| React 18, TypeScript 5, Vite 5 | Typed browser UI and development and production builds. |
+| Tailwind CSS 3, PostCSS | Compiled styles for the UI. |
+| React Query 5, Axios | Request caching, polling, mutations, and HTTP. |
+| React Hook Form 7, Zod 3 | Form state and runtime form validation. |
+| Node.js 20, NestJS 10, Swagger | Modular API, worker, and interactive route explorer. |
+| MySQL 8, TypeORM 0.3 | Relational records and transactional visit and presence writes. |
+| Redis 7, ioredis | Refresh tokens, OTP state, role caching, and idempotency storage. |
+| LocalStack 3.8, SQS, S3 | Local emulation of the queue and object-storage APIs used by the application. |
+| NGINX 1.27 | Serves the UI and proxies `/v1/` to the API. |
+| Docker Compose, Terraform, GitHub Actions | Local orchestration, planned AWS infrastructure, and CI/CD. |
+| Jest, Supertest, Vitest, k6 | Backend unit and HTTP integration tests, frontend test tooling, and a load-test draft. |
+
+## 4. Architecture at a glance
+
+```mermaid
+flowchart LR
+  Browser --> Web["web · NGINX + React"]
+  Web -->|/v1/| API["api · NestJS"]
+  API --> DB[("db · MySQL")]
+  API --> Redis[("redis")]
+  API --> Q["localstack · SQS"]
+  Q --> Worker["worker · queue polling"]
+  Worker --> Redis
+  Seed["seed · development fixtures"] --> DB
+  Init["localstack-init"] --> Q
+  Init --> Bucket["localstack · documents bucket"]
 ```
 
-## Deploy (AWS)
+API and worker share one image. MySQL owns visits and current presence. The worker consumes background jobs, though most job handlers are placeholders. See the [project guide](docs/PROJECT_GUIDE.md) and [architecture decisions](docs/architecture.md).
 
-```bash
-cd infra/terraform
-terraform init && terraform apply \
-  -var container_image=<ecr>/hal-vms-api:<sha>
-# First run: create secrets in Secrets Manager (hal-vms/app: jwt_access, qr_signing, otp_pepper)
-# Run migrations against the RDS endpoint (one-off ECS task or bastion):
-DB_HOST=<rds-endpoint> npm run migration:run
+## 5. Repository structure
+
+```text
+.github/workflows/ci.yml  Lint, tests, security, deployment, and k6 jobs.
+api/openapi.yaml         Handwritten API draft, including some unimplemented routes.
+backend/                 API, worker, Dockerfile, dependencies, and tests.
+  scripts/seed.mjs       Local fixtures and staff logins.
+  src/config/            Runtime configuration and TypeORM CLI data source.
+  src/migrations/        Versioned MySQL migrations.
+  src/modules/           Auth, visit, gate, approvals, storage, and queue code.
+  test/                  Jest unit and Supertest integration tests.
+db/                      MySQL schema and local authentication initialization.
+docs/                    Project guide, architecture decisions, and phased rollout.
+frontend/                React/Vite app, Dockerfile, and NGINX proxy config.
+infra/terraform/         Draft AWS infrastructure.
+k6/load-test.js          Draft load scenarios and thresholds.
+docker-compose.yml       Local services and startup dependencies.
+README.md                Local setup and developer reference.
 ```
+
+## 6. Prerequisites
+
+- Docker Engine **29.9.2** and Compose **2.40.3** were used in Cloud. Docker Desktop or Colima can supply the daemon on macOS. A Colima version was not verified.
+- Images use `node:20-alpine`, `nginx:1.27-alpine`, `mysql:8.0`, `redis:7-alpine`, `localstack/localstack:3.8`, and `amazon/aws-cli:2.17.0`. CI targets Node **20**. The Cloud containers reported Node **20.20.2**, npm **10.8.2**, MySQL **8.0.46**, Redis **7.4.12**, LocalStack **3.8.1**, and NGINX **1.27.5**. Host-side Node was **24.22.3** with npm **11.19.1**.
+- Git **2.56.1**, curl **8.14.1**, jq **1.7**, and Python **3.12.14** were used for the walkthrough. The load-test draft was inspected with k6 **0.54.0**.
+- Free host ports **3000**, **5173**, **33061**, **6379**, and **4566**. MySQL listens on **3306** inside Compose, not on host port 3306.
+
+## 7. Quick start
+
+Use a checkout containing the code changes that accompany this README. If you are already in that checkout, start at `docker compose config --quiet`.
+
+```sh
+git clone https://github.com/UID-lab/visitorManagementSystem.git hal-vms
+cd hal-vms
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps -a
+docker compose logs seed localstack-init
+curl -fsS http://127.0.0.1:3000/v1/health
+curl -fsS -o /dev/null -w 'Web HTTP %{http_code}\n' http://127.0.0.1:5173/
+```
+
+The seed service runs automatically and the API waits for it and LocalStack initialization. The seed should print `HAL VMS SEEDED`, both one-shot services should exit 0, health should return `"status":"ok"`, and the web root should return 200.
+
+All eight local accounts use **`Dev@12345`**.
+
+| Role | Login | Scope |
+| --- | --- | --- |
+| Super Admin | `super.admin@hal.example.com` | HAL tenant |
+| Branch Admin | `admin.blr@hal.example.com` | Bengaluru |
+| Security | `security.blr@hal.example.com` | Bengaluru |
+| Reception | `reception.blr@hal.example.com` | Bengaluru |
+| Host | `host.ravi@hal.example.com` | Bengaluru |
+| Approver | `approver.blr@hal.example.com` | Bengaluru |
+| Host | `host.meera@hal.example.com` | Bengaluru |
+| Host | `host.arjun@hal.example.com` | Bengaluru |
+
+## 8. URLs and services
+
+| Service | Host address | Role |
+| --- | --- | --- |
+| `web` | [http://localhost:5173](http://localhost:5173) | React UI at `/` and `/login`, with an NGINX reverse proxy for API requests. |
+| `api` | [Health](http://localhost:3000/v1/health), [Swagger](http://localhost:3000/docs) | REST API at `http://localhost:3000/v1`. |
+| `worker` | None | SQS consumer. Its inherited HTTP health check is disabled because it does not listen on HTTP. |
+| `db` | `127.0.0.1:33061` | MySQL 8. Containers use `db:3306`. |
+| `redis` | `127.0.0.1:6379` | Redis 7. Containers use `redis:6379`. |
+| `localstack` | `http://localhost:4566` | Emulates S3, SQS, and SNS. |
+| `localstack-init` | None | Creates four queues and the documents bucket. |
+| `seed` | None | Loads local fixtures and exits. |
+
+## 9. Environment variables
+
+| Variable | Default or local Compose value | Purpose | Dev-only |
+| --- | --- | --- | --- |
+| `NODE_ENV` | Unset on host, `production` in image, Compose `development` | Runtime mode. The seed refuses production. | No |
+| `PORT` | `3000` | API listen port. | No |
+| `CORS_ORIGINS` | Unset | Comma-separated origins. Compose web uses the same-origin proxy. | No |
+| `IS_WORKER` | Unset, worker `true` | Starts SQS polling instead of HTTP. | No |
+| `DB_HOST` | `localhost`, Compose `db` | MySQL host. | No |
+| `DB_PORT` | `3306` | MySQL port. Host access to Compose uses 33061. | No |
+| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `vms`, `vms`, `hal_vms` | MySQL credentials and database. | Sample credentials only |
+| `DB_REPLICA_HOST` | Unset | Optional MySQL read replica. | No |
+| `REDIS_URL` | `redis://localhost:6379`, Compose `redis://redis:6379` | Redis connection. | Sample URLs only |
+| `JWT_ACCESS_SECRET` | `dev-only`, Compose `dev-access-secret` | Access token signing and authentication. | Sample secrets only |
+| `LOGIN_RATE_LIMIT` | 5/minute, development 20/minute | Login limit. Outside development, overrides are capped at 5. | Relaxation only |
+| `QR_SIGNING_SECRET` | Compose `dev-qr-secret` | Signs and verifies QR tokens. Set explicitly outside Compose. | Sample secret only |
+| `QR_TTL_HOURS` | `24` | Exposed config. The gate currently uses scheduled end plus six hours. | No |
+| `OTP_PEPPER` | Compose `dev-pepper` | Hashes OTP codes when the OTP service is used. | Sample secret only |
+| `RETENTION_DAYS` | `365` | Exposed retention config. The retention job is a placeholder. | No |
+| `AWS_REGION` | `ap-south-1` | AWS SDK region. | No |
+| `AWS_ENDPOINT` | Unset, Compose `http://localstack:4566` | Local SQS endpoint override. | Yes |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Unset, Compose `test` / `test` | SDK credentials. ECS should use task roles. | Sample credentials only |
+| `AWS_DEFAULT_REGION`, `SERVICES` | Compose `ap-south-1`, `s3,sqs,sns` | AWS CLI region and emulator service list. | Compose settings |
+| `NO_PROXY`, `no_proxy` | Init service `localstack,localhost,127.0.0.1` | Sends the AWS CLI setup traffic directly to LocalStack. | Yes |
+| `SQS_NOTIFICATIONS_URL` | Compose `http://localstack:4566/000000000000/hal-vms-notifications` | Notification queue. | Sample URL only |
+| `SQS_JOBS_URL` | Compose `http://localstack:4566/000000000000/hal-vms-jobs` | Background-job queue. | Sample URL only |
+| `DOCUMENTS_BUCKET`, `DOCUMENTS_KMS_KEY` | Unset | S3 bucket and KMS key for the representative document service. | No |
+| `LOG_LEVEL`, `SERVICE_NAME` | `info`, `hal-vms-api` | Pino verbosity and service field. | No |
+| `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Compose `root`, `hal_vms`, `vms`, `vms` | MySQL container initialization. | Sample credentials only |
+| `K6_BASE_URL`, `K6_VUS`, `K6_TOKEN` | `http://localhost:3000`, `500`, `test-token` | k6 target, steady-user count, and a token variable the draft currently ignores. | Test only |
+| `ECR_REPO`, `DEPLOY_ROLE_ARN` | `hal-vms-api`, GitHub secret | CI deployment repository and AWS OIDC role. Workflow region is `ap-south-1`. | CI only |
+
+Terraform declares `vpc_cidr` with default `10.20.0.0/16` and requires `container_image`. The frontend uses relative `/v1` requests and has no Vite environment variables.
+
+## 10. Common tasks
+
+```sh
+docker compose run --rm seed
+docker compose up -d --build --no-deps api
+docker compose logs --tail 50 api worker db localstack-init
+```
+
+To reset a **disposable local database**, delete the project's Compose volumes and start fresh.
+
+```sh
+docker compose down -v
+docker compose up -d --build
+```
+
+Run migrations from the repository's backend so the migration can find `db/schema.sql`. Compose initializes its database from SQL on first boot. An external database must exist before running migrations.
+
+```sh
+cd backend
+npm ci
+npm run build
+DB_HOST=127.0.0.1 DB_PORT=33061 npm run migration:run
+npm test -- --runInBand
+DB_HOST=127.0.0.1 DB_PORT=33061 DB_USER=vms DB_PASSWORD=vms npm run test:e2e -- --runInBand
+cd ..
+```
+
+The k6 invocation below targets **500** steady virtual users. The script needs valid fixtures and supported endpoints before its output can be used as an acceptance result.
+
+```sh
+K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
+```
+
+## 11. Try it
+
+**Browser**
+
+1. Sign in as `host.ravi@hal.example.com`. Choose **Pre-register a visitor**, select Bengaluru, provide the visitor and a time window, and keep the host-only policy. The form returns a QR for manual sharing.
+2. Switch to `reception.blr@hal.example.com`. Choose **Register a walk-in**, enter the visitor, and use `branch-blr` with `user-host-ravi`. Submit for a separate QR. This flow does not verify an ID or phone.
+3. Switch to `security.blr@hal.example.com`. Open **Check in or check out**, scan either QR from another display or paste its token, and check in. The gate displays a badge and lists the visitor inside. Select **OUT** to clear presence.
+
+**curl**
+
+Run the block in one terminal. Each lifecycle should print a badge, `true`, `CHECKED_OUT`, and another `true`.
+
+```sh
+set -e
+API=http://127.0.0.1:3000/v1
+
+token() {
+  jq -nc --arg email "$1" '{email:$email,password:"Dev@12345"}' |
+    curl -fsS "$API/auth/login" -H 'Content-Type: application/json' --data-binary @- |
+    jq -er .accessToken
+}
+
+HOST_TOKEN=$(token host.ravi@hal.example.com)
+RECEPTION_TOKEN=$(token reception.blr@hal.example.com)
+SECURITY_TOKEN=$(token security.blr@hal.example.com)
+START=$(python3 -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')
+END=$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datetime.now(timezone.utc)+timedelta(hours=2)).isoformat())')
+
+create() {
+  jq -nc --arg source "$1" --arg name "$2" --arg phone "$3" --arg start "$START" --arg end "$END" \
+    '{branchId:"branch-blr",hostUserId:"user-host-ravi",purpose:"MEETING",approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone},source:$source,scheduledStart:$start,scheduledEnd:$end}' |
+    curl -fsS "$API/visits" -H "Authorization: Bearer $4" -H 'Content-Type: application/json' --data-binary @-
+}
+
+lifecycle() {
+  visit_id=$(printf '%s' "$1" | jq -er '.visit | select(.status=="INVITED") | .id')
+  qr=$(printf '%s' "$1" | jq -er .qrToken)
+  jq -nc --arg qr "$qr" '{qrToken:$qr,gateId:"gate-blr-main"}' |
+    curl -fsS "$API/checkin/qr" -H "Authorization: Bearer $SECURITY_TOKEN" \
+      -H 'Content-Type: application/json' --data-binary @- | jq -er 'select(.status=="CHECKED_IN") | .badgeNo'
+  curl -fsS "$API/checkin/emergency/branch-blr/presence" -H "Authorization: Bearer $SECURITY_TOKEN" |
+    jq -e --arg id "$visit_id" 'any(.[]; .visit_id==$id)'
+  curl -fsS -X POST "$API/checkin/$visit_id/checkout" -H "Authorization: Bearer $SECURITY_TOKEN" |
+    jq -er 'select(.status=="CHECKED_OUT") | .status'
+  curl -fsS "$API/checkin/emergency/branch-blr/presence" -H "Authorization: Bearer $SECURITY_TOKEN" |
+    jq -e --arg id "$visit_id" 'all(.[]; .visit_id!=$id)'
+}
+
+lifecycle "$(create PRE_REG 'Demo pre-registration' '+919880000091' "$HOST_TOKEN")"
+lifecycle "$(create WALK_IN 'Demo walk-in' '+919880000092' "$RECEPTION_TOKEN")"
+```
+
+## 12. Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Port 3306 or 33061 already in use | A host MySQL instance may use 3306. This Compose file binds 33061, so only a listener on 33061 conflicts. | Use 33061 to connect from the host. Free 33061 or update the port mapping and host commands together. |
+| Docker cannot connect to daemon on macOS | Docker Desktop or the selected Colima VM is stopped, or Docker is using another context. | Start the selected Docker backend and check `docker version`. |
+| `caching_sha2_password` authentication fails | An older client or reused development volume may use different authentication settings. | Use the supplied MySQL 8 image and driver. Recreate disposable volumes to apply the local native-password initialization. |
+| SQS queue not found or init returns 403 from a proxy | LocalStack is unready, initialization failed, or an outbound proxy intercepted a request for the Compose-only hostname. | Check `docker compose logs localstack-init worker api`. Match queue URLs and `ap-south-1` to Compose and keep the initializer proxy bypass. |
+| NGINX cannot resolve upstream `api` or returns 502 | API startup failed or the containers are in separate Compose networks. | Check `docker compose ps -a` and `docker compose logs api web`. The web container now waits for API health. |
+| Health or web returns a local 403 | A proxy intercepted loopback health traffic, or the NGINX user could not read an SPA file. | The image health commands bypass proxies. The frontend build sets readable output permissions. |
+| MySQL cannot read a mounted schema file | The MySQL container user cannot read the bind mount. | Make both SQL files readable through the mount. Reset a disposable volume if the first boot partially initialized it. |
+| npm stalls or build reports no disk space | The proxied Cloud builder needed its CA, and Docker exhausted its local disk during concurrent image work. | Supply the managed CA as a build secret in proxied environments and free disposable build caches. Keep TLS verification enabled. |
+
+## 13. Testing
+
+Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. The frontend has a Vitest command but no test files. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
+
+## 14. Deployment
+
+The Terraform draft describes Mumbai networking, ECS Fargate API and worker behind an ALB/WAF, Multi-AZ MySQL RDS and a replica, ElastiCache, SQS/DLQs, S3/KMS, Secrets Manager, CloudFront, and CloudWatch alarms. It has existing syntax and wiring gaps and has not been deployed.
+
+GitHub Actions defines lint/typecheck, unit and integration tests, security scans, AWS OIDC/ECR, ECS deployment, and a staging k6 job. Frontend deployment and referenced ECS helper files are incomplete. The previous GitHub Actions run stopped at lint. See the [rollout plan](docs/rollout.md).
+
+## 15. Known limitations and next steps
+
+Finish real invite delivery, document and OTP workflows, branch and tenant authorization across remaining resources, audit and privacy controls, approvals, reporting, and emergency roll-call. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
+
+### Verification notes
+
+- The Cloud stack passed a clean `docker compose down -v` followed by `docker compose up -d --build` with local build overrides. The builder used the Cloud CA for the backend, a primed npm cache for the frontend, and a locally flattened copy of the upstream LocalStack 3.8 image to fit the Docker storage driver. Compose ran MySQL, Redis, LocalStack, the real API and worker, and NGINX. The frontend, API health, and Swagger responded with HTTP 200.
+- The automatic seed completed before API startup. Two manual seed runs kept the same counts across 15 fixture tables, including eight users, eight role grants, and five sample visits. Production-mode seeding returned exit code 1.
+- All eight accounts logged in and the role status matrix matched. A host-only visit started as `INVITED`. A signed QR created a MySQL presence row, and checkout removed it. The browser and curl walkthroughs completed both visits. The browser also displayed seeded branch presence.
+- The TypeORM baseline migration, five backend unit tests, and four HTTP integration tests passed. In a separate production-mode login check with `LOGIN_RATE_LIMIT=200`, the first five invalid attempts returned 401 and the sixth returned 429. The k6 script passed inspection only.
+- Unverified items are a clean macOS/Colima run and an unmodified Cloud image pull, physical camera scanning and printer output, SES/SNS delivery, AWS deployment and post-change GitHub Actions, and 500-user load capacity.

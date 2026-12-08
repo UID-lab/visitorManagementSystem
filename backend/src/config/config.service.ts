@@ -26,23 +26,23 @@ export class AppConfig {
     const host = this.str('DB_HOST', 'localhost');
     const user = this.str('DB_USER', 'vms');
     const password = this.str('DB_PASSWORD', 'vms');
-    const replicaHost = this.str('DB_REPLICA_HOST', host);
+    const replicaHost = process.env.DB_REPLICA_HOST;
+    const port = Number(this.str('DB_PORT', '3306'));
     return {
       type: 'mysql' as const,
       host,
-      port: Number(this.str('DB_PORT', '3306')),
+      port,
       username: user,
       password,
       database: this.str('DB_NAME', 'hal_vms'),
       entities: [__dirname + '/../modules/**/entities{.ts,.js}'],
-      migrations: [__dirname + '/../../migrations/*{.ts,.js}'],
       synchronize: false, // migrations only, ever
       retryAttempts: 3,
       extra: { connectionLimit: 20, allowPublicKeyRetrieval: true },
-      replication: {
-        master: { host, port: 3306, username: user, password, database: this.str('DB_NAME', 'hal_vms'), allowPublicKeyRetrieval: true } as any,
-        slaves: [{ host: replicaHost, port: 3306, username: user, password, database: this.str('DB_NAME', 'hal_vms'), allowPublicKeyRetrieval: true } as any],
-      },
+      ...(replicaHost ? { replication: {
+        master: { host, port, username: user, password },
+        slaves: [{ host: replicaHost, port, username: user, password }],
+      } } : {}),
     };
   }
 

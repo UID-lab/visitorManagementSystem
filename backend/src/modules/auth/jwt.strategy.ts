@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, NestMiddleware } from '@nestjs/common';
+import { Injectable, NestMiddleware } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request, Response, NextFunction } from 'express';
 import { AppConfig } from '../../config/config.service';
@@ -15,8 +15,8 @@ import { redisClient } from '../../common/redis.module';
 export class JwtAuthMiddleware implements NestMiddleware {
   constructor(private jwt: JwtService) {}
   async use(req: Request, res: Response, next: NextFunction) {
-    const [_, token] = (req.headers.authorization || '').split(' ');
-    if (!token) { /* anonymous: @Public routes proceed, guards reject the rest */ return next(); }
+    const [scheme, token] = (req.headers.authorization || '').split(' ');
+    if (scheme?.toLowerCase() !== 'bearer' || !token) { /* anonymous: @Public routes proceed, guards reject the rest */ return next(); }
 
     if (await redisClient.get(`deny:${token}`)) {
       return res.status(401).json({ code: 'TOKEN_REVOKED', message: 'Token revoked' });
