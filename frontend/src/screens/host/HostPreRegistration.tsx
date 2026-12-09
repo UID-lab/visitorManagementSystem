@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { ArrowRightOutlined, CalendarOutlined, IdcardOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
-import { CalendarField, purposes, WorkspaceSelect } from '../../ui/Controls';
+import { CalendarField, purposes, TimeField, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import type { CreatedPass } from '../../ui/components';
 import { api } from '../../lib/api';
@@ -22,8 +22,8 @@ const schema = z.object({
   branchId: z.string().min(1),
   purpose: z.enum(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER']),
   date: z.string().min(1, 'Choose a visit date'),
-  from: z.string(),
-  to: z.string(),
+  from: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose a start time'),
+  to: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose an end time'),
   approvalPolicy: z.enum(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']).default('HOST_ONLY'),
   meetingRoomId: z.string().uuid().optional().or(z.literal('')),
   noOfPersons: z.coerce.number().min(1).max(50).default(1),
@@ -107,10 +107,12 @@ export function HostPreRegistration() {
             </Field>
             <div className="form-grid form-grid--time">
               <Field id="pre-from" label="From" error={errors.from?.message}>
-                <input type="time" id="pre-from" {...fieldError('pre-from', errors.from?.message)} {...form.register('from')} />
+                <Controller name="from" control={form.control} render={({ field }) => <TimeField
+                  id="pre-from" value={field.value} onChange={field.onChange} invalid={Boolean(errors.from)} />} />
               </Field>
               <Field id="pre-to" label="To" error={errors.to?.message}>
-                <input type="time" id="pre-to" {...fieldError('pre-to', errors.to?.message)} {...form.register('to')} />
+                <Controller name="to" control={form.control} render={({ field }) => <TimeField
+                  id="pre-to" value={field.value} onChange={field.onChange} invalid={Boolean(errors.to)} />} />
               </Field>
             </div>
           </div>
@@ -123,9 +125,9 @@ export function HostPreRegistration() {
                 invalid={Boolean(errors.approvalPolicy)} />} />
             </Field>
             <Field id="pre-room" label="Meeting room">
-              <select id="pre-room" disabled {...form.register('meetingRoomId')}>
-                <option value="">Meeting rooms unavailable</option>
-              </select>
+              <Controller name="meetingRoomId" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="pre-room" value="unavailable" onChange={field.onChange} disabled
+                options={[{ value: 'unavailable', label: 'Meeting rooms unavailable' }]} />} />
             </Field>
             <Field id="pre-count" label="Number of visitors" error={errors.noOfPersons?.message}>
               <input id="pre-count" type="number" min={1} max={50} placeholder="Persons" {...fieldError('pre-count', errors.noOfPersons?.message)} {...form.register('noOfPersons')} />

@@ -426,3 +426,71 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .pass-stage { animation: vms-enter .24s ease-out both; }
   .visitor-pass { animation: vms-enter .28s .08s ease-out both; }
 }
+
+/* Shared select, calendar, and time entry */
+.field .vms-select.ant-select .ant-select-selector,
+.field .vms-picker.ant-picker {
+  border-radius: 12px;
+  min-height: 50px;
+  background: linear-gradient(180deg, #fff 30%, #f5f9fb);
+  box-shadow: 0 1px 2px #132b4010;
+  font-weight: 680;
+  transition: box-shadow .16s, border-color .16s, background .16s;
+}
+.field .vms-picker.ant-picker .ant-picker-input input {
+  font-weight: 680;
+  letter-spacing: .01em;
+}
+.field .vms-select.ant-select .ant-select-selector { padding-inline: 14px 37px; }
+.field .vms-picker.ant-picker { padding-inline: 14px; }
+.field .vms-select.ant-select:not(.ant-select-disabled):hover .ant-select-selector,
+.field .vms-picker.ant-picker:not(.ant-picker-disabled):hover {
+  border-color: #287c72;
+  background: #f3fbf9;
+}
+.field .vms-select.ant-select-focused .ant-select-selector,
+.field .vms-picker.ant-picker-focused {
+  outline: 2px solid #176b63;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #ccece5;
+}
+.field .vms-select.ant-select-disabled .ant-select-selector {
+  background: #edf2f5;
+  box-shadow: none;
+}
+.vms-control-icon {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 7px;
+  color: #1b625c;
+  background: #e5f3ef;
+  font-size: 12px;
+}
+.vms-select.ant-select .ant-select-arrow { inset-inline-end: 10px; }
+.vms-select.ant-select-open .vms-control-icon svg { transform: rotate(180deg); }
+.vms-select .vms-control-icon svg { transition: transform .16s ease; }
+.vms-options.ant-select-dropdown,
+.vms-picker-menu .ant-picker-panel-container {
+  border: 1px solid #cbdce2;
+  box-shadow: 0 12px 32px #163a5227, 0 2px 4px #163a5218;
+  font-family: Manrope, system-ui, sans-serif;
+}
+.vms-options.ant-select-dropdown { padding: 6px; }
+.vms-options .ant-select-item { margin-block: 2px; border-radius: 8px; }
+.vms-picker-menu .ant-picker-panel-container { border-radius: 14px; }
+.vms-picker-menu .ant-picker-header { background: #edf7f5; font-weight: 750; }
+.vms-time .ant-picker-input input,
+.vms-time-menu .ant-picker-time-panel-cell-inner { font-variant-numeric: tabular-nums; }
+.vms-time-menu .ant-picker-time-panel-column { width: 88px; }
+.vms-time-menu .ant-picker-time-panel-cell-inner { margin-inline: 5px; font-weight: 720; text-align: center; }
+.vms-time-menu .ant-picker-time-panel-cell-selected .ant-picker-time-panel-cell-inner {
+  background: #dbf1ed;
+  color: #124f49;
+}
+.vms-time-menu .ant-picker-footer { background: #f6faf9; }
+.vms-time-hint { display: inline-block; color: #425d6d; font-size: 12px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .vms-options, .vms-picker-menu { animation-duration: 0.001ms !important; }
+}
