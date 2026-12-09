@@ -17,9 +17,9 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
 | Host pre-registration and walk-in records | Implemented | Both visit sources create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
-| Invite and host notification delivery | Scaffolded | Queue publication and polling exist. SES, SNS, and push delivery handlers are empty. |
+| Invite and host notification delivery | Implemented for SMTP | Approved email invitations and host arrival/departure messages are sent by the queue worker. Local messages appear in Mailpit. |
 | Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
-| Approvals, screening, and administration | Scaffolded | Approval decisions, blacklist checks, and identity reuse exist. Auto-approve matching, scheduled escalation, watchlist matching, and admin APIs are incomplete. |
+| Approvals and screening | Implemented with gaps | Assigned hosts and branch approvers review visits and declared gadgets before entry. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, groups, assets, vehicles, NDA, and health declarations | Scaffolded | Some fields, tables, screens, or handlers exist. Complete workflows and persistence remain open. |
 | Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Evacuation marking and live push remain open. |
 | Audit, retention, and privacy | Scaffolded | Audit and retention structures exist. Audit coverage, erasure, and operational compliance remain open. |
@@ -86,10 +86,17 @@ README.md                Local setup and developer reference.
 - Git **2.56.1**, curl **8.14.1**, jq **1.7**, and Python **3.12.14** were used for the walkthrough. The load-test draft was inspected with k6 **0.54.0**.
 - Free host ports **3000**, **5173**, **33061**, **6379**, and **4566**, plus **8025** for Mailpit. MySQL listens on **3306** inside Compose, not on host port 3306.
 
-## 7. Quick start
+## 7. Run it locally
+
+Clone the repo first if you don’t have it. Run the startup command from the checkout you want to test.
+
+```sh
+git clone https://github.com/UID-lab/visitorManagementSystem.git
+cd visitorManagementSystem
+```
 
 1. From a checkout containing this change, open the repository root. Start Docker Desktop or Colima.
-2. Run **`docker compose up -d --build`**. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and queue initialization before starting the API. The API also runs the weekly reporting schedule.
+2. Run **`./scripts/start-local.sh`**. The script validates the Compose configuration and runs `docker compose up -d --build --wait`. You can also run `docker compose up -d --build` directly. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and queue initialization before starting the API. The API also runs the weekly reporting schedule.
 3. Check startup with `docker compose ps -a`. Expect `migrate`, `seed`, and `localstack-init` to exit with code 0. Open [HAL VMS](http://localhost:5173/login) and [Mailpit](http://localhost:8025).
 
    ```sh
@@ -132,6 +139,10 @@ All eight local accounts use **`Dev@12345`**.
 | `migrate` | None | Applies TypeORM migrations, including division and report delivery history. |
 | `seed` | None | Loads local fixtures and exits. |
 | `mailpit` | [http://localhost:8025](http://localhost:8025) | Captures local weekly report email. |
+
+### Interactive API reference
+
+Open `/docs` on the API host or web host. Use **Auth → Sign in** with a seeded staff account, copy `accessToken`, then select **Authorize** and paste the token. Switch tokens when moving from host to approver or security. The reference includes request examples and schemas for registration, approvals, QR review, check-in and checkout, presence, and reports. Download the live OpenAPI contract at `/docs-json` for an API client.
 
 ## 9. Environment variables
 
@@ -213,15 +224,16 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 
 ## 11. Try it
 
-1. Sign in as **Host** (`host.ravi@hal.example.com`), open **Pre-registration**, and create a Bengaluru visit with a new Indian-format test phone number, division **Flight Test**, and a visit window ending later today. Keep **I approve (host)**. Use **Copy QR token** or save the pass image for scanning from another screen.
-2. Create a second pre-registration using the same phone and email (or leave email blank both times) and a different division. This creates a second visit for the same visitor and a deliberate comparison mismatch.
-3. Sign in as **Security** (`security.blr@hal.example.com`). Open **Gate operations**, paste the second token and choose **Review pass**, or use **Start QR scan** and show the pass to the camera. Review the submitted division alongside the stored division. Open **Visitor profile** and confirm the previous visit appears.
-4. Select **Confirm check-in**. Verify the badge and the visitor in **Emergency roll-call**. Back at the gate, select **Check out**, and verify the visitor leaves the presence list.
-5. Sign in as **Reception** (`reception.blr@hal.example.com`). Use **Walk-in registration**, select Ravi as host, set the division, and register a second visitor. Try the alternate QR input method at the gate. Reception should only see its own workflow. Security should see gate and presence.
-6. Sign in as **Branch Admin** (`admin.blr@hal.example.com`). Open **Admin dashboard**, select a date range and division, verify the count, and export CSV or PDF. Select **Send weekly report**, then open [Mailpit](http://localhost:8025) to check the recipient and CSV attachment. The manual report includes the previous week through today so you can inspect new test visits immediately. Scheduled reports cover the previous completed Monday–Sunday.
-7. Sign in as **Super Admin** (`super.admin@hal.example.com`) to inspect permitted workflows across branches. The seeded **Approver** (`approver.blr@hal.example.com`) can authenticate and use the approval API. A dedicated Approver screen is outside this change.
+[Visitor entry and approval details](docs/visitor-entry.md)
 
-All accounts use `Dev@12345`. Invite and gate notification jobs still have placeholder delivery handlers. The weekly branch report uses SMTP and arrives in Mailpit independently.
+1. Sign in as **Host** (`host.ravi@hal.example.com`) and open **Pre-registration**. Set Bengaluru, a visit window ending later today, a synthetic visitor phone/email, and division. Enter the selected host's Employee ID, **`EMP-0005`** for Ravi. Fill the meeting category, subject and agenda, and optionally a location.
+2. Choose **Me + approver**, then **Add gadget**. Enter a name and a unique serial number for each item and optionally attach a JPEG, PNG, or WebP picture. Create the visit and keep the QR or copy its token. The pass shows **Pending approval**. Even a host-only request with gadgets requires a branch approver.
+3. In **Visit approvals**, approve the assigned host step. Switch to **Approver** (`approver.blr@hal.example.com`), open **Visit approvals**, and confirm each gadget before approving. Rejection prevents entry. The gate rejects check-in until all required steps are approved.
+4. Sign in as **Security** (`security.blr@hal.example.com`). Review the pass by pasting the token or scanning the QR from a second display. Compare visitor details and inspect the meeting agenda, numbered gadget list, photos and history. Choose **Confirm check-in**. In [Mailpit](http://localhost:8025), check that the host received an arrival email addressed to `host.ravi@hal.example.com`.
+5. Check **Emergency roll-call**, then select **Check out** at the gate and confirm the row disappears. Use **Walk-in registration** as `reception.blr@hal.example.com` to try the other QR input route. Select Ravi and have the host confirm the same employee ID. An incorrect ID returns a forbidden error before any visit is created.
+6. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Super Admin (`super.admin@hal.example.com`) can access the branch-scoped administrative workflows.
+
+All seeded accounts use `Dev@12345`. The Employee ID check confirms the selected host identity within the current tenant and branch. Staff sign-in still controls access. Visit registration, approvals, and gate actions give toast feedback and inline errors where needed. Pass and page transitions respect the operating system’s reduced-motion preference.
 
 **curl**
 
@@ -245,7 +257,7 @@ END=$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datet
 
 create() {
   jq -nc --arg source "$1" --arg name "$2" --arg phone "$3" --arg start "$START" --arg end "$END" \
-    '{branchId:"branch-blr",hostUserId:"user-host-ravi",purpose:"MEETING",approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end}' |
+    '{branchId:"branch-blr",hostUserId:"user-host-ravi",hostEmployeeId:"EMP-0005",meeting:{category:"MEETING",subject:"Demo visit",agenda:"Review the local visitor flow"},approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end}' |
     curl -fsS "$API/visits" -H "Authorization: Bearer $4" -H 'Content-Type: application/json' --data-binary @-
 }
 
@@ -280,9 +292,11 @@ lifecycle "$(create WALK_IN 'Demo walk-in' '+919880000092' "$RECEPTION_TOKEN")"
 | MySQL cannot read a mounted schema file | The MySQL container user cannot read the bind mount. | Make both SQL files readable through the mount. Reset a disposable volume if the first boot partially initialized it. |
 | npm stalls or build reports no disk space | The proxied Cloud builder needed its CA, and Docker exhausted its local disk during concurrent image work. | Supply the managed CA as a build secret in proxied environments and free disposable build caches. Keep TLS verification enabled. |
 
+The startup script exits if a dependent service fails. View `docker compose ps -a` and `docker compose logs --tail=80 migrate seed localstack localstack-init worker api`. If disk space is exhausted during an image build, run on a machine with enough Docker storage. If LocalStack prints Ready but times out, inspect its loopback health check and confirm you have the latest Compose file. Use the alternate ports from the quick start if another project already owns the defaults. Removing database volumes erases local data and is unnecessary for those checks.
+
 ## 13. Testing
 
-Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. Vitest covers accessible field validation and status messages. From the repo root, run `npm --prefix frontend ci`, `npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1`, and `npm --prefix frontend run build`. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
+Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. Vitest covers accessible field validation and status messages. From the repo root, run `npm --prefix frontend ci`, `npm --prefix frontend test -- --maxWorkers=1`, and `npm --prefix frontend run build`. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
 
 For a browser smoke test, follow the visit walkthrough above. At 360, 768, and 1440 px, open each workspace page and check for horizontal scrolling, clipped fields, and unreadable table rows. On mobile and tablet, use Tab and Enter to open the navigation and Escape to close it. With a gate device, scan a printed QR pass and confirm the badge prints at the expected size.
 
@@ -294,7 +308,7 @@ GitHub Actions defines lint/typecheck, unit and integration tests, security scan
 
 ## 15. Known limitations and next steps
 
-Finish real invite delivery, document and OTP workflows, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval management, and evacuation marking. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
+Finish SMS delivery, document and OTP workflows, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval escalation, and evacuation marking. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
 
 ### Verification notes
 

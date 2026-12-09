@@ -48,6 +48,14 @@ describe('CheckinService', () => {
     await expect(svc.checkOut('v1')).rejects.toMatchObject({ status: 409 });
   });
 
+  it('keeps checkout committed if queue publication fails', async () => {
+    tx.query.mockResolvedValue([{ status: 'CHECKED_IN', badge_no: 'HAL-37' }]);
+    queue.enqueueCheckOutNotification.mockRejectedValue(new Error('sqs down'));
+    const result = await svc.checkOut('v1');
+    expect(result).toMatchObject({ status: 'CHECKED_OUT', badgeNo: 'HAL-37', hostNotified: false });
+    expect(tx.query).toHaveBeenCalledWith('DELETE FROM presence WHERE visit_id=?', ['v1']);
+  });
+
   it('keeps check-in successful even if the notification queue is down', async () => {
     queue.enqueueCheckInNotification = jest.fn().mockRejectedValue(new Error('sqs down'));
     const r = await svc.performCheckIn('v1', 'gate1');

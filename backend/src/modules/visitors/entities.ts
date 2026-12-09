@@ -29,6 +29,8 @@ export class Visit {
   @Index() @Column('char', { name: 'host_user_id', length: 36 }) hostUserId!: string;
   @Column('varchar', { name: 'department_id', length: 36, nullable: true }) departmentId?: string;
   @Column('enum', { enum: ['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER'] }) purpose!: string;
+  @Column('json', { name: 'meeting_details', nullable: true }) meetingDetails?: { category: string; subject?: string; agenda?: string; location?: string };
+  @Column('json', { name: 'declared_gadgets', nullable: true }) declaredGadgets?: { name: string; serialNumber: string; picture?: string }[];
   @Column('enum', { enum: ['INVITED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CHECKED_IN', 'CHECKED_OUT', 'EXPIRED', 'CANCELLED'] }) status!: string;
   @Column('enum', { enum: ['PRE_REG', 'WALK_IN'], default: 'WALK_IN' }) source!: string;
   @Index() @Column('datetime', { name: 'scheduled_start', precision: 6 }) scheduledStart!: Date;

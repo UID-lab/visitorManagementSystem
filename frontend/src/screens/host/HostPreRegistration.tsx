@@ -1,3 +1,4 @@
+import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
 import { useMutation } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { useState } from 'react';
 import { ArrowRightOutlined, CalendarOutlined, IdcardOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
-import { CalendarField, purposes, WorkspaceSelect } from '../../ui/Controls';
+import { CalendarField, purposes, TimeField, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import type { CreatedPass } from '../../ui/components';
 import { api } from '../../lib/api';
@@ -21,8 +22,8 @@ const schema = z.object({
   branchId: z.string().min(1),
   purpose: z.enum(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER']),
   date: z.string().min(1, 'Choose a visit date'),
-  from: z.string(),
-  to: z.string(),
+  from: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose a start time'),
+  to: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose an end time'),
   approvalPolicy: z.enum(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']).default('HOST_ONLY'),
   meetingRoomId: z.string().uuid().optional().or(z.literal('')),
   noOfPersons: z.coerce.number().min(1).max(50).default(1),
@@ -30,16 +31,19 @@ const schema = z.object({
 }).refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] });
 
 export function HostPreRegistration() {
+  const [entry, setEntry] = useState(emptyEntry);
+  const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY', noOfPersons: 1 } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY', noOfPersons: 1 } });
   const [invite, setInvite] = useState<CreatedPass | null>(null);
 
   const create = useMutation({
+    meta: { successToast: 'Visit registered.', errorToast: 'Could not register the visit.' },
     mutationFn: (d: z.infer<typeof schema>) => api.post<CreatedPass>('/visits', {
       branchId: d.branchId, hostUserId: data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
       visitor: { fullName: d.fullName, phone: d.phone, email: d.email || undefined, company: d.company, division: d.division || undefined },
-      purpose: d.purpose, source: 'PRE_REG',
+      ...entryPayload(entry, d.purpose), source: 'PRE_REG',
       scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
       scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
       approvalPolicy: d.approvalPolicy, meetingRoomId: d.meetingRoomId || undefined,
@@ -92,7 +96,7 @@ export function HostPreRegistration() {
               <Controller name="hostUserId" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-host" value={field.value} onChange={field.onChange} options={hosts ?? []} />} />
             </Field>}
-            <Field id="pre-purpose" label="Purpose" error={errors.purpose?.message}>
+            <Field id="pre-purpose" label="Meeting category" error={errors.purpose?.message}>
               <Controller name="purpose" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-purpose" value={field.value} onChange={field.onChange} options={purposes}
                 invalid={Boolean(errors.purpose)} />} />
@@ -103,10 +107,12 @@ export function HostPreRegistration() {
             </Field>
             <div className="form-grid form-grid--time">
               <Field id="pre-from" label="From" error={errors.from?.message}>
-                <input type="time" id="pre-from" {...fieldError('pre-from', errors.from?.message)} {...form.register('from')} />
+                <Controller name="from" control={form.control} render={({ field }) => <TimeField
+                  id="pre-from" value={field.value} onChange={field.onChange} invalid={Boolean(errors.from)} />} />
               </Field>
               <Field id="pre-to" label="To" error={errors.to?.message}>
-                <input type="time" id="pre-to" {...fieldError('pre-to', errors.to?.message)} {...form.register('to')} />
+                <Controller name="to" control={form.control} render={({ field }) => <TimeField
+                  id="pre-to" value={field.value} onChange={field.onChange} invalid={Boolean(errors.to)} />} />
               </Field>
             </div>
           </div>
@@ -119,9 +125,9 @@ export function HostPreRegistration() {
                 invalid={Boolean(errors.approvalPolicy)} />} />
             </Field>
             <Field id="pre-room" label="Meeting room">
-              <select id="pre-room" disabled {...form.register('meetingRoomId')}>
-                <option value="">Meeting rooms unavailable</option>
-              </select>
+              <Controller name="meetingRoomId" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="pre-room" value="unavailable" onChange={field.onChange} disabled
+                options={[{ value: 'unavailable', label: 'Meeting rooms unavailable' }]} />} />
             </Field>
             <Field id="pre-count" label="Number of visitors" error={errors.noOfPersons?.message}>
               <input id="pre-count" type="number" min={1} max={50} placeholder="Persons" {...fieldError('pre-count', errors.noOfPersons?.message)} {...form.register('noOfPersons')} />
@@ -132,8 +138,9 @@ export function HostPreRegistration() {
           </div>
         </Panel>
         {create.isError && <Callout tone="error">{(create.error as any)?.response?.data?.message ?? 'Could not create'}</Callout>}
+        <EntryDetailsFields value={entry} onChange={setEntry} onBusy={setImageBusy} />
         <div className="form-actions">
-          <button className="button button--primary" disabled={create.isPending}>
+          <button className="button button--primary" disabled={create.isPending || imageBusy}>
             {create.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
           </button>
         </div>

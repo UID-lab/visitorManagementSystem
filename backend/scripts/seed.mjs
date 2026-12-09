@@ -77,7 +77,7 @@ const map = {
   APPROVER: ['visit.read', 'visit.approve', 'visitor.read'],
   SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set', 'presence.read'],
   RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.create', 'visit.walk_in'],
-  HOST: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visit.pre_register'],
+  HOST: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read', 'visit.pre_register'],
 };
 for (const [role, plist] of Object.entries(map)) {
   for (const p of plist) {

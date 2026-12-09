@@ -20,6 +20,8 @@ describe('Visitor lifecycle (e2e)', () => {
   let host: string;
   let guard: string;
   let admin: string;
+  let approver: string;
+  const meeting = { category: 'MEETING', subject: 'Verification meeting', agenda: 'Inspect the visitor flow', location: 'Lab' };
   const checkinKey = randomUUID();
   const visitorName = `E2E Visitor ${checkinKey}`;
 
@@ -49,6 +51,7 @@ describe('Visitor lifecycle (e2e)', () => {
     host = await token('host.ravi');
     guard = await token('security.blr');
     admin = await token('admin.blr');
+    approver = await token('approver.blr');
   });
 
   it('registers a walk-in visit and returns a signed QR token', async () => {
@@ -57,7 +60,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Authorization', `Bearer ${at}`)
       .set('Idempotency-Key', randomUUID())
       .send({
-        branchId: 'branch-blr', hostUserId: 'user-host-ravi', purpose: 'MEETING', source: 'WALK_IN',
+        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', meeting, source: 'WALK_IN',
         visitor: { fullName: visitorName, phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
@@ -126,7 +129,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const currentDivision = 'Current ' + checkinKey;
     const schedule = { scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString() };
     const create = (division: string) => request(app.getHttpServer()).post('/v1/visits').set('Authorization','Bearer '+host)
-      .send({branchId:'branch-blr',hostUserId:'user-host-ravi',purpose:'MEETING',source:'PRE_REG',...schedule,
+      .send({branchId:'branch-blr',hostUserId:'user-host-ravi',hostEmployeeId:'EMP-0005',meeting,source:'PRE_REG',...schedule,
         visitor:{fullName: 'Repeat visitor',phone,division}}).expect(201);
     const prior = (await create(originalDivision)).body;
     const current = (await create(currentDivision)).body;
@@ -141,6 +144,39 @@ describe('Visitor lifecycle (e2e)', () => {
       .query({from:today,to:today,division:currentDivision}).set('Authorization','Bearer '+admin).expect(200);
     expect(activity.body.byDivision).toEqual([{division:currentDivision,total:1,checkIns:1,checkOuts:0,inside:1,pending:0,overstays:0}]);
     await request(app.getHttpServer()).post('/v1/checkin/'+current.visit.id+'/checkout').set('Authorization','Bearer '+guard).expect(200);
+  });
+
+  it('blocks entry until the correct reviewers approve every declared gadget', async () => {
+    const visitor = { fullName:'Approval fixture', phone:'+919'+String(Date.now()).slice(-9) };
+    const body = {
+      branchId:'branch-blr', hostUserId:'user-host-ravi', hostEmployeeId:'EMP-0005',
+      source:'PRE_REG', approvalPolicy:'HOST_THEN_APPROVER', meeting, visitor,
+      scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
+      gadgets:[{name:'Laptop',serialNumber:'SER-01'}],
+    };
+    const routes = request(app.getHttpServer());
+    const auth = (token: string) => 'Bearer '+token;
+    await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body,hostEmployeeId:'WRONG'}).expect(403);
+    const pass = (await routes.post('/v1/visits').set('Authorization',auth(host)).send(body).expect(201)).body;
+    expect(pass.visit.status).toBe('PENDING_APPROVAL');
+    const scan = () => routes.post('/v1/checkin/qr').set('Authorization',auth(guard)).send({qrToken:pass.qrToken,gateId:'gate-blr-main'});
+    await scan().expect(403);
+    const pending = (token: string) => routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization',auth(token)).expect(200);
+    expect((await pending(approver)).body.some((item: any) => item.visitId === pass.visit.id)).toBe(false);
+    const step = (await pending(host)).body.find((item: any) => item.visitId === pass.visit.id);
+    const decide = (id: string, token: string, gadgetsReviewed = false) => routes.post('/v1/approvals/'+id+'/decide')
+      .set('Authorization',auth(token)).send({decision:'APPROVED',gadgetsReviewed});
+    await decide(step.id,approver).expect(403);
+    await decide(step.id,host).expect(200);
+    const next = (await pending(approver)).body.find((item: any) => item.visitId === pass.visit.id);
+    expect(next.requiresGadgetReview).toBe(true);
+    expect(next.meeting.location).toBe('Lab');
+    await decide(next.id,approver).expect(409);
+    await decide(next.id,approver,true).expect(200);
+    const preview = await routes.post('/v1/checkin/qr/review').set('Authorization',auth(guard)).send({qrToken:pass.qrToken}).expect(200);
+    expect(preview.body.gadgets[0].serialNumber).toBe('SER-01');
+    await scan().expect(200);
+    await routes.post('/v1/checkin/'+pass.visit.id+'/checkout').set('Authorization',auth(guard)).expect(200);
   });
 
   afterAll(async () => {

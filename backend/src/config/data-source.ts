@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { Init1735689600000 } from '../migrations/0001-init';
 import { VisitorDivision1735689600001 } from '../migrations/0002-visitor-division';
+import { VisitEntryDetails1735689600002 } from '../migrations/0003-visit-entry-details';
 import { AppConfig } from './config.service';
 
-export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001] });
+export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002] });

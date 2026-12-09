@@ -4,7 +4,7 @@
 
 ### What happens to a visitor
 
-A host can register a visitor ahead of time, or reception can register a walk-in. Both flows save a visitor identity and a separate visit, which holds the branch, host, planned time, and status. The default `HOST_ONLY` policy treats registration as approval and creates an `INVITED` visit. A visitor gets a signed QR code from the person who registered them. Pre-registration queues an invite job, but the worker's email and SMS handlers are placeholders. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Approval plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Worker](../backend/src/modules/queue/worker.main.ts)
+A host can register a visitor ahead of time, or reception can register a walk-in. Both flows save a visitor identity and a separate visit, which holds the branch, host, planned time, and status. The default `HOST_ONLY` policy treats registration as approval and creates an `INVITED` visit. A visitor gets a signed QR code from the person who registered them. The worker emails approved passes and sends host arrival and departure messages via SMTP. Read the [visitor-entry guide](visitor-entry.md) for employee ID validation, structured meeting details, and gadget approval. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Approval plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Worker](../backend/src/modules/queue/worker.main.ts)
 
 At the gate, Security scans or pastes the QR. The API verifies it, checks the visit and gate, and records the arrival. The screen shows a printable badge. **Presence** is the database record that says the visitor is currently inside. At checkout the API records the departure and deletes the presence row. The Bengaluru presence screen polls this list. **Muster**, also called evacuation roll-call, means marking visitors accounted for after an evacuation. That marking workflow is missing. [Gate service](../backend/src/modules/checkin/checkin.service.ts) · [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx) · [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
 
@@ -20,7 +20,7 @@ flowchart LR
   Approver -->|records decision| VMS
   Admin["Branch and super admins"] -->|staff login| VMS
   VMS -->|browser print dialog| Printer
-  VMS -.->|email stub| SES
+  VMS -.->|SMTP relay| SES
   VMS -.->|SMS stub| SNS
   VMS -.->|storage service without HTTP wiring| S3
   VMS -.->|documented SSO routes only| IdP["Identity provider"]
@@ -44,15 +44,14 @@ flowchart LR
 
 ### Visit lifecycle
 
-The database defines all eight states below. Creation first writes `PENDING_APPROVAL` inside the transaction and commits either that state or `INVITED`. `APPROVED` on creation is a code branch that `matchRule()` cannot reach today. The decision endpoint checks the approval step's state only. A pending step can therefore overwrite **any current visit state** with `REJECTED`, or with `APPROVED` when it has the highest sequence number. Approving an earlier step leaves the visit untouched. No endpoint or job sets `EXPIRED` or `CANCELLED`. Gate expiry returns 410 without changing state. [Schema](../db/schema.sql) · [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Decisions](../backend/src/modules/approvals/approvals.service.ts) · [Gate service](../backend/src/modules/checkin/checkin.service.ts)
+The database defines all eight states below. Creation first writes `PENDING_APPROVAL` inside the transaction and commits either that state or `INVITED`. `APPROVED` on creation is a code branch that `matchRule()` cannot reach today. An assigned host or branch reviewer can decide the current step of a pending visit. An earlier unresolved step blocks later decisions. Final approval admits the visitor only after any gadget declarations were confirmed by a branch reviewer. No endpoint or job sets `EXPIRED` or `CANCELLED`. Gate expiry returns 410 without changing state. [Schema](../db/schema.sql) · [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Decisions](../backend/src/modules/approvals/approvals.service.ts) · [Gate service](../backend/src/modules/checkin/checkin.service.ts)
 
 ```mermaid
 stateDiagram-v2
-  state "Any state with a pending approval step" as DecisionSource
   [*] --> INVITED: POST visits, zero steps
   [*] --> PENDING_APPROVAL: POST visits, one or more steps
-  DecisionSource --> APPROVED: POST step decision, approve highest sequence
-  DecisionSource --> REJECTED: POST step decision, reject
+  PENDING_APPROVAL --> APPROVED: Final step approved
+  PENDING_APPROVAL --> REJECTED: Assigned reviewer rejects
   INVITED --> CHECKED_IN: POST checkin QR or manual
   APPROVED --> CHECKED_IN: POST checkin QR or manual
   CHECKED_IN --> CHECKED_OUT: POST checkout
@@ -62,7 +61,7 @@ stateDiagram-v2
 
 ### One HTTP request
 
-**Middleware** runs before the route. A **guard** decides whether it may run. An **interceptor** wraps the route to add behavior such as logging. A validation **pipe** checks or converts inputs that have runtime metadata. A **repository** is TypeORM's interface for reading or writing an entity, a class mapped to a database table. The following trace describes `POST /v1/visits`. A cache hit can return before validation and service logic. The global validation pipe is configured, but `CreateVisitInput` is a TypeScript interface that disappears at runtime. [NGINX](../frontend/nginx.conf) · [Bootstrap](../backend/src/main.ts) · [App module](../backend/src/app.module.ts) · [Route](../backend/src/modules/visitors/visitors.controller.ts) · [Service](../backend/src/modules/visitors/visits.service.ts)
+**Middleware** runs before the route. A **guard** decides whether it may run. An **interceptor** wraps the route to add behavior such as logging. A validation **pipe** checks or converts inputs that have runtime metadata. A **repository** is TypeORM's interface for reading or writing an entity, a class mapped to a database table. The following trace describes `POST /v1/visits`. A cache hit can return before validation and service logic. The global validation pipe uses runtime decorators on the visit, meeting and gadget request classes. [NGINX](../frontend/nginx.conf) · [Bootstrap](../backend/src/main.ts) · [App module](../backend/src/app.module.ts) · [Route](../backend/src/modules/visitors/visitors.controller.ts) · [Service](../backend/src/modules/visitors/visits.service.ts)
 
 ```mermaid
 sequenceDiagram
@@ -169,7 +168,7 @@ sequenceDiagram
   end
 ```
 
-**Failures and security.** Redis failure has no fail-open path for cached permission reads. A route addressed only by resource ID needs a second branch check. The approval decision route lacks that check. Access claims can outlive a database grant change until the token expires. **Status:** implemented with gaps in resource-level enforcement. [Guard](../backend/src/common/guards/permissions.guard.ts) · [Approval service](../backend/src/modules/approvals/approvals.service.ts)
+**Failures and security.** Redis failure has no fail-open path for cached permission reads. A route addressed only by resource ID needs a second branch check. The approval decision route checks the visit branch and reviewer assignment. Access claims can outlive a database grant change until the token expires. **Status:** implemented with gaps in resource-level enforcement. [Guard](../backend/src/common/guards/permissions.guard.ts) · [Approval service](../backend/src/modules/approvals/approvals.service.ts)
 
 ### Users
 
@@ -233,7 +232,7 @@ sequenceDiagram
   S-->>V: Blacklisted or proceed
 ```
 
-**Failures and security.** Concurrent first-time registration can hit the identity unique key. The identity write uses the injected repository, outside the visit transaction's manager, so it can survive a failed visit. Watchlist matching and screening-result writes are unwired. **Status:** identity reuse and blacklist checks implemented; remaining screening and document capture scaffolded. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Schema](../db/schema.sql) · [Worker](../backend/src/modules/queue/worker.main.ts)
+**Failures and security.** Concurrent first-time registration can hit the identity unique key. The identity and visit writes share a transaction. Watchlist matching and screening-result writes are unwired. **Status:** identity reuse and blacklist checks implemented; remaining screening and document capture scaffolded. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Schema](../db/schema.sql) · [Worker](../backend/src/modules/queue/worker.main.ts)
 
 ### Visits
 
@@ -292,14 +291,14 @@ flowchart LR
 
 | Method and path | Permission | Behavior |
 | --- | --- | --- |
-| GET `/v1/approvals/pending` | `visit.approve` | Echoes branch ID and optional cursor; it does not return pending rows. |
+| GET `/v1/approvals/pending` | `visit.approve` | Returns actionable pending steps assigned to this reviewer at the selected branch. |
 | POST `/v1/approvals/:stepId/decide` | `visit.approve` | Locks a step and writes a decision. |
 
 [Approval controller](../backend/src/modules/approvals/approvals.controller.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts)
 
 1. `build()` calls `matchRule()`, which always returns `NONE`. It saves zero steps for `HOST_ONLY`, one role step for `APPROVER_ONLY`, and an assigned host step plus a role step for `HOST_THEN_APPROVER`.
-2. `decide()` locks the pending row, rejects any already resolved step, and updates the visit for rejection or approval of the highest sequence.
-3. `escalateStaleSteps()` has no caller. Its first query references `approval_steps.created_at`, which is absent from the schema. [Plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts) · [Schema](../db/schema.sql)
+2. `decide()` locks the step and visit, verifies assignment and order, and requires the branch reviewer to confirm any declared gadgets. The last approved step grants entry.
+3. Approval escalation is outside the current workflow. [Plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts) · [Schema](../db/schema.sql)
 
 ```mermaid
 sequenceDiagram
@@ -323,10 +322,9 @@ flowchart TD
   C -->|APPROVER_ONLY| A["One approver step"]
   C -->|HOST_THEN_APPROVER| H["Host step and approver step"]
   P -.-> X["Auto-approval branch unreachable"]
-  E["escalateStaleSteps"] -.-> M["Unscheduled and missing created_at column"]
 ```
 
-**Failures and security.** DB errors roll back the decision. The highest sequence can be approved before preceding steps. Assignee, branch ownership, decision enum validation, and current visit eligibility are missing in `decide()`. The seed's plain Host role lacks `visit.approve`. **Status:** step creation and writes implemented; complete workflow scaffolded. [Decision service](../backend/src/modules/approvals/approvals.service.ts) · [Role map](../backend/src/common/redis.module.ts)
+**Failures and security.** A database error rolls back the decision. Tenant and branch scope, assignment, prior decisions, and a valid decision are enforced on the server. Rejected or pending visits cannot check in. [Decision service](../backend/src/modules/approvals/approvals.service.ts) · [Approval screen](../frontend/src/screens/approvals/Approvals.tsx)
 
 ### Check-in, checkout, and current presence
 
@@ -386,11 +384,11 @@ sequenceDiagram
 
 **Purpose.** A producer sends job messages so a separate process can act on them. A dead-letter queue (DLQ) is a queue for messages that repeatedly fail processing.
 
-**Files/data/endpoints.** [queue.module.ts](../backend/src/modules/queue/queue.module.ts) exports [queue.producer.ts](../backend/src/modules/queue/queue.producer.ts). [worker.main.ts](../backend/src/modules/queue/worker.main.ts) polls, dispatches, and deletes messages. [notifications.module.ts](../backend/src/modules/notifications/notifications.module.ts) is empty. The worker uses Redis set `worker:seen`. The unused SQL `notifications` table has `channel`, `status`, `attempts`, and `next_retry_at`. No notification routes exist. [Schema](../db/schema.sql)
+**Files/data/endpoints.** [queue.module.ts](../backend/src/modules/queue/queue.module.ts) exports [queue.producer.ts](../backend/src/modules/queue/queue.producer.ts). [worker.main.ts](../backend/src/modules/queue/worker.main.ts) polls, dispatches, and deletes messages. [notifications.module.ts](../backend/src/modules/notifications/notifications.module.ts) is empty. The worker records successfully processed event IDs in Redis for seven days. The unused SQL `notifications` table has `channel`, `status`, `attempts`, and `next_retry_at`. No notification routes exist. [Schema](../db/schema.sql)
 
 1. `QueueProducer.send()` publishes a JSON body with `eventId`, `type`, `payload`, and timestamp.
 2. `runWorker()` runs two `poll()` loops. Each waits up to 20 seconds for a batch of 10, skips known IDs, calls the matching handler, marks the ID seen, and deletes the message.
-3. All handlers, including `sendInvite()`, `sendCheckin()`, and `sendCheckout()`, are empty. Terraform defines redrive to a DLQ after five receives. Compose creates the DLQ names without setting a redrive policy. [Producer](../backend/src/modules/queue/queue.producer.ts) · [Worker](../backend/src/modules/queue/worker.main.ts) · [Terraform](../infra/terraform/main.tf) · [Compose](../docker-compose.yml)
+3. The worker uses `createVisitorMailer()` for invites, check-in, and checkout. It looks up the visitor and host within the visit tenant and sends through SMTP. Terraform describes DLQ redrive after five receives. Compose creates the DLQ names and uses the queue visibility timeout for retry. [Producer](../backend/src/modules/queue/queue.producer.ts) · [Worker](../backend/src/modules/queue/worker.main.ts) · [Terraform](../infra/terraform/main.tf) · [Compose](../docker-compose.yml)
 
 ```mermaid
 sequenceDiagram
@@ -398,13 +396,14 @@ sequenceDiagram
   participant Q as SQS
   participant W as Worker
   participant R as Redis
+  participant M as SMTP relay
   P->>Q: Send event ID and payload
   W->>Q: Poll
   Q-->>W: Batch
-  W->>R: Check seen set
+  W->>R: Check processed event key
   opt New ID
-    W->>W: Run handler stub, no SES or SNS call
-    W->>R: Add event ID
+    W->>M: Send invitation or host message
+    W->>R: Save event ID with expiry
   end
   alt Success
     W->>Q: Delete message
@@ -414,7 +413,7 @@ sequenceDiagram
   end
 ```
 
-**Failures and security.** A failed poll pauses five seconds before retry. A failed handler or Redis call leaves the message for redelivery. The seen set has no expiry and check/add is not atomic. The provider backoff array is unused, and the message can carry a QR token or visitor name. **Status:** SQS transport implemented; delivery, notification center, retention, and webhooks scaffolded. [Worker](../backend/src/modules/queue/worker.main.ts) · [Producer](../backend/src/modules/queue/queue.producer.ts)
+**Failures and security.** A failed poll pauses five seconds before retry. A failed handler or Redis call leaves the message for redelivery. The worker uses a seven-day replay record after successful processing. A process failure between SMTP delivery and writing the record can repeat the email. Messages can contain a QR token or visitor name. **Status:** SQS and SMTP email are implemented. SMS, notification center, retention, and webhooks remain incomplete. [Worker](../backend/src/modules/queue/worker.main.ts) · [Producer](../backend/src/modules/queue/queue.producer.ts)
 
 ### Audit
 
@@ -784,7 +783,7 @@ Expect a badge, one presence row, then `CHECKED_OUT` and `rows_inside = 0`. In a
 | AWS compute, ALB, S3, SES, SNS, CloudWatch, Secrets Manager, CloudFront | Partial | [Terraform](../infra/terraform/main.tf) describes intended wiring; [worker](../backend/src/modules/queue/worker.main.ts) has no production delivery handlers. |
 | 1. Multi-tenant, multi-branch, departments, gates, hosts | Partial | [Schema](../db/schema.sql), [seed](../backend/scripts/seed.mjs), and [host/branch validation](../backend/src/modules/visitors/visits.service.ts); [login](../backend/src/modules/auth/auth.service.ts) selects the first tenant. |
 | 2. Staff role-based access | Partial | [Guard and row check](../backend/src/common/guards/permissions.guard.ts), [role map](../backend/src/common/redis.module.ts); [approval decisions](../backend/src/modules/approvals/approvals.service.ts) lack row scoping. |
-| 3. Host pre-registration with QR and email/SMS delivery | Partial | [Host screen](../frontend/src/screens/host/HostPreRegistration.tsx), [signed QR](../backend/src/modules/visitors/visits.service.ts), [delivery stub](../backend/src/modules/queue/worker.main.ts). |
+| 3. Host pre-registration with QR and email/SMS delivery | Partial | [Host screen](../frontend/src/screens/host/HostPreRegistration.tsx), [signed QR](../backend/src/modules/visitors/visits.service.ts), [SMTP delivery](../backend/src/modules/queue/visitor-mail.ts). |
 | 4. Walk-ins with photo, ID proof, and OTP | Partial | [Walk-in form](../frontend/src/screens/reception/WalkInRegistration.tsx) creates a visit; [photo route](../backend/src/modules/visitors/visitors.controller.ts) and [OTP service](../backend/src/modules/auth/auth.service.ts) do not complete capture or verification. |
 | 5. Approval workflow with rules, host approval, escalation | Partial | [Step planning](../backend/src/modules/approvals/approval-plan.service.ts), [decisions and escalation stub](../backend/src/modules/approvals/approvals.service.ts). |
 | 6. QR arrival and departure, badge, host notification | Partial | [Gate service](../backend/src/modules/checkin/checkin.service.ts) supports signed arrival, checkout by visit ID, and badge HTML. [Worker](../backend/src/modules/queue/worker.main.ts) lacks delivery. |
@@ -829,4 +828,4 @@ All Mermaid blocks rendered in Chromium with Mermaid 11.12.0. The backend and fr
 
 ### Unverified
 
-Physical QR scanning and badge printing, live email and SMS, AWS deployment and failover, the GitHub deployment pipeline, Colima startup, SSO with a real identity provider, and the 500-user load target remain unverified. Local Compose, browser and curl lifecycles, the role matrix, and test results are documented in the [README](../README.md#verification-notes). The AWS and CI diagrams describe checked-in configuration and placeholders. [Terraform](../infra/terraform/main.tf) · [Workflow](../.github/workflows/ci.yml)
+Physical QR scanning and badge printing, external SMTP and SMS delivery, AWS deployment and failover, the GitHub deployment pipeline, Colima startup, SSO with a real identity provider, and the 500-user load target remain unverified. Local Compose, browser and curl lifecycles, the role matrix, and test results are documented in the [README](../README.md#verification-notes). The AWS and CI diagrams describe checked-in configuration and placeholders. [Terraform](../infra/terraform/main.tf) · [Workflow](../.github/workflows/ci.yml)

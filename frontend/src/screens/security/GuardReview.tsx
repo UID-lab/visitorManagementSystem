@@ -1,3 +1,4 @@
+import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { useState } from 'react';
 import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
 import { Panel, StatusMessage } from '../../ui/components';
@@ -8,6 +9,8 @@ export interface Review {
   branch: string;
   branchId: string;
   host: string;
+  meeting?: { category: string; subject?: string; agenda?: string; location?: string };
+  gadgets?: Gadget[];
   starts: string;
   ends: string;
   fields: { key: string; submitted: string | null; stored: string | null; match: boolean | null }[];
@@ -35,6 +38,10 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
             {field.match === null ? 'No snapshot' : field.match ? 'Match' : 'Mismatch'}</span></span>
         </div>)}
       </div>
+      {review.meeting && <p><strong>{review.meeting.subject || pretty(review.meeting.category)}</strong>
+        {review.meeting.agenda && <> · {review.meeting.agenda}</>}
+        {review.meeting.location && <> · {review.meeting.location}</>}</p>}
+      <DeclaredGadgets gadgets={review.gadgets} />
       <p className="muted review-date">Scheduled {dateTime(review.starts)} – {dateTime(review.ends)} · {pretty(review.status)}</p>
       <div className="button-group">
         <button type="button" className="button button--secondary" aria-expanded={showProfile} aria-controls="visitor-profile"

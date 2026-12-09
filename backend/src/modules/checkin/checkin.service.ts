@@ -42,7 +42,7 @@ export class CheckinService {
       throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
     const [record] = await this.ds.query(
       `SELECT v.id AS visitId, v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
-              v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted,
+              v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted, v.meeting_details AS meeting, v.declared_gadgets AS gadgets,
               vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division,
               u.full_name AS host, b.name AS branch
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
@@ -70,11 +70,11 @@ export class CheckinService {
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
     return { visitId: record.visitId, status: record.status, host: record.host, branch: record.branch,
-      branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history };
+      branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
   }
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
-    return this.ds.transaction(async (em) => {
+    const checkedIn = await this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.scheduled_end, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode
@@ -112,28 +112,28 @@ export class CheckinService {
         [visitId, v.branch_id, v.visitor_id, v.full_name, v.host_name, badgeNo],
       );
 
-      // 4. Everything else is async and cannot fail the gate transaction.
-      let hostNotified = true;
-      try {
-        await this.queue.enqueueCheckInNotification(visitId, v.host_user_id, v.full_name, v.branch_id);
-      } catch { hostNotified = false; } // graceful degradation (NFR): queue down ⇒ false, check-in still succeeds
       const badgeHtml = this.renderBadge(v.full_name, v.company, v.host_name, badgeNo, v.scheduled_end);
-
-      return { visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostNotified };
+      return { visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostUserId: v.host_user_id,
+        visitorName: v.full_name, branchId: v.branch_id };
     });
+    const { hostUserId, visitorName, branchId, ...result } = checkedIn;
+    const hostNotified = await this.queue.enqueueCheckInNotification(visitId, hostUserId, visitorName, branchId)
+      .then(() => true, () => false);
+    return { ...result, hostNotified };
   }
 
   async checkOut(visitId: string, user?: AuthedUser): Promise<CheckInResult> {
-    return this.ds.transaction(async (em) => {
+    const result = await this.ds.transaction(async (em) => {
       const v = (await em.query(`SELECT status, branch_id, badge_no, tenant_id FROM visits WHERE id=? FOR UPDATE`, [visitId]))[0];
       if (!v) throw new ConflictException('No such visit');
       if (user) assertResourcePermission(user, v.tenant_id, v.branch_id, 'checkout.execute');
       if (v.status !== 'CHECKED_IN') throw new ConflictException({ code: 'NOT_CHECKED_IN', message: 'Visitor is not checked in' });
       await em.query(`UPDATE visits SET status='CHECKED_OUT', checked_out_at=NOW(6) WHERE id=?`, [visitId]);
       await em.query(`DELETE FROM presence WHERE visit_id=?`, [visitId]);
-      await this.queue.enqueueCheckOutNotification(visitId);
-      return { visitId, status: 'CHECKED_OUT', badgeNo: v.badge_no, badgeHtml: '', hostNotified: true };
+      return { visitId, status: 'CHECKED_OUT', badgeNo: v.badge_no, badgeHtml: '' };
     });
+    const hostNotified = await this.queue.enqueueCheckOutNotification(visitId).then(() => true, () => false);
+    return { ...result, hostNotified };
   }
 
   /** Emergency roll-call (D9): single indexed read on the primary. */

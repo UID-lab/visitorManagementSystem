@@ -5,6 +5,7 @@ import {
   LoadingOutlined, CopyOutlined, IdcardOutlined,
 } from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
+import { toast } from './Toast';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function Brand() {
@@ -117,6 +118,7 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
     try {
       await navigator.clipboard.writeText(pass.qrToken);
       setCopy('QR token copied.');
+      toast('QR token copied.', 'success');
     } catch {
       setCopy('Select and copy the token from the field below.');
     }

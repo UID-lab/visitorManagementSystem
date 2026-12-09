@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BarChartOutlined, DownloadOutlined, MailOutlined } from '@ant-design/icons';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { toast } from '../../ui/Toast';
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { BranchField, CalendarField } from '../../ui/Controls';
@@ -33,9 +34,12 @@ export function AdminDashboard() {
     queryFn: () => api.get<Activity>(`${base}/activity`, { params }).then(response => response.data),
   });
   const weekly = useMutation({
+    meta: { errorToast: 'Weekly report could not be sent.' },
+    onSuccess: result => toast(result.sent ? 'Weekly report sent.' : result.reason ?? 'Report not sent.', result.sent ? 'success' : 'status'),
     mutationFn: () => api.post<{ sent: boolean; recipientCount?: number; reason?: string }>(`${base}/weekly/send`).then(response => response.data),
   });
   const file = useMutation({
+    meta: { successToast: 'Report downloaded.', errorToast: 'Report download failed.' },
     mutationFn: async (format: 'csv' | 'pdf') => {
       const { data: blob } = await api.get<Blob>(`${base}/activity.${format}`, { params, responseType: 'blob' });
       const url = URL.createObjectURL(blob);
