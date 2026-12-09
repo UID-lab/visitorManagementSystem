@@ -9,6 +9,10 @@ import { Brand, StatusMessage } from './components';
 
 const workflows = [
   {
+    to: '/approvals', permission: 'visit.approve', label: 'Visit approvals', title: 'Review visit requests',
+    description: 'Review assigned visits and declared gadgets.', icon: SafetyCertificateOutlined,
+  },
+  {
     to: '/reception/walk-in', permission: 'visit.walk_in', label: 'Walk-in registration', title: 'Register a walk-in',
     description: 'Create a visit and issue a QR pass for someone arriving at reception.', icon: IdcardOutlined,
   },
@@ -110,7 +114,7 @@ export function Workspace() {
         </div>
         <main ref={mainRef} className="main-content" id="main-content" tabIndex={-1}>
           <Suspense fallback={<StatusMessage kind="loading">Loading workspace…</StatusMessage>}>
-            <Outlet />
+            <div className="route-entry" key={pathname}><Outlet /></div>
           </Suspense>
         </main>
       </div>

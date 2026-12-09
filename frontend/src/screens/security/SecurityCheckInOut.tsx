@@ -39,6 +39,7 @@ export function SecurityCheckInOut() {
   });
 
   const preview = useMutation({
+    meta: { successToast: 'Pass decoded. Review before entry.', errorToast: 'Pass could not be validated.' },
     mutationFn: (qrToken: string) => api.post<Review>('/checkin/qr/review', { qrToken }).then(({ data }) => ({ token: qrToken, review: data })),
     onMutate: () => { setError(''); setResult(null); setReviewed(null); },
     onSuccess: (value) => {
@@ -52,12 +53,14 @@ export function SecurityCheckInOut() {
   });
 
   const doCheckIn = useMutation({
+    meta: { successToast: 'Visitor checked in.', errorToast: 'Check-in failed.' },
     mutationFn: (qrToken: string) => api.post<CheckInResult>('/checkin/qr', { qrToken, gateId: branch?.gateId }).then((r) => r.data),
     onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); today.refetch(); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.code ?? 'SCAN_FAILED' : 'SCAN_FAILED'),
   });
 
   const checkout = useMutation({
+    meta: { successToast: 'Visitor checked out.', errorToast: 'Checkout failed.' },
     mutationFn: (visitId: string) => api.post(`/checkin/${visitId}/checkout`),
     onSuccess: () => today.refetch(),
   });

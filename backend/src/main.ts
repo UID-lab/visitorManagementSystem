@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -10,8 +11,9 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { IdempotencyInterceptor } from './common/interceptors/idempotency.interceptor';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
 
+  app.useBodyParser('json', { limit: '320kb' });
   app.use(helmet());
   app.enableCors({ origin: (process.env.CORS_ORIGINS || '').split(','), credentials: true });
   app.setGlobalPrefix('v1');

@@ -1,5 +1,5 @@
 import { Type, Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested, IsDefined } from 'class-validator';
+import { IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested, IsDefined, IsArray, ArrayMaxSize } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
@@ -11,11 +11,27 @@ export class VisitorInput {
   @IsOptional() @Transform(trim) @IsString() @Length(1, 120) division?: string;
 }
 
+export class MeetingInput {
+  @IsIn(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER']) category!: string;
+  @Transform(trim) @IsString() @Length(2, 120) subject!: string;
+  @Transform(trim) @IsString() @Length(2, 1000) agenda!: string;
+  @IsOptional() @Transform(trim) @IsString() @Length(1, 120) location?: string;
+}
+
+export class GadgetInput {
+  @Transform(trim) @IsString() @Length(1, 120) name!: string;
+  @Transform(trim) @IsString() @Length(1, 80) serialNumber!: string;
+  @IsOptional() @IsString() @MaxLength(48000)
+  @Matches(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/) picture?: string;
+}
+
 export class CreateVisitInput {
   @IsString() @Length(1, 36) branchId!: string;
   @IsString() @Length(1, 36) hostUserId!: string;
   @IsDefined() @ValidateNested() @Type(() => VisitorInput) visitor!: VisitorInput;
-  @IsIn(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER']) purpose!: string;
+  @Transform(trim) @IsString() @Length(1, 32) hostEmployeeId!: string;
+  @IsDefined() @ValidateNested() @Type(() => MeetingInput) meeting!: MeetingInput;
+  @IsOptional() @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => GadgetInput) gadgets?: GadgetInput[];
   @IsOptional() @IsIn(['PRE_REG', 'WALK_IN']) source?: 'PRE_REG' | 'WALK_IN';
   @IsISO8601({ strict: true }) scheduledStart!: string;
   @IsISO8601({ strict: true }) scheduledEnd!: string;

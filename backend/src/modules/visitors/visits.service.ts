@@ -60,25 +60,39 @@ export class VisitsService {
     if (!(scheduledEnd > scheduledStart))
       throw new UnprocessableEntityException('End must be after start');
 
+    const gadgets = input.gadgets ?? [];
+    const serials = new Set(gadgets.map(item => item.serialNumber.toLowerCase()));
+    if (serials.size !== gadgets.length) throw new UnprocessableEntityException('Gadget serial numbers must be unique');
+    for (const gadget of gadgets) {
+      if (!gadget.picture) continue;
+      const [format, encoded] = gadget.picture.split(',');
+      const bytes = Buffer.from(encoded, 'base64');
+      const valid = format === 'data:image/png;base64' ? bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+        : format === 'data:image/jpeg;base64' ? bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))
+        : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+      if (!valid || bytes.length > 36_000) throw new UnprocessableEntityException('Invalid gadget image');
+    }
     const result = await this.ds.transaction(async (em) => {
       const host = await em.query(
         `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
          JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
          WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
-           AND r.code = 'HOST' AND u.is_active = TRUE`,
-        [input.hostUserId, tenantId, input.branchId, tenantId],
+           AND r.code = 'HOST' AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(?)`,
+        [input.hostUserId, tenantId, input.branchId, tenantId, input.hostEmployeeId],
       );
-      if (!host.length) throw new ForbiddenException('Host must be active at the visit branch');
+      if (!host.length) throw new ForbiddenException('Host employee ID does not match an active host at this branch');
       const visitor = await this.resolveVisitor(tenantId, input.visitor, em);
       const screen = await this.screening.screen(tenantId, visitor);
       if (screen.matchType === 'BLACKLIST') throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: screen.detail });
 
       const visit = await em.save(Visit, {
         id: randomUUID(), tenantId, branchId: input.branchId, visitorId: visitor.id,
-        hostUserId: input.hostUserId, purpose: input.purpose, source: input.source ?? 'WALK_IN',
+        hostUserId: input.hostUserId, purpose: input.meeting.category,
+        meetingDetails: input.meeting, declaredGadgets: gadgets, source: input.source ?? 'WALK_IN',
         scheduledStart, scheduledEnd,
         submittedVisitor: { ...input.visitor }, visitorDivision: input.visitor.division ?? visitor.division,
-        status: 'PENDING_APPROVAL', approvalPolicy: input.approvalPolicy ?? 'HOST_ONLY',
+        status: 'PENDING_APPROVAL', approvalPolicy: gadgets.length && !['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(input.approvalPolicy ?? '')
+          ? 'APPROVER_ONLY' : input.approvalPolicy ?? 'HOST_ONLY',
         noOfPersons: input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
 
@@ -99,7 +113,7 @@ export class VisitsService {
       return { visit, qrToken: signPass(visit.id, scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName };
     });
     const jobs = [this.queue.enqueueScreening(result.visit.id)];
-    if (result.visit.source === 'PRE_REG') jobs.push(this.queue.enqueueInvite(result.visit.id, result.qrToken));
+    if (result.visit.source === 'PRE_REG' && result.visit.status !== 'PENDING_APPROVAL') jobs.push(this.queue.enqueueInvite(result.visit.id, result.qrToken));
     await Promise.allSettled(jobs);
     return result;
   }

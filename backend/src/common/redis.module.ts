@@ -17,7 +17,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set', 'presence.read'],
   RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.create',
     'visit.walk_in'],
-  HOST: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visit.pre_register'],
+  HOST: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read', 'visit.pre_register'],
 };
 
 /**

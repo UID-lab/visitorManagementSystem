@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
 import { useMutation } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -20,15 +22,18 @@ const schema = z.object({
 });
 
 export function WalkInRegistration() {
+  const [entry, setEntry] = useState(emptyEntry);
+  const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.walk_in');
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {
     branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING',
   } });
   const registration = useMutation({
-    mutationFn: ({ fullName, phone, company, division, ...visit }: z.infer<typeof schema>) =>
+    meta: { successToast: 'Walk-in registered.', errorToast: 'Could not register this walk-in.' },
+    mutationFn: ({ fullName, phone, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
       api.post<CreatedPass>('/visits', {
-        ...visit, visitor: { fullName, phone, company, division: division || undefined }, source: 'WALK_IN',
+        ...visit, ...entryPayload(entry, purpose), visitor: { fullName, phone, company, division: division || undefined }, source: 'WALK_IN',
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 4 * 3600e3).toISOString(),
       }).then(({ data }) => data),
@@ -36,7 +41,7 @@ export function WalkInRegistration() {
 
   if (registration.data) return (
     <PassSummary title="Walk-in registered" instructions="Present this QR code at the gate for check-in." pass={registration.data} visitor={form.getValues('fullName')}>
-      <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); }}>Register another visitor</button>
+      <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); setEntry(emptyEntry()); }}>Register another visitor</button>
     </PassSummary>
   );
 
@@ -70,7 +75,7 @@ export function WalkInRegistration() {
               <Controller name="hostUserId" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="walk-in-host" value={field.value} onChange={field.onChange} options={hosts} invalid={Boolean(errors.hostUserId)} />} />
             </Field>
-            <Field id="walk-in-purpose" label="Purpose" error={errors.purpose?.message}>
+            <Field id="walk-in-purpose" label="Meeting category" error={errors.purpose?.message}>
               <Controller name="purpose" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="walk-in-purpose" value={field.value} onChange={field.onChange}
                 options={purposes.slice(0, 3)} invalid={Boolean(errors.purpose)} />} />
@@ -79,8 +84,9 @@ export function WalkInRegistration() {
         </Panel>
         <Callout>Photo capture, ID proof upload, and phone OTP are unavailable in this workflow.</Callout>
         {registration.isError && <Callout tone="error">Registration failed. Check the branch, host, and account permissions.</Callout>}
+        <EntryDetailsFields value={entry} onChange={setEntry} onBusy={setImageBusy} />
         <div className="form-actions">
-          <button className="button button--primary" disabled={registration.isPending}>
+          <button className="button button--primary" disabled={registration.isPending || imageBusy}>
             {registration.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
           </button>
         </div>

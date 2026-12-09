@@ -431,12 +431,11 @@ paths:
               properties:
                 decision: {type: string, enum: [APPROVED, REJECTED]}
                 comment: {type: string, maxLength: 500}
+                gadgetsReviewed: {type: boolean, description: Required when approving declared gadgets as the branch reviewer}
       responses:
-        '200':
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ApprovalStep' }
-        '409': {description: Step already decided or escalated}
+        '200': {description: Saved decision and whether the entire visit is approved}
+        '403': {description: Reviewer is outside the visit scope or not assigned}
+        '409': {description: Step is resolved, an earlier step is pending, or gadget review is missing}
 
   /checkin/qr:
     post:
@@ -786,7 +785,7 @@ components:
 
     VisitCreate:
       type: object
-      required: [branchId, hostUserId, visitor, purpose, scheduledStart, scheduledEnd]
+      required: [branchId, hostUserId, hostEmployeeId, visitor, meeting, scheduledStart, scheduledEnd]
       properties:
         branchId: {type: string, format: uuid}
         visitor:
@@ -799,7 +798,26 @@ components:
             company: {type: string}
             division: {type: string, minLength: 1, maxLength: 120}
         hostUserId: {type: string, format: uuid}
-        purpose: {type: string, enum: [MEETING, INTERVIEW, VENDOR_DELIVERY, AUDIT, MAINTENANCE, OTHER]}
+        hostEmployeeId: {type: string, minLength: 1, maxLength: 32}
+        meeting:
+          type: object
+          required: [category, subject, agenda]
+          properties:
+            category: {type: string, enum: [MEETING, INTERVIEW, VENDOR_DELIVERY, AUDIT, MAINTENANCE, OTHER]}
+            subject: {type: string, minLength: 2, maxLength: 120}
+            agenda: {type: string, minLength: 2, maxLength: 1000}
+            location: {type: string, maxLength: 120}
+        gadgets:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [name, serialNumber]
+            properties:
+              name: {type: string, maxLength: 120}
+              serialNumber: {type: string, maxLength: 80}
+              picture: {type: string, maxLength: 48000, description: JPEG PNG or WebP data URL}
+
         source: {type: string, enum: [PRE_REG, WALK_IN], default: WALK_IN}
         scheduledStart: {type: string, format: date-time}
         scheduledEnd: {type: string, format: date-time}

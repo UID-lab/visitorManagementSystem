@@ -114,3 +114,7 @@ Per-branch flag. When on: writes restricted to check-out/roll-call, roll-call se
 
 ### D10 — SSO
 SAML/OIDC via a corporate IdC (assumed Azure AD/Entra). Local auth retained for reception kiosks (shared accounts, device-scoped). Mapping: IdP group → VMS role per branch.
+
+## Visitor entry implementation
+
+See the [visitor-entry guide](visitor-entry.md) for the active employee ID, meeting details, equipment approval, and SMTP delivery behavior. Gadget requests add a branch approval step even when the host selected the host-only policy.

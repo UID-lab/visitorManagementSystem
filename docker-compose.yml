@@ -145,6 +145,8 @@ services:
       JWT_ACCESS_SECRET: dev-access-secret
       QR_SIGNING_SECRET: dev-qr-secret
       OTP_PEPPER: dev-pepper
+      SMTP_URL: ${VMS_SMTP_URL:-smtp://mailpit:1025}
+      VISITOR_MAIL_FROM: ${VMS_VISITOR_MAIL_FROM:-visitors@hal.example.com}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
