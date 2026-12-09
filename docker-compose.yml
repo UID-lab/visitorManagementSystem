@@ -7,7 +7,7 @@ services:
       MYSQL_USER: vms
       MYSQL_PASSWORD: vms
     command: --default-authentication-plugin=mysql_native_password
-    ports: ["33061:3306"]
+    ports: ["127.0.0.1:${VMS_DB_PORT:-33061}:3306"]
     healthcheck:
       test: ["CMD-SHELL", "mysql -h127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD $$MYSQL_DATABASE -e 'SELECT 1 FROM tenants LIMIT 1'"]
       interval: 5s
@@ -18,14 +18,28 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:${VMS_REDIS_PORT:-6379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 15
 
   localstack:
     image: localstack/localstack:3.8
     environment:
       SERVICES: s3,sqs,sns
       AWS_DEFAULT_REGION: ap-south-1
-    ports: ["4566:4566"]
+    ports: ["127.0.0.1:${VMS_AWS_PORT:-4566}:4566"]
+    healthcheck:
+      test: ["CMD", "curl", "--noproxy", "127.0.0.1", "-fsS", "http://127.0.0.1:4566/_localstack/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports: ["127.0.0.1:${VMS_MAIL_PORT:-8025}:8025"]
 
   localstack-init:
     image: amazon/aws-cli:2.17.0
@@ -49,6 +63,21 @@ services:
         echo INIT-DONE
     restart: "no"
 
+  migrate:
+    image: hal-vms-api:local
+    build: ./backend
+    command: ["npm", "run", "migration:run"]
+    environment:
+      DB_HOST: db
+      DB_USER: vms
+      DB_PASSWORD: vms
+      DB_NAME: hal_vms
+    volumes:
+      - ./db/schema.sql:/db/schema.sql:ro
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
   seed:
     image: hal-vms-api:local
     build: ./backend
@@ -60,7 +89,7 @@ services:
       DB_PASSWORD: vms
       DB_NAME: hal_vms
     depends_on:
-      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     restart: "no"
 
   api:
@@ -82,10 +111,15 @@ services:
       AWS_REGION: ap-south-1
       SQS_NOTIFICATIONS_URL: http://localstack:4566/000000000000/hal-vms-notifications
       SQS_JOBS_URL: http://localstack:4566/000000000000/hal-vms-jobs
-    ports: ["3000:3000"]
+      SMTP_URL: ${VMS_SMTP_URL:-smtp://mailpit:1025}
+      REPORTS_FROM: ${VMS_REPORTS_FROM:-reports@hal.example.com}
+      WEEKLY_REPORT_CRON: ${VMS_REPORT_CRON:-0 9 * * 1}
+      WEEKLY_REPORT_TIMEZONE: ${VMS_REPORT_TIMEZONE:-Asia/Kolkata}
+      WEEKLY_REPORT_RECIPIENTS: ${VMS_REPORT_RECIPIENTS:-}
+    ports: ["127.0.0.1:${VMS_API_PORT:-3000}:3000"]
     depends_on:
       db: { condition: service_healthy }
-      redis: { condition: service_started }
+      redis: { condition: service_healthy }
       localstack-init: { condition: service_completed_successfully }
       seed: { condition: service_completed_successfully }
 
@@ -111,14 +145,16 @@ services:
       JWT_ACCESS_SECRET: dev-access-secret
       QR_SIGNING_SECRET: dev-qr-secret
       OTP_PEPPER: dev-pepper
+      SMTP_URL: ${VMS_SMTP_URL:-smtp://mailpit:1025}
+      VISITOR_MAIL_FROM: ${VMS_VISITOR_MAIL_FROM:-visitors@hal.example.com}
     depends_on:
       db: { condition: service_healthy }
-      redis: { condition: service_started }
+      redis: { condition: service_healthy }
       localstack-init: { condition: service_completed_successfully }
       seed: { condition: service_completed_successfully }
 
   web:
     build: ./frontend
-    ports: ["5173:80"]
+    ports: ["127.0.0.1:${VMS_WEB_PORT:-5173}:80"]
     depends_on:
       api: { condition: service_healthy }

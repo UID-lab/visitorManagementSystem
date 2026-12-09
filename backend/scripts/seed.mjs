@@ -9,6 +9,7 @@
  */
 import mysql from 'mysql2/promise';
 import argon2 from 'argon2';
+import { setTimeout as wait } from 'node:timers/promises';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('REFUSING TO SEED: NODE_ENV=production');
@@ -16,13 +17,26 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const PWD = 'Dev@12345';
-const c = await mysql.createConnection({
+const connection = {
   host: process.env.DB_HOST || 'localhost',
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || 'vms',
   password: process.env.DB_PASSWORD || 'vms',
   database: process.env.DB_NAME || 'hal_vms',
-});
+};
+const retryable = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT']);
+
+async function connect() {
+  for (let attempt = 1; ; attempt++) {
+    try { return await mysql.createConnection(connection); }
+    catch (error) {
+      if (attempt === 10 || !retryable.has(error.code)) throw error;
+      console.warn(`Waiting for MySQL at ${connection.host} (${error.code})`);
+      await wait(2000);
+    }
+  }
+}
+const c = await connect();
 
 const T = 'tenant-hal';
 const BR = { blr: 'branch-blr', nsk: 'branch-nsk', hyd: 'branch-hyd' };
@@ -53,17 +67,17 @@ for (const [id, code, name, scope] of roles)
 
 const perms = ['visit.create','visit.read','visit.update','visit.approve','visitor.read','visitor.create',
   'visitor.blacklist','checkin.execute','checkout.execute','branch.manage','branch.emergency.set',
-  'role.assign','report.read','audit.read','screening.manage'];
+  'role.assign','report.read','audit.read','screening.manage','report.send','visit.pre_register','visit.walk_in','presence.read'];
 for (const code of perms)
   await upsert(`INSERT INTO permissions (id, code) VALUES (?,?) ON DUPLICATE KEY UPDATE code=VALUES(code)`,
     [`perm-${code.replace(/\./g, '-')}`, code]);
 
 const map = {
-  BRANCH_ADMIN: perms,
-  APPROVER: ['visit.read', 'visit.approve', 'visitor.read', 'report.read'],
-  SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set'],
-  RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.create', 'checkin.execute', 'checkout.execute'],
-  HOST: ['visit.create', 'visit.read', 'visit.update', 'visitor.read'],
+  BRANCH_ADMIN: perms.filter(p => !['visit.pre_register','visit.walk_in'].includes(p)),
+  APPROVER: ['visit.read', 'visit.approve', 'visitor.read'],
+  SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set', 'presence.read'],
+  RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.create', 'visit.walk_in'],
+  HOST: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read', 'visit.pre_register'],
 };
 for (const [role, plist] of Object.entries(map)) {
   for (const p of plist) {

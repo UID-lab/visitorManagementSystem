@@ -1,9 +1,14 @@
 import axios from 'axios';
 import { FormEvent, useState } from 'react';
 import { ArrowRightOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { toast } from '../ui/Toast';
 import { Brand, Callout } from '../ui/components';
 
 export function Login() {
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -19,13 +24,17 @@ export function Login() {
       });
       if (!data.accessToken) {
         setError('This account requires an additional authentication step.');
+        toast('Additional authentication required.', 'status');
         return;
       }
       localStorage.setItem('at', data.accessToken);
       localStorage.setItem('rt', data.refreshToken);
       localStorage.setItem('user', JSON.stringify(data.user));
-      location.assign('/');
+      client.clear();
+      toast('Signed in.', 'success');
+      navigate('/', { replace: true });
     } catch (err) {
+      toast('Could not sign in.', 'error');
       setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Could not sign in' : 'Could not sign in');
     } finally {
       setSubmitting(false);

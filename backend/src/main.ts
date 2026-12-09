@@ -1,17 +1,19 @@
 import 'reflect-metadata';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
+import { createOpenApi } from './docs/openapi';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
-import { AppConfig } from './config/config.service';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { IdempotencyInterceptor } from './common/interceptors/idempotency.interceptor';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
 
+  app.useBodyParser('json', { limit: '320kb' });
   app.use(helmet());
   app.enableCors({ origin: (process.env.CORS_ORIGINS || '').split(','), credentials: true });
   app.setGlobalPrefix('v1');
@@ -24,13 +26,10 @@ async function bootstrap() {
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalInterceptors(new LoggingInterceptor(), new IdempotencyInterceptor());
 
-  // /health used by ALB target-group checks; /health/ready by ECS.
-  const swagger = new DocumentBuilder()
-    .setTitle('HAL VMS API')
-    .setVersion('1.0.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swagger));
+  SwaggerModule.setup('docs', app, createOpenApi(), {
+    customSiteTitle: 'HAL VMS API reference',
+    swaggerOptions: { docExpansion: 'list', filter: true, displayRequestDuration: true },
+  });
 
   await app.listen(process.env.PORT ?? 3000);
 }

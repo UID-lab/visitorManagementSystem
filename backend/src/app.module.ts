@@ -20,6 +20,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { AppConfig } from './config/config.service';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { HealthController } from './modules/health.controller';
+import { ReportsModule } from "./modules/reports/reports.module";
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { HealthController } from './modules/health.controller';
     AuditModule,
     QueueModule,
     StorageModule,
+    ReportsModule,
   ],
   controllers: [HealthController],
   providers: [
@@ -54,7 +56,7 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     // Bind JWT auth middleware to all routes; @Public() routes still pass through
     // but req.user will be undefined and PermissionsGuard allows them.
-    consumer.apply(JwtAuthMiddleware).forRoutes('*');
+    consumer.apply(JwtAuthMiddleware).forRoutes('{*path}');
   }
 }
 

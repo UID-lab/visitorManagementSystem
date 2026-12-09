@@ -32,6 +32,7 @@ export class AppConfig {
       type: 'mysql' as const,
       host,
       port,
+      timezone: 'Z',
       username: user,
       password,
       database: this.str('DB_NAME', 'hal_vms'),

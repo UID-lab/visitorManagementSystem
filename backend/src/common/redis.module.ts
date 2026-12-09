@@ -9,15 +9,15 @@ export const redisClient = new Redis(process.env.REDIS_URL || 'redis://localhost
 export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   SUPER_ADMIN: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read',
     'visitor.create', 'visitor.blacklist', 'checkin.execute', 'checkout.execute', 'branch.manage',
-    'branch.emergency.set', 'role.assign', 'report.read', 'audit.read', 'screening.manage'],
+    'branch.emergency.set', 'role.assign', 'report.read', 'report.send', 'visit.pre_register', 'visit.walk_in', 'presence.read', 'audit.read', 'screening.manage'],
   BRANCH_ADMIN: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read',
     'visitor.create', 'visitor.blacklist', 'branch.manage', 'branch.emergency.set', 'role.assign',
-    'report.read', 'audit.read', 'screening.manage', 'checkin.execute', 'checkout.execute'],
-  APPROVER: ['visit.read', 'visit.approve', 'visitor.read', 'report.read'],
-  SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set'],
+    'report.read', 'report.send', 'presence.read', 'audit.read', 'screening.manage', 'checkin.execute', 'checkout.execute'],
+  APPROVER: ['visit.read', 'visit.approve', 'visitor.read'],
+  SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set', 'presence.read'],
   RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.create',
-    'checkin.execute', 'checkout.execute'],
-  HOST: ['visit.create', 'visit.read', 'visit.update', 'visitor.read'],
+    'visit.walk_in'],
+  HOST: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read', 'visit.pre_register'],
 };
 
 /**

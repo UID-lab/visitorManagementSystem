@@ -7,6 +7,10 @@ import { api } from '../../lib/api';
 import { Callout, Field, PageHeader, Panel } from '../../ui/components';
 import { PresenceTable, type PresentVisitor } from '../../ui/PresenceTable';
 
+import { BranchField } from '../../ui/Controls';
+import { eligibleBranches, useWorkspace } from '../../lib/workspace';
+import { GuardReview, type Review } from './GuardReview';
+
 interface CheckInResult {
   badgeNo: string;
   status: string;
@@ -15,7 +19,12 @@ interface CheckInResult {
 }
 
 export function SecurityCheckInOut() {
-  const gateId = 'gate-blr-main';
+  const access = useWorkspace();
+  const branches = eligibleBranches(access.data?.branches, 'checkin.execute');
+  const [selectedBranch, setSelectedBranch] = useState('');
+  const branch = branches.find(item => item.id === selectedBranch) ?? branches[0];
+  const [division, setDivision] = useState('');
+  const [reviewed, setReviewed] = useState<{ token: string; review: Review } | null>(null);
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
@@ -23,18 +32,35 @@ export function SecurityCheckInOut() {
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
   const today = useQuery({
-    queryKey: ['gate-list'],
-    queryFn: () => api.get<PresentVisitor[]>('/checkin/emergency/branch-blr/presence').then((r) => r.data),
+    queryKey: ['gate-list', branch?.id, division],
+    enabled: Boolean(branch),
+    queryFn: () => api.get<PresentVisitor[]>(`/checkin/emergency/${branch?.id}/presence`, { params: { division: division.trim() || undefined } }).then((r) => r.data),
     refetchInterval: 15_000,
   });
 
+  const preview = useMutation({
+    meta: { successToast: 'Pass decoded. Review before entry.', errorToast: 'Pass could not be validated.' },
+    mutationFn: (qrToken: string) => api.post<Review>('/checkin/qr/review', { qrToken }).then(({ data }) => ({ token: qrToken, review: data })),
+    onMutate: () => { setError(''); setResult(null); setReviewed(null); },
+    onSuccess: (value) => {
+      if (value.review.branchId !== branch?.id) {
+        setError(`This pass belongs to ${value.review.branch}. Select its branch to review it.`);
+        return;
+      }
+      setReviewed(value);
+    },
+    onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Could not validate this pass' : 'Could not validate this pass'),
+  });
+
   const doCheckIn = useMutation({
-    mutationFn: (qrToken: string) => api.post<CheckInResult>('/checkin/qr', { qrToken, gateId }).then((r) => r.data),
-    onSuccess: (value) => { setResult(value); setError(''); today.refetch(); },
+    meta: { successToast: 'Visitor checked in.', errorToast: 'Check-in failed.' },
+    mutationFn: (qrToken: string) => api.post<CheckInResult>('/checkin/qr', { qrToken, gateId: branch?.gateId }).then((r) => r.data),
+    onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); today.refetch(); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.code ?? 'SCAN_FAILED' : 'SCAN_FAILED'),
   });
 
   const checkout = useMutation({
+    meta: { successToast: 'Visitor checked out.', errorToast: 'Checkout failed.' },
     mutationFn: (visitId: string) => api.post(`/checkin/${visitId}/checkout`),
     onSuccess: () => today.refetch(),
   });
@@ -65,7 +91,7 @@ export function SecurityCheckInOut() {
         scannerRef.current = null;
         await scanner.stop();
         setCamera('idle');
-        doCheckIn.mutate(decoded);
+        preview.mutate(decoded);
       }, () => {});
       if (scannerRef.current === scanner) setCamera('active');
       else await scanner.stop();
@@ -79,7 +105,10 @@ export function SecurityCheckInOut() {
 
   return (
     <>
-      <PageHeader title="Gate operations" description="Main gate, Bengaluru" />
+      <PageHeader title="Gate operations" description={branch ? `${branch.name} gate` : 'No gate assigned'} />
+      <div className="branch-control"><BranchField id="gate-branch" branches={branches} value={branch?.id ?? ''} onChange={id => {
+        setSelectedBranch(id); setReviewed(null); setResult(null); setError('');
+      }} /></div>
       <div className="gate-layout">
         <Panel title="Visitor check-in" subtitle="Scan a visitor’s pass or enter its QR token." icon={<QrcodeOutlined />}>
           <div className="scanner-frame" data-camera={camera}>
@@ -87,18 +116,18 @@ export function SecurityCheckInOut() {
             {camera !== 'active' && (
               <div className="scanner-placeholder">
                 <span className="scan-target" aria-hidden="true"><QrcodeOutlined /></span>
-                <button className="button button--secondary" onClick={startScanner} disabled={camera === 'starting'}>
+                <button className="button button--secondary" onClick={startScanner} disabled={camera === 'starting' || preview.isPending || doCheckIn.isPending || !branch?.gateId}>
                   {camera === 'starting' ? 'Opening camera…' : 'Start QR scan'}
                 </button>
               </div>
             )}
           </div>
-          <form className="token-form" aria-busy={doCheckIn.isPending} onSubmit={(event) => { event.preventDefault(); doCheckIn.mutate(token.trim()); }}>
+          <form className="token-form" aria-busy={preview.isPending || doCheckIn.isPending} onSubmit={(event) => { event.preventDefault(); preview.mutate(token.trim()); }}>
             <Field id="gate-token" label="QR token">
               <input id="gate-token" placeholder="Paste token" value={token} onChange={(event) => setToken(event.target.value)} required />
             </Field>
-            <button className="button button--primary" disabled={doCheckIn.isPending}>
-              {doCheckIn.isPending ? 'Checking in…' : 'Check in'}
+            <button className="button button--primary" disabled={preview.isPending || doCheckIn.isPending || !branch?.gateId}>
+              {preview.isPending ? 'Validating…' : 'Review pass'}
             </button>
           </form>
           {error && <Callout tone="error">{error}</Callout>}
@@ -113,8 +142,11 @@ export function SecurityCheckInOut() {
             </div>
           )}
         </Panel>
-        <Panel title="Currently inside Bengaluru" icon={<TeamOutlined />}
+        <Panel title={`Currently inside ${branch?.name ?? ''}`} icon={<TeamOutlined />}
           actions={today.data && <span className="status-pill"><i /> {today.data.length} inside</span>}>
+          <div className="presence-filter"><Field id="gate-division" label="Filter by division">
+            <input id="gate-division" value={division} onChange={event => setDivision(event.target.value)} placeholder="All divisions" />
+          </Field></div>
           {checkout.isError && <Callout tone="error">Checkout failed. Please try again.</Callout>}
           <PresenceTable visitors={today.data ?? []} loading={today.isLoading} error={today.isError} action={(visitor) => (
             <button className="button button--secondary button--small" aria-label={`Check out ${visitor.visitor_name}`} disabled={checkout.isPending}
@@ -124,6 +156,8 @@ export function SecurityCheckInOut() {
           )} />
         </Panel>
       </div>
+      {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
+        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} /></div>}
     </>
   );
 }

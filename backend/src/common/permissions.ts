@@ -5,7 +5,7 @@ export const PERMISSION_CODES = [
   'visitor.read', 'visitor.create', 'visitor.blacklist',
   'checkin.execute', 'checkout.execute',
   'branch.manage', 'branch.emergency.set', 'role.assign',
-  'report.read', 'audit.read', 'screening.manage',
+  'report.read', 'report.send', 'visit.pre_register', 'visit.walk_in', 'presence.read', 'audit.read', 'screening.manage',
 ] as const;
 
 export type Permission = typeof PERMISSION_CODES[number];

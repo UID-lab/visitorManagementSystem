@@ -9,6 +9,7 @@ export class Visitor {
   @Column('varchar', { length: 20, nullable: true }) phone?: string;
   @Column('varchar', { length: 255, nullable: true }) email?: string;
   @Column('varchar', { length: 120, nullable: true }) company?: string;
+  @Column('varchar', { length: 120, nullable: true }) division?: string;
   @Column('varchar', { name: 'photo_key', length: 255, nullable: true }) photoKey?: string;
   @Column('boolean', { name: 'is_blacklisted', default: false }) isBlacklisted!: boolean;
   @Column('varchar', { name: 'blacklist_reason', length: 500, nullable: true }) blacklistReason?: string;
@@ -23,9 +24,13 @@ export class Visit {
   @Column('char', { name: 'tenant_id', length: 36 }) tenantId!: string;
   @Index() @Column('char', { name: 'branch_id', length: 36 }) branchId!: string;
   @Column('char', { name: 'visitor_id', length: 36 }) visitorId!: string;
+  @Column('json', { name: 'submitted_visitor', nullable: true }) submittedVisitor?: Record<string, string>;
+  @Column('varchar', { name: 'visitor_division', length: 120, nullable: true }) visitorDivision?: string;
   @Index() @Column('char', { name: 'host_user_id', length: 36 }) hostUserId!: string;
   @Column('varchar', { name: 'department_id', length: 36, nullable: true }) departmentId?: string;
   @Column('enum', { enum: ['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER'] }) purpose!: string;
+  @Column('json', { name: 'meeting_details', nullable: true }) meetingDetails?: { category: string; subject?: string; agenda?: string; location?: string };
+  @Column('json', { name: 'declared_gadgets', nullable: true }) declaredGadgets?: { name: string; serialNumber: string; picture?: string }[];
   @Column('enum', { enum: ['INVITED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CHECKED_IN', 'CHECKED_OUT', 'EXPIRED', 'CANCELLED'] }) status!: string;
   @Column('enum', { enum: ['PRE_REG', 'WALK_IN'], default: 'WALK_IN' }) source!: string;
   @Index() @Column('datetime', { name: 'scheduled_start', precision: 6 }) scheduledStart!: Date;

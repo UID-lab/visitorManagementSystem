@@ -1,66 +1,80 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { AuthedUser } from '../../common/auth.types';
+import { assertResourcePermission } from '../../common/guards/permissions.guard';
+import { signPass } from '../checkin/pass-token';
+import { QueueProducer } from '../queue/queue.producer';
 
-/**
- * Approval decision handling. Idempotent per step: a decided step rejects
- * further decisions with 409. The visit status advances only when the
- * LAST pending step is satisfied — enforced in the same transaction.
- */
+const priorUnresolved = `EXISTS (SELECT 1 FROM approval_steps prev
+  WHERE prev.visit_id=s.visit_id AND prev.seq<s.seq AND prev.status NOT IN ('APPROVED','SKIPPED'))`;
+
+type StepScope = { tenant_id: string; branch_id: string; approver_user_id: string | null; approver_role: string | null };
+
+function isAssignee(step: StepScope, user: AuthedUser) {
+  return step.approver_user_id ? step.approver_user_id === user.userId
+    : user.roles.some(role => role.branchId === step.branch_id
+      && (role.roleCode === step.approver_role || role.roleCode === 'BRANCH_ADMIN'));
+}
+
 @Injectable()
 export class ApprovalsService {
-  constructor(private ds: DataSource) {}
+  constructor(private ds: DataSource, private queue: QueueProducer) {}
 
-  async decide(stepId: string, deciderUserId: string, decision: 'APPROVED' | 'REJECTED', comment?: string) {
-    return this.ds.transaction(async (em) => {
-      const step = await em.query(
-        `SELECT s.*, v.status AS visit_status, v.id AS visit_id, s.seq,
-                (SELECT MAX(seq) FROM approval_steps WHERE visit_id = s.visit_id) AS max_seq
-         FROM approval_steps s JOIN visits v ON v.id = s.visit_id WHERE s.id = ? FOR UPDATE`,
-        [stepId],
-      ).then((r: any[]) => r[0]);
-
-      if (!step) throw new NotFoundException('Step not found');
-      if (step.status !== 'PENDING') throw new ConflictException({ code: 'STEP_ALREADY_DECIDED', message: 'This step is already resolved' });
-      // Approver authorization: explicit assignee, or holds the step's role at the branch.
-      // (role resolution done by the controller via PermissionsGuard + explicit check)
-      if (decision === 'REJECTED') {
-        await em.query(`UPDATE approval_steps SET status='REJECTED', decided_at=NOW(6), comment=? WHERE id=?`, [comment, stepId]);
-        await em.query(`UPDATE visits SET status='REJECTED' WHERE id=?`, [step.visit_id]);
-        return { status: 'REJECTED' };
-      }
-      await em.query(`UPDATE approval_steps SET status='APPROVED', decided_at=NOW(6), comment=? WHERE id=?`, [comment, stepId]);
-      if (Number(step.seq) === Number(step.max_seq)) {
-        await em.query(`UPDATE visits SET status='APPROVED' WHERE id=?`, [step.visit_id]);
-        return { status: 'APPROVED', visitApproved: true };
-      }
-      return { status: 'APPROVED', visitApproved: false };
-    });
+  async pending(user: AuthedUser, branchId: string) {
+    assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
+    const steps: (StepScope & { id: string; gadgets: unknown[] | string | null })[] = await this.ds.query(
+      `SELECT s.id, s.visit_id AS visitId, s.approver_role, s.approver_user_id,
+              v.branch_id, v.tenant_id, v.purpose AS category, v.meeting_details AS meeting,
+              v.declared_gadgets AS gadgets, vi.full_name AS visitor, u.full_name AS host
+       FROM approval_steps s JOIN visits v ON v.id=s.visit_id JOIN visitors vi ON vi.id=v.visitor_id
+       JOIN users u ON u.id=v.host_user_id
+       WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
+         AND NOT (${priorUnresolved})
+       ORDER BY v.scheduled_start, s.id`, [user.tenantId, branchId],
+    );
+    return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, approver_user_id, approver_role, ...details }) => ({
+      ...details, gadgets: typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets,
+      requiresGadgetReview: Boolean(approver_role && details.gadgets?.length),
+    }));
   }
 
-  /** Called by the worker's escalation cron every 5 minutes. */
-  async escalateStaleSteps() {
-    const stale = await this.ds.query(
-      `SELECT s.id, s.visit_id, s.approver_role, s.escalate_after_minutes, s.created_at IS NULL AS created_missing
-       FROM approval_steps s
-       WHERE s.status='PENDING' AND TIMESTAMPADD(MINUTE, s.escalate_after_minutes, s.created_at) < NOW(6) LIMIT 100`,
-    );
-    for (const s of stale) {
-      // move to branch admin
-      await this.ds.query(
-        `UPDATE approval_steps SET status='ESCALATED', escalated_to=(
-           SELECT ur.user_id FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-           WHERE r.code='BRANCH_ADMIN' AND ur.branch_id=(SELECT branch_id FROM visits WHERE id=?)
-           LIMIT 1) WHERE id=?`,
-        [s.visit_id, s.id],
+  async decide(stepId: string, user: AuthedUser, decision: 'APPROVED' | 'REJECTED', gadgetsReviewed: boolean, comment?: string) {
+    const confirmed = await this.ds.transaction(async em => {
+      const [step] = await em.query(
+        `SELECT s.*, v.status AS visit_status, v.scheduled_end, v.source, v.declared_gadgets AS gadgets,
+                v.tenant_id, v.branch_id, ${priorUnresolved} AS waiting
+         FROM approval_steps s JOIN visits v ON v.id=s.visit_id WHERE s.id=? FOR UPDATE`, [stepId],
       );
-      // and open a new step for the admin
-      await this.ds.query(
-        `INSERT INTO approval_steps (id, visit_id, seq, approver_user_id, status, escalate_after_minutes)
-         VALUES (?, ?, (SELECT MAX(seq)+1 FROM approval_steps WHERE visit_id=?), (SELECT escalated_to FROM approval_steps WHERE id=?), 'PENDING', 60)`,
-        [randomUUID(), s.visit_id, s.visit_id, s.id],
+      if (!step) throw new NotFoundException('Step not found');
+      assertResourcePermission(user, step.tenant_id, step.branch_id, 'visit.approve');
+      if (!isAssignee(step, user)) throw new ForbiddenException('This approval is assigned to someone else');
+      if (step.status !== 'PENDING' || step.visit_status !== 'PENDING_APPROVAL' || Number(step.waiting) !== 0) {
+        throw new ConflictException('This step is resolved or waiting for the previous reviewer');
+      }
+      const gadgets = typeof step.gadgets === 'string' ? JSON.parse(step.gadgets) : step.gadgets;
+      if (decision === 'APPROVED' && step.approver_role && gadgets?.length && !gadgetsReviewed) {
+        throw new ConflictException('Confirm that all declared gadgets were reviewed');
+      }
+      await em.query('UPDATE approval_steps SET status=?, decided_at=NOW(6), comment=? WHERE id=?',
+        [decision, comment ?? null, stepId]);
+      if (decision === 'REJECTED') {
+        await em.query("UPDATE visits SET status='REJECTED' WHERE id=?", [step.visit_id]);
+        return { status: decision, visitApproved: false };
+      }
+      const [remaining] = await em.query(
+        "SELECT id FROM approval_steps WHERE visit_id=? AND status NOT IN ('APPROVED','SKIPPED') LIMIT 1",
+        [step.visit_id],
       );
+      if (remaining) return { status: decision, visitApproved: false };
+      await em.query("UPDATE visits SET status='APPROVED' WHERE id=?", [step.visit_id]);
+      return { status: decision, visitApproved: true,
+        invitation: step.source === 'PRE_REG' ? { id: step.visit_id, end: new Date(step.scheduled_end) } : undefined };
+    });
+    const { invitation, ...result } = confirmed;
+    if (invitation) {
+      return { ...result, invitationQueued: await this.queue.enqueueInvite(invitation.id, signPass(invitation.id, invitation.end))
+        .then(() => true, () => false) };
     }
-    return stale.length;
+    return result;
   }
 }

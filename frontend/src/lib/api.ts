@@ -9,7 +9,7 @@ let refreshing: Promise<void> | null = null;
 api.interceptors.request.use((cfg) => {
   cfg.headers.Authorization = `Bearer ${localStorage.getItem('at')}`;
   if (['post', 'patch'].includes(cfg.method ?? '')) {
-    cfg.headers['Idempotency-Key'] = crypto.randomUUID();
+    cfg.headers['Idempotency-Key'] ??= crypto.randomUUID();
   }
   return cfg;
 });

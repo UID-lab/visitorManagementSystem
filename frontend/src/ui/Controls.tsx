@@ -1,0 +1,74 @@
+import { CalendarOutlined, ClockCircleOutlined, DownOutlined } from '@ant-design/icons';
+import { ConfigProvider, DatePicker, Select, TimePicker } from 'antd';
+import dayjs from 'dayjs';
+import type { BranchOption } from '../lib/workspace';
+import { Field } from './components';
+
+const theme = {
+  token: {
+    colorPrimary: '#176b63', colorText: '#13283b', colorTextPlaceholder: '#52697d',
+    colorBorder: '#a9bfcd', borderRadius: 12, controlHeight: 50,
+    fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 14, motionDurationFast: '0.14s',
+  },
+  components: {
+    Select: { optionHeight: 43, optionPadding: '10px 13px', optionActiveBg: '#edf6f5',
+      optionSelectedBg: '#dbf1ed', optionSelectedColor: '#124f49', optionSelectedFontWeight: 750 },
+    DatePicker: { cellHoverBg: '#edf6f5', cellActiveWithRangeBg: '#dbf1ed', timeColumnHeight: 220, timeCellHeight: 38 },
+  },
+};
+const timeFormat = 'HH:mm';
+
+
+type Option = { label: string; value: string };
+
+export function WorkspaceSelect({ id, options, value, onChange, invalid, disabled }: {
+  id: string; options: Option[]; value?: string; onChange: (value: string) => void; invalid?: boolean; disabled?: boolean;
+}) {
+  return <ConfigProvider theme={theme}><Select
+    id={id} className="workspace-control vms-select" popupClassName="vms-options" virtual={false} options={options} value={value || undefined}
+    onChange={onChange} status={invalid ? 'error' : undefined} disabled={disabled} placeholder="Choose an option"
+    suffixIcon={<DownOutlined className="vms-control-icon" aria-hidden="true" />}
+    aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+  /></ConfigProvider>;
+}
+
+export function CalendarField({ id, value, onChange, invalid }: {
+  id: string; value?: string; onChange: (value: string) => void; invalid?: boolean;
+}) {
+  return <ConfigProvider theme={theme}><DatePicker
+    id={id} className="workspace-control vms-picker" popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
+    suffixIcon={<CalendarOutlined className="vms-control-icon" aria-hidden="true" />}
+    value={value ? dayjs(value) : null} onChange={selected => onChange(selected?.format('YYYY-MM-DD') ?? '')}
+    status={invalid ? 'error' : undefined} aria-invalid={invalid || undefined}
+    aria-describedby={invalid ? `${id}-error` : undefined}
+  /></ConfigProvider>;
+}
+
+export function TimeField({ id, value, onChange, invalid }: {
+  id: string; value?: string; onChange: (value: string) => void; invalid?: boolean;
+}) {
+  return <ConfigProvider theme={theme}><TimePicker
+    id={id} className="workspace-control vms-picker vms-time" popupClassName="vms-picker-menu vms-time-menu"
+    format={timeFormat} placeholder="HH:MM" showNow={false}
+    value={value ? dayjs(`2000-01-01T${value}`) : null}
+    onChange={selected => onChange(selected?.format(timeFormat) ?? '')}
+    aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+    status={invalid ? 'error' : undefined}
+    suffixIcon={<ClockCircleOutlined className="vms-control-icon" aria-hidden="true" />}
+    renderExtraFooter={() => <span className="vms-time-hint">24-hour time</span>}
+  /></ConfigProvider>;
+}
+
+export function BranchField({ id, branches, value, onChange }: {
+  id: string; branches: BranchOption[]; value: string; onChange: (value: string) => void;
+}) {
+  if (branches.length <= 1) return null;
+  return <Field id={id} label="Branch"><WorkspaceSelect id={id} value={value} onChange={onChange}
+    options={branches.map(branch => ({ value: branch.id, label: branch.name }))} /></Field>;
+}
+
+export const purposes = [
+  { value: 'MEETING', label: 'Meeting' }, { value: 'INTERVIEW', label: 'Interview' },
+  { value: 'VENDOR_DELIVERY', label: 'Vendor delivery' }, { value: 'AUDIT', label: 'Audit' },
+  { value: 'MAINTENANCE', label: 'Maintenance' }, { value: 'OTHER', label: 'Other' },
+];
