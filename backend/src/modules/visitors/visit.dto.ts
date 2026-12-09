@@ -25,6 +25,11 @@ export class GadgetInput {
   @Matches(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/) picture?: string;
 }
 
+export class CompanionInput {
+  @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
+  @IsOptional() @Transform(trim) @Matches(/^\+91[0-9]{10}$/) phone?: string;
+}
+
 export class CreateVisitInput {
   @IsString() @Length(1, 36) branchId!: string;
   @IsString() @Length(1, 36) hostUserId!: string;
@@ -36,6 +41,10 @@ export class CreateVisitInput {
   @IsISO8601({ strict: true }) scheduledStart!: string;
   @IsISO8601({ strict: true }) scheduledEnd!: string;
   @IsOptional() @IsIn(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']) approvalPolicy?: string;
+  @IsOptional() @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @Matches(/^[A-Z0-9][A-Z0-9 -]{0,23}$/) vehicleNo?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(49) @ValidateNested({ each: true }) @Type(() => CompanionInput)
+  companions?: CompanionInput[];
   @IsOptional() @IsInt() @Min(1) @Max(50) noOfPersons?: number;
   @IsOptional() @IsString() @MaxLength(255) recurrenceRule?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;

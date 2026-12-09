@@ -41,7 +41,7 @@ export function SecurityCheckInOut() {
   const preview = useMutation({
     meta: { successToast: 'Pass decoded. Review before entry.', errorToast: 'Pass could not be validated.' },
     mutationFn: (qrToken: string) => api.post<Review>('/checkin/qr/review', { qrToken }).then(({ data }) => ({ token: qrToken, review: data })),
-    onMutate: () => { setError(''); setResult(null); setReviewed(null); },
+    onMutate: () => { setError(''); setResult(null); setReviewed(null); reminder.reset(); },
     onSuccess: (value) => {
       if (value.review.branchId !== branch?.id) {
         setError(`This pass belongs to ${value.review.branch}. Select its branch to review it.`);
@@ -57,6 +57,11 @@ export function SecurityCheckInOut() {
     mutationFn: (qrToken: string) => api.post<CheckInResult>('/checkin/qr', { qrToken, gateId: branch?.gateId }).then((r) => r.data),
     onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); today.refetch(); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.code ?? 'SCAN_FAILED' : 'SCAN_FAILED'),
+  });
+
+  const reminder = useMutation({
+    mutationFn: (visitId: string) => api.post(`/approvals/visits/${visitId}/remind`),
+    meta: { successToast: 'Approval reminder queued.', errorToast: 'Could not queue the approval reminder.' },
   });
 
   const checkout = useMutation({
@@ -107,7 +112,7 @@ export function SecurityCheckInOut() {
     <>
       <PageHeader title="Gate operations" description={branch ? `${branch.name} gate` : 'No gate assigned'} />
       <div className="branch-control"><BranchField id="gate-branch" branches={branches} value={branch?.id ?? ''} onChange={id => {
-        setSelectedBranch(id); setReviewed(null); setResult(null); setError('');
+        setSelectedBranch(id); setReviewed(null); setResult(null); setError(''); reminder.reset();
       }} /></div>
       <div className="gate-layout">
         <Panel title="Visitor check-in" subtitle="Scan a visitor’s pass or enter its QR token." icon={<QrcodeOutlined />}>
@@ -157,7 +162,18 @@ export function SecurityCheckInOut() {
         </Panel>
       </div>
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
-        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} /></div>}
+        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} />
+        {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
+          subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
+          <button type="button" className="button button--secondary" disabled={reminder.isPending || reminder.isSuccess}
+            onClick={() => reminder.mutate(reviewed.review.visitId)}>
+            {reminder.isPending ? 'Queueing reminder…' : 'Trigger approval reminder'}
+          </button>
+          {reminder.isSuccess && <p role="status">Reminder queued. Review the pass again after the approval is recorded.</p>}
+          {reminder.isError && <Callout tone="error">{axios.isAxiosError(reminder.error)
+            ? reminder.error.response?.data?.message ?? 'Could not queue the reminder.' : 'Could not queue the reminder.'}</Callout>}
+        </Panel>}
+      </div>}
     </>
   );
 }

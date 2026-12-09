@@ -43,6 +43,7 @@ export class CheckinService {
     const [record] = await this.ds.query(
       `SELECT v.id AS visitId, v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
               v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted, v.meeting_details AS meeting, v.declared_gadgets AS gadgets,
+              v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons,
               vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division,
               u.full_name AS host, b.name AS branch
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
@@ -70,6 +71,8 @@ export class CheckinService {
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
     return { visitId: record.visitId, status: record.status, host: record.host, branch: record.branch,
+      vehicleNo: record.vehicleNo, noOfPersons: record.noOfPersons,
+      companions: typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [],
       branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
   }
 

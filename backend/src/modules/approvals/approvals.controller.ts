@@ -24,6 +24,13 @@ export class ApprovalsController {
     return this.approvals.pending(req.user, branchId);
   }
 
+  @Post('visits/:visitId/remind')
+  @HttpCode(202)
+  @RequirePermissions('checkin.execute')
+  remind(@Req() req: Request & { user: AuthedUser }, @Param('visitId') visitId: string) {
+    return this.approvals.remind(visitId, req.user);
+  }
+
   @Post(':stepId/decide')
   @HttpCode(200)
   decide(@Req() req: Request & { user: AuthedUser }, @Param('stepId') stepId: string, @Body() decision: DecisionInput) {

@@ -1,10 +1,11 @@
+import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { useState } from 'react';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
 import { useMutation } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { IdcardOutlined, EnvironmentOutlined, ArrowRightOutlined } from '@ant-design/icons';
+import { EnvironmentOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
 import { BranchField, purposes, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
@@ -22,6 +23,8 @@ const schema = z.object({
 });
 
 export function WalkInRegistration() {
+  const booking = useBooking();
+  const [review, setReview] = useState<z.infer<typeof schema> | null>(null);
   const [entry, setEntry] = useState(emptyEntry);
   const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
@@ -29,29 +32,32 @@ export function WalkInRegistration() {
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {
     branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING',
   } });
+  const hosts = branches.find(branch => branch.id === form.watch('branchId'))?.hosts ?? [];
+  const host = hosts.find(option => option.value === form.watch('hostUserId'));
+  const assignedEntry = { ...entry, hostEmployeeId: host?.employeeCode ?? '' };
   const registration = useMutation({
     meta: { successToast: 'Walk-in registered.', errorToast: 'Could not register this walk-in.' },
     mutationFn: ({ fullName, phone, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
       api.post<CreatedPass>('/visits', {
-        ...visit, ...entryPayload(entry, purpose), visitor: { fullName, phone, company, division: division || undefined }, source: 'WALK_IN',
+        ...visit, ...booking.payload(), ...entryPayload(assignedEntry, purpose), visitor: { fullName, phone, company, division: division || undefined }, source: 'WALK_IN',
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 4 * 3600e3).toISOString(),
       }).then(({ data }) => data),
+    onSettled: () => setReview(null),
   });
 
   if (registration.data) return (
     <PassSummary title="Walk-in registered" instructions="Present this QR code at the gate for check-in." pass={registration.data} visitor={form.getValues('fullName')}>
-      <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); setEntry(emptyEntry()); }}>Register another visitor</button>
+      <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); setEntry(emptyEntry()); booking.reset(); }}>Register another visitor</button>
     </PassSummary>
   );
 
-  const hosts = branches.find(branch => branch.id === form.watch('branchId'))?.hosts ?? [];
   const { errors } = form.formState;
   return (
     <>
       <PageHeader title="Register a walk-in" description="Capture visitor and host details to issue a gate pass." />
-      <form className="form-stack" aria-busy={registration.isPending} onSubmit={form.handleSubmit((values) => registration.mutate(values))}>
-        <Panel title="Visitor details" icon={<IdcardOutlined />} subtitle="Use the visitor’s contact information.">
+      <form className="form-stack booking-layout" aria-busy={registration.isPending} onSubmit={form.handleSubmit(setReview)}>
+        <BookingPanel booking={booking}>
           <div className="form-grid">
             <Field id="walk-in-name" label="Visitor name" error={errors.fullName?.message}>
               <input id="walk-in-name" placeholder="Full name" autoComplete="name" {...fieldError('walk-in-name', errors.fullName?.message)} {...form.register('fullName')} />
@@ -66,7 +72,8 @@ export function WalkInRegistration() {
               <input id="walk-in-company" placeholder="Company name" autoComplete="organization" {...fieldError('walk-in-company', errors.company?.message)} {...form.register('company')} />
             </Field>
           </div>
-        </Panel>
+        </BookingPanel>
+        <div className="form-stack booking-settings">
         <Panel title="Visit details" icon={<EnvironmentOutlined />} subtitle="Assign the branch, host, and reason for the visit.">
           <div className="form-grid">
             <Controller name="branchId" control={form.control} render={({ field }) => <BranchField
@@ -84,13 +91,25 @@ export function WalkInRegistration() {
         </Panel>
         <Callout>Photo capture, ID proof upload, and phone OTP are unavailable in this workflow.</Callout>
         {registration.isError && <Callout tone="error">Registration failed. Check the branch, host, and account permissions.</Callout>}
-        <EntryDetailsFields value={entry} onChange={setEntry} onBusy={setImageBusy} />
+        <EntryDetailsFields value={assignedEntry} onChange={setEntry} onBusy={setImageBusy} employeeIdReadOnly />
+        {host && !host.employeeCode && <Callout tone="error">The selected host has no employee ID. Choose another host or contact your branch admin.</Callout>}
         <div className="form-actions">
-          <button className="button button--primary" disabled={registration.isPending || imageBusy}>
+          <button className="button button--primary" disabled={registration.isPending || imageBusy || !host?.employeeCode}>
             {registration.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
           </button>
         </div>
+        </div>
       </form>
+      {review && <ReviewBooking booking={booking.payload()} entry={assignedEntry} pending={registration.isPending}
+        onClose={() => { if (!registration.isPending) setReview(null); }} onConfirm={() => registration.mutate(review)}
+        summary={[
+          ['Visitor', review.fullName], ['Phone', review.phone], ['Company', review.company], ['Division', review.division],
+          ['Branch', branches.find(branch => branch.id === review.branchId)?.name], ['Host', host?.label],
+          ['Host employee ID', assignedEntry.hostEmployeeId], ['Arrival', 'Walk-in · valid for four hours'],
+          ['Meeting category', purposes.find(purpose => purpose.value === review.purpose)?.label],
+          ['Meeting subject', entry.subject], ['Meeting agenda', entry.agenda], ['Location', entry.location],
+        ]} />}
+
     </>
   );
 }

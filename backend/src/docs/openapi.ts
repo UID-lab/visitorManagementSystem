@@ -49,15 +49,19 @@ function operation(tag: string, summary: string, success: number, schema?: Schem
   } };
 }
 
+const vehicleNo = { ...str, maxLength: 24, description: 'Optional shared vehicle registration. Stored in uppercase.' };
+const companions = { ...arr(ref('Companion')), maxItems: 49, description: 'Additional group members. The primary visitor is the lead.' };
+const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companions), noOfPersons: { ...int, minimum: 1, maximum: 50 } };
 const counts = { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
 const schemas: Record<string, SchemaObject> = {
   Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
   Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,
     user: obj({ userId: str, tenantId: str, roles: arr(obj({ roleCode: str, branchId: nullable(str) })) }) }),
   Workspace: obj({ userId: str, permissions: arr(str), branches: arr(obj({ id: str, name: str,
-    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str })) })) }),
+    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
   Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' },
     email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
+  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' } }, ['fullName']),
   Meeting: obj({ category, subject: { ...str, minLength: 2, maxLength: 120 },
     agenda: { ...str, minLength: 2, maxLength: 1000 }, location: { ...str, maxLength: 120 } }, ['category', 'subject', 'agenda']),
   Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
@@ -65,15 +69,17 @@ const schemas: Record<string, SchemaObject> = {
   VisitInput: obj({ branchId: str, hostUserId: str, hostEmployeeId: { ...str, maxLength: 32 },
     source: enums('PRE_REG', 'WALK_IN'), approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
     visitor: ref('Visitor'), meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
-    scheduledStart: date, scheduledEnd: date, noOfPersons: { ...int, minimum: 1, maximum: 50 },
+    scheduledStart: date, scheduledEnd: date, vehicleNo, companions,
+    noOfPersons: { ...booking.noOfPersons, description: 'Legacy count, used only when companions is omitted.' },
     meetingRoomId: str, notes: str, recurrenceRule: str,
   }, ['branchId', 'hostUserId', 'hostEmployeeId', 'visitor', 'meeting', 'scheduledStart', 'scheduledEnd']),
-  CreatedVisit: obj({ visit: obj({ id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
+  CreatedVisit: obj({ visit: obj({ ...booking, id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
     qrToken: { ...str, description: 'Signed pass token. Share with the visitor or authorised gate staff.' }, hostName: str, branchName: str }),
-  ApprovalStep: obj({ id: str, visitId: str, visitor: str, host: str, category,
+  ApprovalStep: obj({ ...booking, remindedAt: nullable(date), id: str, visitId: str, visitor: str, host: str, category,
     meeting: { type: 'object', nullable: true }, gadgets: nullable(arr(ref('Gadget'))), requiresGadgetReview: bool }),
+  ApprovalReminder: obj({ status: enums('QUEUED') }, ['status']),
   ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
-  PassReview: obj({ visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
+  PassReview: obj({ ...booking, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
     fields: arr(obj({ key: str, submitted: nullable(str), stored: nullable(str), match: nullable(bool) })),
     history: arr(obj({ id: str, status: state, purpose: category, scheduledStart: date, checkedInAt: nullable(date),
       checkedOutAt: nullable(date), division: nullable(str), host: str })),
@@ -129,13 +135,18 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           visitor: { fullName: 'Sample Visitor', phone: '+919000000111', email: 'visitor@example.com', division: 'Flight Test' },
           meeting: { category: 'MEETING', subject: 'Safety briefing', agenda: 'Review entry and equipment requirements', location: 'Hangar 2' },
           gadgets: [{ name: 'Laptop', serialNumber: 'EX-1234' }], scheduledStart: visitStart, scheduledEnd: visitEnd,
-          approvalPolicy: 'HOST_THEN_APPROVER',
+          approvalPolicy: 'HOST_THEN_APPROVER', vehicleNo: 'KA 01 AB 1234',
+          companions: [{ fullName: 'Sample Companion', phone: '+919000000112' }],
         }),
       }, [400, 401, 403, 409, 422, 429]) },
       '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
         parameters: [{ ...branch, in: 'query' }],
         description: 'Requires visit.approve. Unresolved earlier steps block later steps.',
       }) },
+      '/v1/approvals/visits/{visitId}/remind': { post: operation('Approvals', 'Queue a reminder for the current visit reviewer', 202, 'ApprovalReminder', {
+        parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
+        description: 'Requires checkin.execute for the visit branch. Queues email for the assigned person or active reviewers in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.',
+      }, [401, 403, 404, 409, 429, 503]) },
       '/v1/approvals/{stepId}/decide': { post: operation('Approvals', 'Decide an assigned step', 200, 'ApprovalDecision', {
         parameters: [parameter('stepId', 'path', 'paste-step-id'), idempotency],
         requestBody: body(obj({ decision: enums('APPROVED', 'REJECTED'), comment: { ...str, maxLength: 500 }, gadgetsReviewed: bool }, ['decision']),

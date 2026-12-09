@@ -1,0 +1,12 @@
+export const priorUnresolved = `EXISTS (SELECT 1 FROM approval_steps prev
+  WHERE prev.visit_id=s.visit_id AND prev.seq<s.seq AND prev.status NOT IN ('APPROVED','SKIPPED'))`;
+
+export const reminderRecipients = `SELECT DISTINCT u.email, vi.full_name AS visitor, b.name AS branch
+  FROM approval_steps s JOIN visits v ON v.id=s.visit_id
+  JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
+  JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id
+  JOIN users u ON u.tenant_id=v.tenant_id AND u.is_active AND u.email IS NOT NULL AND u.email<>''
+  WHERE s.id=? AND s.visit_id=? AND s.status='PENDING' AND v.status='PENDING_APPROVAL' AND NOT (${priorUnresolved})
+    AND (u.id=s.approver_user_id OR (s.approver_user_id IS NULL AND EXISTS (
+      SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+      WHERE ur.user_id=u.id AND ur.branch_id=v.branch_id AND r.code=s.approver_role)))`;

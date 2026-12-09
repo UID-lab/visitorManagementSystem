@@ -133,9 +133,13 @@ components:
                       type: string
                     label:
                       type: string
+                    employeeCode:
+                      type: string
+                      nullable: true
                   required:
                   - value
                   - label
+                  - employeeCode
             required:
             - id
             - name
@@ -168,6 +172,18 @@ components:
       required:
       - fullName
       - phone
+    Companion:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        phone:
+          type: string
+          pattern: ^\+91[0-9]{10}$
+      required:
+      - fullName
     Meeting:
       type: object
       properties:
@@ -248,10 +264,21 @@ components:
         scheduledEnd:
           type: string
           format: date-time
+        vehicleNo:
+          type: string
+          maxLength: 24
+          description: Optional shared vehicle registration. Stored in uppercase.
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Companion'
+          maxItems: 49
+          description: Additional group members. The primary visitor is the lead.
         noOfPersons:
           type: integer
           minimum: 1
           maximum: 50
+          description: Legacy count, used only when companions is omitted.
         meetingRoomId:
           type: string
         notes:
@@ -272,6 +299,22 @@ components:
         visit:
           type: object
           properties:
+            vehicleNo:
+              type: string
+              maxLength: 24
+              description: Optional shared vehicle registration. Stored in uppercase.
+              nullable: true
+            companions:
+              type: array
+              items:
+                $ref: '#/components/schemas/Companion'
+              maxItems: 49
+              description: Additional group members. The primary visitor is the lead.
+              nullable: true
+            noOfPersons:
+              type: integer
+              minimum: 1
+              maximum: 50
             id:
               type: string
             branchId:
@@ -303,6 +346,9 @@ components:
               type: string
               format: date-time
           required:
+          - vehicleNo
+          - companions
+          - noOfPersons
           - id
           - branchId
           - status
@@ -324,6 +370,26 @@ components:
     ApprovalStep:
       type: object
       properties:
+        vehicleNo:
+          type: string
+          maxLength: 24
+          description: Optional shared vehicle registration. Stored in uppercase.
+          nullable: true
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Companion'
+          maxItems: 49
+          description: Additional group members. The primary visitor is the lead.
+          nullable: true
+        noOfPersons:
+          type: integer
+          minimum: 1
+          maximum: 50
+        remindedAt:
+          type: string
+          format: date-time
+          nullable: true
         id:
           type: string
         visitId:
@@ -352,6 +418,10 @@ components:
         requiresGadgetReview:
           type: boolean
       required:
+      - vehicleNo
+      - companions
+      - noOfPersons
+      - remindedAt
       - id
       - visitId
       - visitor
@@ -360,6 +430,15 @@ components:
       - meeting
       - gadgets
       - requiresGadgetReview
+    ApprovalReminder:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - QUEUED
+      required:
+      - status
     ApprovalDecision:
       type: object
       properties:
@@ -378,6 +457,22 @@ components:
     PassReview:
       type: object
       properties:
+        vehicleNo:
+          type: string
+          maxLength: 24
+          description: Optional shared vehicle registration. Stored in uppercase.
+          nullable: true
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Companion'
+          maxItems: 49
+          description: Additional group members. The primary visitor is the lead.
+          nullable: true
+        noOfPersons:
+          type: integer
+          minimum: 1
+          maximum: 50
         visitId:
           type: string
         status:
@@ -484,6 +579,9 @@ components:
           items:
             $ref: '#/components/schemas/Gadget'
       required:
+      - vehicleNo
+      - companions
+      - noOfPersons
       - visitId
       - status
       - branch
@@ -954,6 +1052,10 @@ paths:
               scheduledStart: '2026-12-09T10:00:00.000Z'
               scheduledEnd: '2026-12-09T11:00:00.000Z'
               approvalPolicy: HOST_THEN_APPROVER
+              vehicleNo: KA 01 AB 1234
+              companions:
+              - fullName: Sample Companion
+                phone: '+919000000112'
       responses:
         '201':
           description: Successful response
@@ -1073,6 +1175,86 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/approvals/visits/{visitId}/remind:
+    post:
+      tags:
+      - Approvals
+      summary: Queue a reminder for the current visit reviewer
+      parameters:
+      - name: visitId
+        in: path
+        required: true
+        schema:
+          type: string
+        example: paste-visit-id
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      description: Requires checkin.execute for the visit branch. Queues email for the assigned person or active
+        reviewers in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalReminder'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+        '503':
+          description: A required service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SERVICE_UNAVAILABLE
+                message: A required service is unavailable
   /v1/approvals/{stepId}/decide:
     post:
       tags:

@@ -44,7 +44,7 @@ async function encodePicture(file: File) {
   } finally { bitmap.close(); }
 }
 
-export function EntryDetailsFields({ value, onChange, onBusy }: { value: EntryDetails; onChange: (value: EntryDetails) => void; onBusy: (busy: boolean) => void }) {
+export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly = false }: { value: EntryDetails; onChange: (value: EntryDetails) => void; onBusy: (busy: boolean) => void; employeeIdReadOnly?: boolean }) {
   const [pictureError, setPictureError] = useState('');
   const [processing, setProcessing] = useState(false);
   const set = (key: 'hostEmployeeId' | 'subject' | 'agenda' | 'location', text: string) => onChange({ ...value, [key]: text });
@@ -61,10 +61,10 @@ export function EntryDetailsFields({ value, onChange, onBusy }: { value: EntryDe
     finally { setProcessing(false); onBusy(false); }
   }
 
-  return <Panel title="Entry details" subtitle="The host confirms their employee ID. Declared gadgets require approval." icon={<IdcardOutlined />}>
+  return <Panel title="Entry details" subtitle={employeeIdReadOnly ? "The employee ID comes from the selected host. Declared gadgets require approval." : "The host confirms their employee ID. Declared gadgets require approval."} icon={<IdcardOutlined />}>
     <fieldset className="entry-fields" disabled={processing}>
       <div className="form-grid">
-        <Field id="entry-employee" label="Host employee ID"><input id="entry-employee" required maxLength={32} value={value.hostEmployeeId} onChange={event => set('hostEmployeeId', event.target.value)} /></Field>
+        <Field id="entry-employee" label="Host employee ID"><input id="entry-employee" readOnly={employeeIdReadOnly} required maxLength={32} value={value.hostEmployeeId} onChange={event => set('hostEmployeeId', event.target.value)} /></Field>
         <Field id="entry-subject" label="Meeting subject"><input id="entry-subject" required minLength={2} maxLength={120} value={value.subject} onChange={event => set('subject', event.target.value)} /></Field>
         <Field id="entry-location" label="Location (optional)"><input id="entry-location" maxLength={120} value={value.location} onChange={event => set('location', event.target.value)} /></Field>
         <Field id="entry-agenda" label="Meeting agenda"><textarea id="entry-agenda" required minLength={2} maxLength={1000} rows={3} value={value.agenda} onChange={event => set('agenda', event.target.value)} /></Field>

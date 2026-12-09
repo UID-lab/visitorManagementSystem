@@ -16,11 +16,12 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One HAL tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
 | Host pre-registration and walk-in records | Implemented | Both visit sources create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
+| Group bookings and vehicle number | Implemented | Both registration forms support one lead, up to 49 companions, and an optional vehicle number. Review and confirm the details before creating the visit. The group uses one pass and one presence record. |
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
-| Invite and host notification delivery | Implemented for SMTP | Approved email invitations and host arrival/departure messages are sent by the queue worker. Local messages appear in Mailpit. |
+| Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
 | Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
 | Approvals and screening | Implemented with gaps | Assigned hosts and branch approvers review visits and declared gadgets before entry. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
-| Rooms, recurrence, groups, assets, vehicles, NDA, and health declarations | Scaffolded | Some fields, tables, screens, or handlers exist. Complete workflows and persistence remain open. |
+| Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
 | Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Evacuation marking and live push remain open. |
 | Audit, retention, and privacy | Scaffolded | Audit and retention structures exist. Audit coverage, erasure, and operational compliance remain open. |
 | Notification center, outbound webhooks, SAML/OIDC | Not built | Some interfaces or worker placeholders exist. |
@@ -29,11 +30,11 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 
 | Tool | Purpose |
 | --- | --- |
-| React 18, TypeScript 5, Vite 5 | Typed browser UI and development and production builds. |
+| React 18, TypeScript 5, Vite 7 | Typed browser UI and development and production builds. |
 | Tailwind CSS 3, PostCSS | Compiled styles for the UI. |
 | React Query 5, Axios | Request caching, polling, mutations, and HTTP. |
-| React Hook Form 7, Zod 3 | Form state and runtime form validation. |
-| Node.js 20, NestJS 10, Swagger | Modular API, worker, and interactive route explorer. |
+| React Hook Form 7, Zod 4 | Form state and runtime form validation. |
+| Node.js 20, NestJS 11, Swagger | Modular API, worker, and interactive route explorer. |
 | MySQL 8, TypeORM 0.3 | Relational records and transactional visit and presence writes. |
 | Redis 7, ioredis | Refresh tokens, OTP state, role caching, and idempotency storage. |
 | LocalStack 3.8, SQS, S3 | Local emulation of the queue and object-storage APIs used by the application. |
@@ -63,7 +64,7 @@ API and worker share one image. MySQL owns visits and current presence. The work
 
 ```text
 .github/workflows/ci.yml  Lint, tests, security, deployment, and k6 jobs.
-api/openapi.yaml         Handwritten API draft, including some unimplemented routes.
+api/openapi.yaml         Snapshot of the OpenAPI document served at /docs-json.
 backend/                 API, worker, Dockerfile, dependencies, and tests.
   scripts/seed.mjs       Local fixtures and staff logins.
   src/config/            Runtime configuration and TypeORM CLI data source.
@@ -124,6 +125,22 @@ All eight local accounts use **`Dev@12345`**.
 | Approver | `approver.blr@hal.example.com` | Bengaluru |
 | Host | `host.meera@hal.example.com` | Bengaluru |
 | Host | `host.arjun@hal.example.com` | Bengaluru |
+
+### Connect DBeaver to the local database
+
+1. Start the stack using the steps above. Run `docker compose port db 3306` and use the port it prints. The default is **33061**. The override example above uses **13306**.
+2. In DBeaver, select **New Database Connection → MySQL**. Set Host to `127.0.0.1`, Port to the value from step 1, Database to `hal_vms`, Username to `vms`, and Password to `vms`. These credentials are for local development. Accept the MySQL driver download if DBeaver prompts.
+3. Select **Test Connection**, then **Finish**. In the SQL editor, run:
+
+   ```sql
+   SELECT DATABASE();
+   SELECT id, vehicle_no, no_of_persons, group_companions
+   FROM visits
+   ORDER BY created_at DESC
+   LIMIT 10;
+   ```
+
+If the connection is refused, check `docker compose ps db` and confirm that DBeaver is using the published host port. The default local database connection is loopback-only.
 
 ## 8. URLs and services
 
@@ -226,12 +243,13 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 
 [Visitor entry and approval details](docs/visitor-entry.md)
 
-1. Sign in as **Host** (`host.ravi@hal.example.com`) and open **Pre-registration**. Set Bengaluru, a visit window ending later today, a synthetic visitor phone/email, and division. Enter the selected host's Employee ID, **`EMP-0005`** for Ravi. Fill the meeting category, subject and agenda, and optionally a location.
-2. Choose **Me + approver**, then **Add gadget**. Enter a name and a unique serial number for each item and optionally attach a JPEG, PNG, or WebP picture. Create the visit and keep the QR or copy its token. The pass shows **Pending approval**. Even a host-only request with gadgets requires a branch approver.
-3. In **Visit approvals**, approve the assigned host step. Switch to **Approver** (`approver.blr@hal.example.com`), open **Visit approvals**, and confirm each gadget before approving. Rejection prevents entry. The gate rejects check-in until all required steps are approved.
-4. Sign in as **Security** (`security.blr@hal.example.com`). Review the pass by pasting the token or scanning the QR from a second display. Compare visitor details and inspect the meeting agenda, numbered gadget list, photos and history. Choose **Confirm check-in**. In [Mailpit](http://localhost:8025), check that the host received an arrival email addressed to `host.ravi@hal.example.com`.
-5. Check **Emergency roll-call**, then select **Check out** at the gate and confirm the row disappears. Use **Walk-in registration** as `reception.blr@hal.example.com` to try the other QR input route. Select Ravi and have the host confirm the same employee ID. An incorrect ID returns a forbidden error before any visit is created.
-6. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Super Admin (`super.admin@hal.example.com`) can access the branch-scoped administrative workflows.
+1. Sign in as **Host** (`host.ravi@hal.example.com`) and open **Pre-registration**. Choose Bengaluru and a visit window ending later today. Enter a synthetic visitor name, phone and email. Enter Ravi’s employee ID, **`EMP-0005`**, and fill in the meeting subject and agenda.
+2. Choose **2 visitors** to add a companion, and optionally enter **Vehicle No**. Select **Me + approver** and declare a gadget. Select **Register visit**. Confirm the review dialog shows the host, schedule, vehicle, companion and gadget. Use **Back to edit** to make a correction, then choose **Confirm and register**. Copy the QR token from the pending pass.
+3. Sign in as **Security** (`security.blr@hal.example.com`) and paste the token into **Gate operations**. Check the group roster and vehicle. **Confirm check-in** should be disabled while the visit is pending. Select **Trigger approval reminder**. In [Mailpit](http://localhost:8025), confirm Ravi received **HAL visitor approval reminder**.
+4. As **Host**, open **Visit approvals** and find the highlighted visitor card. Approve the host step. As **Security**, review the pass again and trigger a reminder for the next step. Check that Mailpit has an email for `approver.blr@hal.example.com`. Sign in as **Approver**, confirm the highlighted card, review the gadget, and approve the visit.
+5. Review the pass again as **Security**, by pasting the token or scanning the QR from another display. Compare visitor details and check in. Verify the host’s arrival email in Mailpit and the lead’s presence in **Emergency roll-call**. Check out and confirm that the presence row disappears.
+6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, then review and confirm the booking. Use **Gate operations** to check it in and out.
+7. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Activity and presence count each group as one visit.
 
 All seeded accounts use `Dev@12345`. The Employee ID check confirms the selected host identity within the current tenant and branch. Staff sign-in still controls access. Visit registration, approvals, and gate actions give toast feedback and inline errors where needed. Pass and page transitions respect the operating system’s reduced-motion preference.
 

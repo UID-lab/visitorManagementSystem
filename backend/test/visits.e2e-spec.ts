@@ -22,12 +22,14 @@ describe('Visitor lifecycle (e2e)', () => {
   let admin: string;
   let approver: string;
   const meeting = { category: 'MEETING', subject: 'Verification meeting', agenda: 'Inspect the visitor flow', location: 'Lab' };
+  const enqueueApprovalReminder = jest.fn(async (_visitId: string, _stepId: string) => undefined);
   const checkinKey = randomUUID();
   const visitorName = `E2E Visitor ${checkinKey}`;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] })
       .overrideProvider(QueueProducer).useValue({
+        enqueueApprovalReminder,
         enqueueInvite: async () => undefined,
         enqueueScreening: async () => undefined,
         enqueueCheckInNotification: async () => undefined,
@@ -55,18 +57,24 @@ describe('Visitor lifecycle (e2e)', () => {
   });
 
   it('registers a walk-in visit and returns a signed QR token', async () => {
+    const workspace = await request(app.getHttpServer()).get('/v1/auth/me').set('Authorization', `Bearer ${at}`).expect(200);
+    const selected = workspace.body.branches.find((branch: any) => branch.id === 'branch-blr')
+      .hosts.find((option: any) => option.value === 'user-host-ravi');
+    expect(selected.employeeCode).toBe('EMP-0005');
     const res = await request(app.getHttpServer())
       .post('/v1/visits')
       .set('Authorization', `Bearer ${at}`)
       .set('Idempotency-Key', randomUUID())
       .send({
-        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', meeting, source: 'WALK_IN',
+        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN',
+        vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', phone: '+919111111176' }],
         visitor: { fullName: visitorName, phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
       })
       .expect(201);
     expect(res.body.qrToken).toMatch(/^v1\|/);
+    expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2 });
     created = res.body;
   });
 
@@ -115,6 +123,7 @@ describe('Visitor lifecycle (e2e)', () => {
 
   it('returns only the authorized workspace and rejects other role workflows', async () => {
     const home = await request(app.getHttpServer()).get('/v1/auth/me').set('Authorization', 'Bearer '+host).expect(200);
+    expect(home.body.branches.find((branch: any) => branch.id === 'branch-blr').hosts).toEqual([]);
     expect(home.body.permissions).toContain('visit.pre_register');
     expect(home.body.permissions).not.toContain('checkin.execute');
     await request(app.getHttpServer()).post('/v1/checkin/qr/review').set('Authorization', 'Bearer '+host)
@@ -153,10 +162,13 @@ describe('Visitor lifecycle (e2e)', () => {
       source:'PRE_REG', approvalPolicy:'HOST_THEN_APPROVER', meeting, visitor,
       scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
       gadgets:[{name:'Laptop',serialNumber:'SER-01'}],
+      vehicleNo: 'KA-02-BB-1234', companions: [{ fullName: 'Test Companion' }],
     };
     const routes = request(app.getHttpServer());
     const auth = (token: string) => 'Bearer '+token;
     await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body,hostEmployeeId:'WRONG'}).expect(403);
+    await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body, vehicleNo:'invalid#'}).expect(400);
+    await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body, companions:[{ fullName:'  ' }]}).expect(400);
     const pass = (await routes.post('/v1/visits').set('Authorization',auth(host)).send(body).expect(201)).body;
     expect(pass.visit.status).toBe('PENDING_APPROVAL');
     const scan = () => routes.post('/v1/checkin/qr').set('Authorization',auth(guard)).send({qrToken:pass.qrToken,gateId:'gate-blr-main'});
@@ -166,14 +178,35 @@ describe('Visitor lifecycle (e2e)', () => {
     const step = (await pending(host)).body.find((item: any) => item.visitId === pass.visit.id);
     const decide = (id: string, token: string, gadgetsReviewed = false) => routes.post('/v1/approvals/'+id+'/decide')
       .set('Authorization',auth(token)).send({decision:'APPROVED',gadgetsReviewed});
+    const remind = (token?: string) => {
+      const req = routes.post('/v1/approvals/visits/'+pass.visit.id+'/remind');
+      return token ? req.set('Authorization',auth(token)) : req;
+    };
+    await remind().expect(401);
+    await remind(host).expect(403);
+    enqueueApprovalReminder.mockRejectedValueOnce(new Error('Queue unavailable'));
+    await remind(guard).expect(503);
+    expect((await pending(host)).body.find((item: any) => item.id === step.id).remindedAt).toBeNull();
+    enqueueApprovalReminder.mockClear();
+    await Promise.all([remind(guard), remind(guard)]).then(responses => {
+      expect(responses.map(response => response.status).sort()).toEqual([202, 409]);
+    });
+    expect(enqueueApprovalReminder).toHaveBeenCalledTimes(1);
+    expect(enqueueApprovalReminder).toHaveBeenCalledWith(pass.visit.id, step.id);
+    expect((await pending(host)).body.find((item: any) => item.id === step.id).remindedAt).toBeTruthy();
     await decide(step.id,approver).expect(403);
     await decide(step.id,host).expect(200);
     const next = (await pending(approver)).body.find((item: any) => item.visitId === pass.visit.id);
+    expect(next).toMatchObject({ remindedAt: null, vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
+    await remind(guard).expect(202);
+    expect(enqueueApprovalReminder).toHaveBeenLastCalledWith(pass.visit.id, next.id);
     expect(next.requiresGadgetReview).toBe(true);
     expect(next.meeting.location).toBe('Lab');
     await decide(next.id,approver).expect(409);
     await decide(next.id,approver,true).expect(200);
     const preview = await routes.post('/v1/checkin/qr/review').set('Authorization',auth(guard)).send({qrToken:pass.qrToken}).expect(200);
+    expect(preview.body).toMatchObject({ vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
+    await remind(guard).expect(409);
     expect(preview.body.gadgets[0].serialNumber).toBe('SER-01');
     await scan().expect(200);
     await routes.post('/v1/checkin/'+pass.visit.id+'/checkout').set('Authorization',auth(guard)).expect(200);

@@ -4,14 +4,24 @@
 
 ## Data and authorization
 
-- Registration sends the selected host's ID and entered employee code. The API validates the active host's employee code, tenant and branch. The authenticated staff account must also have permission to register the visit.
+- Registration sends the selected host's account ID and employee code. Reception gets both from the branch-scoped host selection in `GET /v1/auth/me`. The host enters their employee code for pre-registration. The API validates the active host's employee code, tenant and branch. The authenticated staff account must also have permission to register the visit.
 - Meeting category, subject, agenda and optional location are stored in `visits.meeting_details`. The migration copies the category from legacy `purpose` values and leaves the previously unknown fields unset. Reports can still use the original purpose column.
 - Up to six gadgets can be declared with a name, unique serial number, and optional photo. The browser downsizes the photos and the API validates the format and payload limit. They are stored with the visit. Registration returns the submitted list to the creator. Afterward, permitted reviewers and gate staff can see it through the approval or pass-review endpoints.
 - Declaring gadgets always adds a branch reviewer. A host step, when selected, must finish before the branch reviewer can act. The reviewer confirms the items or rejects the visit. The API enforces assignment, ordering, and review confirmation. Gate entry requires an approved or otherwise eligible visit.
 
+## Groups, vehicles and confirmation
+
+- Both forms support one lead and up to 49 named companions. Companion phone numbers are optional. Choose a roster size using the numbered controls or add people one by one. The visit shares one host, schedule, approval, QR pass, optional vehicle number, badge, and presence record. Government ID verification, individual companion passes, and vehicle entry and exit tracking are outside this flow.
+- Selecting **Register visit** opens a summary. **Back to edit** keeps the form values. **Confirm and register** submits the request. Approvers and authorised gate staff can see the saved vehicle and roster.
+- `POST /v1/visits` accepts `vehicleNo` and `companions`. When `companions` is supplied, the API derives `noOfPersons` from the roster plus the lead. Legacy clients can still send just `noOfPersons`. Migration [0004](../backend/src/migrations/0004-visit-booking.ts) adds nullable booking fields and a nullable reminder timestamp.
+
 ## Email and interface
 
 The SQS worker sends approved invitations to provided visitor emails and gate activity to the active visit's host address. Docker uses Mailpit. Configure `VMS_SMTP_URL` and `VMS_VISITOR_MAIL_FROM` to use another SMTP relay. Unsuccessful SMTP processing leaves the queue message available for redelivery. An accepted gate action records arrival independently of email delivery.
+
+At the gate, **Trigger approval reminder** is available while a reviewed pass is pending. `POST /v1/approvals/visits/{visitId}/remind` requires gate access in the visit branch and returns `202` when the message is queued. A named reviewer receives their own reminder. A role-assigned step emails the active users in the assigned role at the visit branch. The worker checks that the step is still actionable before sending. Repeats within one minute for the same step return `409`. A queue error returns `503` without setting the reminder marker.
+
+The pending card shows a **Gate reminder · Pending** label and briefly pulses when it is highlighted. The approvals page refreshes every ten seconds. Reduced-motion settings keep the highlight static.
 
 The user interface uses inline validation and dismissible toasts. Registration animates the pass into view. Page and feedback animations respect reduced-motion preferences.
 

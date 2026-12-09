@@ -1,10 +1,11 @@
+import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
 import { useMutation } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { ArrowRightOutlined, CalendarOutlined, IdcardOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, CalendarOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
 import { CalendarField, purposes, TimeField, WorkspaceSelect } from '../../ui/Controls';
@@ -26,16 +27,19 @@ const schema = z.object({
   to: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose an end time'),
   approvalPolicy: z.enum(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']).default('HOST_ONLY'),
   meetingRoomId: z.string().uuid().optional().or(z.literal('')),
-  noOfPersons: z.coerce.number().min(1).max(50).default(1),
   recurring: z.string().optional(),
 }).refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] });
 
+const approvalLabels = { AUTO: 'Automatic rules', HOST_ONLY: 'Host approval', HOST_THEN_APPROVER: 'Host and approver', APPROVER_ONLY: 'Approver only' };
+
 export function HostPreRegistration() {
+  const booking = useBooking();
+  const [review, setReview] = useState<z.output<typeof schema> | null>(null);
   const [entry, setEntry] = useState(emptyEntry);
   const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
-  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY', noOfPersons: 1 } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY' } });
   const [invite, setInvite] = useState<CreatedPass | null>(null);
 
   const create = useMutation({
@@ -47,9 +51,10 @@ export function HostPreRegistration() {
       scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
       scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
       approvalPolicy: d.approvalPolicy, meetingRoomId: d.meetingRoomId || undefined,
-      noOfPersons: d.noOfPersons, recurrenceRule: d.recurring || undefined,
+      ...booking.payload(), recurrenceRule: d.recurring || undefined,
     }).then((r) => r.data),
     onSuccess: setInvite,
+    onSettled: () => setReview(null),
   });
 
   if (invite) {
@@ -65,8 +70,8 @@ export function HostPreRegistration() {
   return (
     <>
       <PageHeader title="Pre-register a visitor" description="Schedule a visit and generate a QR pass for your guest." />
-      <form onSubmit={form.handleSubmit((d) => create.mutate(d))} className="form-stack" aria-busy={create.isPending}>
-        <Panel title="Visitor details" icon={<IdcardOutlined />}>
+      <form onSubmit={form.handleSubmit(setReview)} className="form-stack booking-layout" aria-busy={create.isPending}>
+        <BookingPanel booking={booking}>
           <div className="form-grid">
             <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
               <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />
@@ -84,7 +89,8 @@ export function HostPreRegistration() {
               <input id="pre-company" placeholder="Company" autoComplete="organization" {...form.register('company')} />
             </Field>
           </div>
-        </Panel>
+        </BookingPanel>
+        <div className="form-stack booking-settings">
         <Panel title="Schedule and location" icon={<CalendarOutlined />}>
           <div className="form-grid">
             <Field id="pre-branch" label="Branch" error={errors.branchId?.message}>
@@ -129,9 +135,6 @@ export function HostPreRegistration() {
                 id="pre-room" value="unavailable" onChange={field.onChange} disabled
                 options={[{ value: 'unavailable', label: 'Meeting rooms unavailable' }]} />} />
             </Field>
-            <Field id="pre-count" label="Number of visitors" error={errors.noOfPersons?.message}>
-              <input id="pre-count" type="number" min={1} max={50} placeholder="Persons" {...fieldError('pre-count', errors.noOfPersons?.message)} {...form.register('noOfPersons')} />
-            </Field>
             <Field id="pre-recurring" label="Recurrence (optional)">
               <input id="pre-recurring" placeholder="e.g. Mon, Wed 10:00" {...form.register('recurring')} />
             </Field>
@@ -144,7 +147,20 @@ export function HostPreRegistration() {
             {create.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
           </button>
         </div>
+        </div>
       </form>
+      {review && <ReviewBooking booking={booking.payload()} entry={entry} pending={create.isPending}
+        onClose={() => { if (!create.isPending) setReview(null); }} onConfirm={() => create.mutate(review)}
+        summary={[
+          ['Visitor', review.fullName], ['Phone', review.phone], ['Email', review.email], ['Company', review.company], ['Division', review.division],
+          ['Branch', branches.find(branch => branch.id === review.branchId)?.name],
+          ['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'],
+          ['Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],
+          ['Meeting category', purposes.find(purpose => purpose.value === review.purpose)?.label], ['Meeting subject', entry.subject],
+          ['Meeting agenda', entry.agenda], ['Location', entry.location], ['Approval policy', approvalLabels[review.approvalPolicy]],
+          ['Recurrence', review.recurring],
+        ]} />}
+
     </>
   );
 }
