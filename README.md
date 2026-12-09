@@ -140,6 +140,10 @@ All eight local accounts use **`Dev@12345`**.
 | `seed` | None | Loads local fixtures and exits. |
 | `mailpit` | [http://localhost:8025](http://localhost:8025) | Captures local weekly report email. |
 
+### Interactive API reference
+
+Open `/docs` on the API host or web host. Use **Auth → Sign in** with a seeded staff account, copy `accessToken`, then select **Authorize** and paste the token. Switch tokens when moving from host to approver or security. The reference includes request examples and schemas for registration, approvals, QR review, check-in and checkout, presence, and reports. Download the live OpenAPI contract at `/docs-json` for an API client.
+
 ## 9. Environment variables
 
 | Variable | Default or local Compose value | Purpose | Dev-only |
@@ -292,7 +296,7 @@ The startup script exits if a dependent service fails. View `docker compose ps -
 
 ## 13. Testing
 
-Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. Vitest covers accessible field validation and status messages. From the repo root, run `npm --prefix frontend ci`, `npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1`, and `npm --prefix frontend run build`. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
+Jest unit tests cover refresh replacement and gate success and failure cases. The HTTP integration tests use seeded MySQL and Redis and stub the SQS producer. Vitest covers accessible field validation and status messages. From the repo root, run `npm --prefix frontend ci`, `npm --prefix frontend test -- --maxWorkers=1`, and `npm --prefix frontend run build`. The k6 draft uses missing routes, credentials that differ from the seed, and dummy QR signatures. See the verification notes for what ran.
 
 For a browser smoke test, follow the visit walkthrough above. At 360, 768, and 1440 px, open each workspace page and check for horizontal scrolling, clipped fields, and unreadable table rows. On mobile and tablet, use Tab and Enter to open the navigation and Escape to close it. With a gate device, scan a printed QR pass and confirm the badge prints at the expected size.
 
