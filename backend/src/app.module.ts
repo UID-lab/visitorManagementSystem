@@ -56,7 +56,7 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     // Bind JWT auth middleware to all routes; @Public() routes still pass through
     // but req.user will be undefined and PermissionsGuard allows them.
-    consumer.apply(JwtAuthMiddleware).forRoutes('*');
+    consumer.apply(JwtAuthMiddleware).forRoutes('{*path}');
   }
 }
 

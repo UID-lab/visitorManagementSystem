@@ -1,0 +1,169 @@
+import { DocumentBuilder, OpenAPIObject } from '@nestjs/swagger';
+import type { OperationObject, ParameterObject, ReferenceObject, SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+
+type Schema = SchemaObject | ReferenceObject;
+const str: SchemaObject = { type: 'string' };
+const date: SchemaObject = { type: 'string', format: 'date-time' };
+const int: SchemaObject = { type: 'integer', minimum: 0 };
+const bool: SchemaObject = { type: 'boolean' };
+const obj = (properties: Record<string, Schema>, required = Object.keys(properties)): SchemaObject => ({ type: 'object', properties, required });
+const arr = (items: Schema): SchemaObject => ({ type: 'array', items });
+const ref = (name: string): ReferenceObject => ({ $ref: `#/components/schemas/${name}` });
+const enums = (...values: string[]): SchemaObject => ({ type: 'string', enum: values });
+const nullable = (value: SchemaObject): SchemaObject => ({ ...value, nullable: true });
+const body = (schema: Schema, example: unknown) => ({ required: true, content: { 'application/json': { schema, example } } });
+const reply = (description: string, schema?: Schema, mime = 'application/json') =>
+  ({ description, ...(schema && { content: { [mime]: { schema } } }) });
+const parameter = (name: string, where: 'path' | 'query', example: string, required = true, schema = str): ParameterObject =>
+  ({ name, in: where, required, schema, example });
+const branch = parameter('branchId', 'path', 'branch-blr');
+const division = parameter('division', 'query', 'Flight Test', false, { ...str, maxLength: 120 });
+const state = enums('INVITED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CHECKED_IN', 'CHECKED_OUT', 'EXPIRED', 'CANCELLED');
+const category = enums('MEETING', 'INTERVIEW', 'VENDOR_DELIVERY', 'AUDIT', 'MAINTENANCE', 'OTHER');
+const idempotency: ParameterObject = {
+  in: 'header', name: 'Idempotency-Key', schema: str, description: 'Optional. Reuse only when retrying the identical write.',
+};
+const failure: Record<number, [string, string]> = {
+  400: ['BAD_REQUEST', 'Invalid request fields'],
+  401: ['UNAUTHENTICATED', 'Missing or invalid bearer token'],
+  403: ['FORBIDDEN', 'Permission, branch scope, host identity, or visit status denied the action'],
+  404: ['NOT_FOUND', 'Resource not found'],
+  409: ['CONFLICT', 'The visit or approval step is in a conflicting state'],
+  410: ['QR_INVALID_OR_EXPIRED', 'The pass is invalid, expired, or revoked'],
+  422: ['IDEMPOTENCY_KEY_REUSED', 'Invalid visit data or a key used with a different payload'],
+  429: ['RATE_LIMITED', 'Too many requests'],
+  503: ['SERVICE_UNAVAILABLE', 'A required service is unavailable'],
+};
+function operation(tag: string, summary: string, success: number, schema?: Schema | string,
+  options: Partial<OperationObject> = {}, errors = [400, 401, 403, 429]): OperationObject {
+  const result = typeof schema === 'string' ? ref(schema) : schema;
+  return { tags: [tag], summary, ...options, responses: {
+    [success]: reply('Successful response', result),
+    ...Object.fromEntries(errors.map(status => {
+      const [code, message] = failure[status];
+      return [status, { description: message, content: { 'application/json': {
+        schema: ref('Error'), example: { code, message },
+      } } }];
+    })),
+    ...options.responses,
+  } };
+}
+
+const counts = { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
+const schemas: Record<string, SchemaObject> = {
+  Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
+  Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,
+    user: obj({ userId: str, tenantId: str, roles: arr(obj({ roleCode: str, branchId: nullable(str) })) }) }),
+  Workspace: obj({ userId: str, permissions: arr(str), branches: arr(obj({ id: str, name: str,
+    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str })) })) }),
+  Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' },
+    email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
+  Meeting: obj({ category, subject: { ...str, minLength: 2, maxLength: 120 },
+    agenda: { ...str, minLength: 2, maxLength: 1000 }, location: { ...str, maxLength: 120 } }, ['category', 'subject', 'agenda']),
+  Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
+    picture: { ...str, maxLength: 48000, description: 'Optional JPEG, PNG or WebP data URL.' } }, ['name', 'serialNumber']),
+  VisitInput: obj({ branchId: str, hostUserId: str, hostEmployeeId: { ...str, maxLength: 32 },
+    source: enums('PRE_REG', 'WALK_IN'), approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
+    visitor: ref('Visitor'), meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
+    scheduledStart: date, scheduledEnd: date, noOfPersons: { ...int, minimum: 1, maximum: 50 },
+    meetingRoomId: str, notes: str, recurrenceRule: str,
+  }, ['branchId', 'hostUserId', 'hostEmployeeId', 'visitor', 'meeting', 'scheduledStart', 'scheduledEnd']),
+  CreatedVisit: obj({ visit: obj({ id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
+    qrToken: { ...str, description: 'Signed pass token. Share with the visitor or authorised gate staff.' }, hostName: str, branchName: str }),
+  ApprovalStep: obj({ id: str, visitId: str, visitor: str, host: str, category,
+    meeting: { type: 'object', nullable: true }, gadgets: nullable(arr(ref('Gadget'))), requiresGadgetReview: bool }),
+  ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
+  PassReview: obj({ visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
+    fields: arr(obj({ key: str, submitted: nullable(str), stored: nullable(str), match: nullable(bool) })),
+    history: arr(obj({ id: str, status: state, purpose: category, scheduledStart: date, checkedInAt: nullable(date),
+      checkedOutAt: nullable(date), division: nullable(str), host: str })),
+    meeting: { type: 'object', nullable: true }, gadgets: arr(ref('Gadget')) }),
+  GateResult: obj({ visitId: str, status: enums('CHECKED_IN', 'CHECKED_OUT'), badgeNo: nullable(str), badgeHtml: str,
+    hostNotified: { ...bool, description: 'Notification was queued. SMTP delivery is asynchronous.' } }),
+  Presence: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: date, division: nullable(str), accounted: int }),
+  Activity: obj({ ...counts, branch: obj({ id: str, name: str, tenantId: str }), from: str, to: str, timezone: str,
+    byDay: arr(obj({ day: str, checkins: int })), byHour: arr(obj({ hour: str, checkins: int })),
+    byDivision: arr(obj({ division: nullable(str), ...counts })) }),
+};
+
+export function createOpenApi(now = Date.now()): OpenAPIObject {
+  const visitStart = new Date(now + 3600_000).toISOString();
+  const visitEnd = new Date(now + 7200_000).toISOString();
+  const reportQuery = [branch, parameter('from', 'query', visitStart.slice(0, 10), true, { ...str, format: 'date' }),
+    parameter('to', 'query', visitEnd.slice(0, 10), true, { ...str, format: 'date' }), division];
+  const tokenInput = body(obj({ refreshToken: str }), { refreshToken: 'paste-refresh-token' });
+  const pass = 'paste-signed-qr-token';
+  const metadata = new DocumentBuilder().setTitle('HAL Visitor Management API').setVersion('1.0.0')
+    .setDescription([
+      'Branch-scoped visitor registration, approval, gate operations, and reporting.',
+      '### Local walkthrough',
+      '1. Sign in under **Auth**, then paste the `accessToken` into **Authorize**.',
+      '2. Register a visit and retain its visit ID and QR token. Resolve assigned approvals in order.',
+      '3. Sign in as Security to review, check in, and check out. Inspect local emails in Mailpit.',
+      '4. Sign in as Branch Admin for branch activity, exports, and weekly reports.',
+      'Seed credentials in the examples apply to local development.',
+    ].join('\n\n')).addBearerAuth().addServer('/', 'Current API host').build();
+
+  const activity = (summary: string, mime?: string) => operation('Reports', summary, 200, 'Activity', {
+    parameters: reportQuery,
+    description: 'Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.',
+    ...(mime && { responses: { 200: reply('Report attachment', { type: 'string', format: 'binary' }, mime) } }),
+  }, [400, 401, 403, 404, 429]);
+  return {
+    ...metadata, openapi: '3.0.3', security: [{ bearer: [] }],
+    tags: ['Health', 'Auth', 'Visits', 'Approvals', 'Check-in', 'Reports'].map(name => ({ name })),
+    paths: {
+      '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, []) },
+      '/v1/auth/login': { post: operation('Auth', 'Sign in with a staff account', 200, { oneOf: [ref('Session'), obj({ mfaRequired: bool })] }, {
+        security: [], requestBody: body(obj({ email: { ...str, format: 'email' }, password: { ...str, format: 'password' } }),
+          { email: 'host.ravi@hal.example.com', password: 'Dev@12345' }),
+        description: 'Use the returned bearer access token for protected requests.',
+      }, [400, 401, 429]) },
+      '/v1/auth/refresh': { post: operation('Auth', 'Rotate a refresh token', 201, 'Session', { security: [], requestBody: tokenInput }, [400, 401, 429]) },
+      '/v1/auth/logout': { post: operation('Auth', 'Revoke a refresh token', 201, undefined, { requestBody: tokenInput }) },
+      '/v1/auth/me': { get: operation('Auth', 'Read workspace permissions, branches, gates and hosts', 200, 'Workspace') },
+      '/v1/visits': { post: operation('Visits', 'Register a pre-booked visit or walk-in', 201, 'CreatedVisit', {
+        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Declared gadgets require branch approval.',
+        parameters: [idempotency], requestBody: body(ref('VisitInput'), {
+          branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'PRE_REG',
+          visitor: { fullName: 'Sample Visitor', phone: '+919000000111', email: 'visitor@example.com', division: 'Flight Test' },
+          meeting: { category: 'MEETING', subject: 'Safety briefing', agenda: 'Review entry and equipment requirements', location: 'Hangar 2' },
+          gadgets: [{ name: 'Laptop', serialNumber: 'EX-1234' }], scheduledStart: visitStart, scheduledEnd: visitEnd,
+          approvalPolicy: 'HOST_THEN_APPROVER',
+        }),
+      }, [400, 401, 403, 409, 422, 429]) },
+      '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
+        parameters: [{ ...branch, in: 'query' }],
+        description: 'Requires visit.approve. Unresolved earlier steps block later steps.',
+      }) },
+      '/v1/approvals/{stepId}/decide': { post: operation('Approvals', 'Decide an assigned step', 200, 'ApprovalDecision', {
+        parameters: [parameter('stepId', 'path', 'paste-step-id'), idempotency],
+        requestBody: body(obj({ decision: enums('APPROVED', 'REJECTED'), comment: { ...str, maxLength: 500 }, gadgetsReviewed: bool }, ['decision']),
+          { decision: 'APPROVED', gadgetsReviewed: true }),
+        description: 'Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review when approving declared gadgets.',
+      }, [400, 401, 403, 404, 409, 429]) },
+      '/v1/checkin/qr/review': { post: operation('Check-in', 'Review a visitor pass without changing presence', 200, 'PassReview', {
+        description: 'Requires checkin.execute. A pending visit can be reviewed, but gate entry requires approval.',
+        requestBody: body(obj({ qrToken: str }), { qrToken: pass }),
+      }, [400, 401, 403, 410, 429]) },
+      '/v1/checkin/qr': { post: operation('Check-in', 'Check in using a signed visitor pass', 200, 'GateResult', {
+        parameters: [idempotency], requestBody: body(obj({ qrToken: str, gateId: str }), { qrToken: pass, gateId: 'gate-blr-main' }),
+      }, [400, 401, 403, 409, 410, 429]) },
+      '/v1/checkin/manual': { post: operation('Check-in', 'Check in an eligible visit by ID', 200, 'GateResult', {
+        parameters: [idempotency], requestBody: body(obj({ visitId: str, gateId: str }), { visitId: 'paste-visit-id', gateId: 'gate-blr-main' }),
+      }, [400, 401, 403, 409, 410, 429]) },
+      '/v1/checkin/{visitId}/checkout': { post: operation('Check-in', 'Check out a visitor and clear presence', 200, 'GateResult', {
+        parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
+      }, [400, 401, 403, 409, 429]) },
+      '/v1/checkin/emergency/{branchId}/presence': { get: operation('Check-in', 'List current branch presence', 200, arr(ref('Presence')), { parameters: [branch, division] }) },
+      '/v1/reports/branches/{branchId}/activity': { get: activity('Read branch activity') },
+      '/v1/reports/branches/{branchId}/activity.csv': { get: activity('Download branch activity as CSV', 'text/csv') },
+      '/v1/reports/branches/{branchId}/activity.pdf': { get: activity('Download branch activity as PDF', 'application/pdf') },
+      '/v1/reports/branches/{branchId}/weekly/send': { post: operation('Reports', 'Send the weekly branch report', 200,
+        obj({ sent: bool, recipientCount: int, reason: str }, ['sent']),
+        { parameters: [branch, idempotency], description: 'Requires report.send. Delivery uses the configured SMTP relay.' },
+        [400, 401, 403, 404, 429, 503]) },
+    },
+    components: { ...metadata.components, schemas },
+  };
+}

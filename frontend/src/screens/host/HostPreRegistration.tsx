@@ -35,7 +35,7 @@ export function HostPreRegistration() {
   const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY', noOfPersons: 1 } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY', noOfPersons: 1 } });
   const [invite, setInvite] = useState<CreatedPass | null>(null);
 
   const create = useMutation({
