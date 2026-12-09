@@ -384,11 +384,11 @@ sequenceDiagram
 
 **Purpose.** A producer sends job messages so a separate process can act on them. A dead-letter queue (DLQ) is a queue for messages that repeatedly fail processing.
 
-**Files/data/endpoints.** [queue.module.ts](../backend/src/modules/queue/queue.module.ts) exports [queue.producer.ts](../backend/src/modules/queue/queue.producer.ts). [worker.main.ts](../backend/src/modules/queue/worker.main.ts) polls, dispatches, and deletes messages. [notifications.module.ts](../backend/src/modules/notifications/notifications.module.ts) is empty. The worker uses Redis set `worker:seen`. The unused SQL `notifications` table has `channel`, `status`, `attempts`, and `next_retry_at`. No notification routes exist. [Schema](../db/schema.sql)
+**Files/data/endpoints.** [queue.module.ts](../backend/src/modules/queue/queue.module.ts) exports [queue.producer.ts](../backend/src/modules/queue/queue.producer.ts). [worker.main.ts](../backend/src/modules/queue/worker.main.ts) polls, dispatches, and deletes messages. [notifications.module.ts](../backend/src/modules/notifications/notifications.module.ts) is empty. The worker records successfully processed event IDs in Redis for seven days. The unused SQL `notifications` table has `channel`, `status`, `attempts`, and `next_retry_at`. No notification routes exist. [Schema](../db/schema.sql)
 
 1. `QueueProducer.send()` publishes a JSON body with `eventId`, `type`, `payload`, and timestamp.
 2. `runWorker()` runs two `poll()` loops. Each waits up to 20 seconds for a batch of 10, skips known IDs, calls the matching handler, marks the ID seen, and deletes the message.
-3. All handlers, including `sendInvite()`, `sendCheckin()`, and `sendCheckout()`, are empty. Terraform defines redrive to a DLQ after five receives. Compose creates the DLQ names without setting a redrive policy. [Producer](../backend/src/modules/queue/queue.producer.ts) · [Worker](../backend/src/modules/queue/worker.main.ts) · [Terraform](../infra/terraform/main.tf) · [Compose](../docker-compose.yml)
+3. The worker uses `createVisitorMailer()` for invites, check-in, and checkout. It looks up the visitor and host within the visit tenant and sends through SMTP. Terraform describes DLQ redrive after five receives. Compose creates the DLQ names and uses the queue visibility timeout for retry. [Producer](../backend/src/modules/queue/queue.producer.ts) · [Worker](../backend/src/modules/queue/worker.main.ts) · [Terraform](../infra/terraform/main.tf) · [Compose](../docker-compose.yml)
 
 ```mermaid
 sequenceDiagram
@@ -396,13 +396,14 @@ sequenceDiagram
   participant Q as SQS
   participant W as Worker
   participant R as Redis
+  participant M as SMTP relay
   P->>Q: Send event ID and payload
   W->>Q: Poll
   Q-->>W: Batch
-  W->>R: Check seen set
+  W->>R: Check processed event key
   opt New ID
-    W->>W: Run handler stub, no SES or SNS call
-    W->>R: Add event ID
+    W->>M: Send invitation or host message
+    W->>R: Save event ID with expiry
   end
   alt Success
     W->>Q: Delete message
@@ -412,7 +413,7 @@ sequenceDiagram
   end
 ```
 
-**Failures and security.** A failed poll pauses five seconds before retry. A failed handler or Redis call leaves the message for redelivery. The seen set has no expiry and check/add is not atomic. The provider backoff array is unused, and the message can carry a QR token or visitor name. **Status:** SQS transport implemented; delivery, notification center, retention, and webhooks scaffolded. [Worker](../backend/src/modules/queue/worker.main.ts) · [Producer](../backend/src/modules/queue/queue.producer.ts)
+**Failures and security.** A failed poll pauses five seconds before retry. A failed handler or Redis call leaves the message for redelivery. The worker uses a seven-day replay record after successful processing. A process failure between SMTP delivery and writing the record can repeat the email. Messages can contain a QR token or visitor name. **Status:** SQS and SMTP email are implemented. SMS, notification center, retention, and webhooks remain incomplete. [Worker](../backend/src/modules/queue/worker.main.ts) · [Producer](../backend/src/modules/queue/queue.producer.ts)
 
 ### Audit
 
@@ -827,4 +828,4 @@ All Mermaid blocks rendered in Chromium with Mermaid 11.12.0. The backend and fr
 
 ### Unverified
 
-Physical QR scanning and badge printing, live email and SMS, AWS deployment and failover, the GitHub deployment pipeline, Colima startup, SSO with a real identity provider, and the 500-user load target remain unverified. Local Compose, browser and curl lifecycles, the role matrix, and test results are documented in the [README](../README.md#verification-notes). The AWS and CI diagrams describe checked-in configuration and placeholders. [Terraform](../infra/terraform/main.tf) · [Workflow](../.github/workflows/ci.yml)
+Physical QR scanning and badge printing, external SMTP and SMS delivery, AWS deployment and failover, the GitHub deployment pipeline, Colima startup, SSO with a real identity provider, and the 500-user load target remain unverified. Local Compose, browser and curl lifecycles, the role matrix, and test results are documented in the [README](../README.md#verification-notes). The AWS and CI diagrams describe checked-in configuration and placeholders. [Terraform](../infra/terraform/main.tf) · [Workflow](../.github/workflows/ci.yml)
