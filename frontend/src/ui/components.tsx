@@ -2,9 +2,9 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
   InfoCircleOutlined,
-  LoadingOutlined,
+  LoadingOutlined, CopyOutlined, IdcardOutlined,
 } from '@ant-design/icons';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function Brand() {
@@ -98,19 +98,56 @@ export function StatusMessage({ kind, children }: { kind?: 'loading' | 'error'; 
   );
 }
 
-export function PassSummary({ title, instructions, token, children }: {
-  title: string;
-  instructions: string;
-  token: string;
-  children: ReactNode;
+export interface CreatedPass {
+  qrToken: string;
+  hostName: string;
+  branchName: string;
+  visit: { status: string; scheduledStart: string; scheduledEnd: string; visitorDivision?: string };
+}
+
+export function PassSummary({ title, instructions, pass, visitor, children }: {
+  title: string; instructions: string; pass: CreatedPass; visitor: string; children: ReactNode;
 }) {
+  const [copy, setCopy] = useState('');
+  const pending = pass.visit.status === 'PENDING_APPROVAL';
+  const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  const valid = [pass.visit.scheduledStart, pass.visit.scheduledEnd].map(value => dateFormat.format(new Date(value))).join(' – ');
+
+  async function copyToken() {
+    try {
+      await navigator.clipboard.writeText(pass.qrToken);
+      setCopy('QR token copied.');
+    } catch {
+      setCopy('Select and copy the token from the field below.');
+    }
+  }
+
   return (
     <div className="pass-summary">
-      <span className="pass-check" aria-hidden="true"><CheckCircleOutlined /></span>
-      <h1>{title}</h1>
-      <p>{instructions}</p>
-      <div className="pass-code"><QRCodeSVG value={token} size={176} title="Visitor check-in QR code" /></div>
-      {children}
+      <PageHeader title={title} description={instructions} />
+      <div className="pass-stage">
+        <article className="visitor-pass" aria-label="Visitor pass">
+          <header><span className="pass-icon" aria-hidden="true"><IdcardOutlined /></span>
+            <h2>Visitor pass</h2>
+            <span className={pending ? 'pass-state pass-state--pending' : 'pass-state'}>{pending ? 'Pending approval' : 'Approved'}</span>
+          </header>
+          <div className="pass-code"><QRCodeSVG value={pass.qrToken} size={152} marginSize={4} title="Visitor check-in QR code" /></div>
+          <dl>
+            <div><dt>Visitor</dt><dd>{visitor}</dd></div>
+            <div><dt>Host</dt><dd>{pass.hostName}</dd></div>
+            <div><dt>Valid</dt><dd>{valid}</dd></div>
+            <div><dt>Doors</dt><dd>{pass.branchName}</dd></div>
+          </dl>
+        </article>
+      </div>
+      <div className="pass-actions">
+        <button type="button" className="button button--primary" onClick={copyToken}><CopyOutlined aria-hidden="true" /> Copy QR token</button>
+        {children}
+      </div>
+      <p className="muted" role="status">{copy}</p>
+      <details className="pass-token"><summary>Show QR token</summary>
+        <textarea readOnly aria-label="Generated QR token" value={pass.qrToken} rows={2} onFocus={event => event.target.select()} />
+      </details>
     </div>
   );
 }

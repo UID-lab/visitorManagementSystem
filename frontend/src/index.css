@@ -367,3 +367,43 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Workspace controls, visitor pass and gate review */
+.field .workspace-control { width: 100%; min-width: 0; }
+.field .ant-picker .ant-picker-input input { border: 0; background: transparent; padding: 0; min-height: 0; }
+.field .ant-select input { min-height: 0; }
+.field .ant-select-dropdown, .field .ant-picker-dropdown { max-width: calc(100vw - 32px); }
+.field .ant-picker-panel-container { box-shadow: 0 12px 25px #13283b25; }
+.field .ant-select-focused .ant-select-selector, .field .ant-picker-focused { outline: 2px solid #176b63; outline-offset: 1px; }
+.pass-summary { width: 100%; }
+.pass-stage { display: grid; place-items: center; max-width: 515px; width: 100%; padding: 31px clamp(16px, 5vw, 42px); border: 1px solid #d8e5fb; border-radius: 28px; background: linear-gradient(155deg,#edf4ff,#f8fafc); }
+.visitor-pass { width: min(310px, 100%); padding: 17px; border: 1px solid #dce5f6; border-radius: 24px; background: white; transform: rotate(-2.5deg); box-shadow: 0 20px 32px -16px #152a5960; text-align: left; }
+.visitor-pass header { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; flex-wrap: wrap; }
+.visitor-pass header h2 { font-size: 15px; margin: 0; }
+.pass-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #2467ce; color: white; }
+.pass-state { padding: 5px 8px; margin-left: auto; font-size: 11px; border-radius: 99px; background: #e1f6e9; color: #136436; font-weight: 800; }
+.pass-state--pending { background: #fff0d3; color: #754506; }
+.visitor-pass .pass-code { margin: 0; padding: 6px; display: grid; place-items: center; border: 0; width: 100%; background: #f1f3f6; border-radius: 15px; }
+.visitor-pass .pass-code svg { max-width: 100%; height: auto; }
+.visitor-pass dl, .profile-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 14px 0 0; }
+.visitor-pass dt, .profile-details dt { font-size: 11px; font-weight: 800; color: #536579; letter-spacing: .05em; text-transform: uppercase; }
+.visitor-pass dd, .profile-details dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 700; }
+.pass-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+.pass-token { max-width: 515px; width: 100%; text-align: left; }
+.pass-token textarea { display: block; width: 100%; border: 1px solid #8397a8; margin-top: 7px; border-radius: 8px; padding: 8px; }
+.branch-control { max-width: 420px; margin-bottom: 12px; }
+.presence-filter { max-width: 255px; margin-bottom: 12px; }
+.review-stack { display: grid; gap: 16px; margin-top: 16px; }
+.comparison-row { display: grid; grid-template-columns: .8fr 1.2fr 1.2fr .8fr; gap: 8px; padding: 9px; border-bottom: 1px solid #dde7ee; align-items: start; overflow-wrap: anywhere; font-size: 13px; }
+.comparison-head { background: #f1f5f7; border-radius: 8px 8px 0 0; color: #395166; font-weight: 800; }
+.comparison-result { display: inline-block; padding: 3px 7px; border-radius: 8px; background: #eef1f5; color: #334a60; font-weight: 700; }
+.comparison-result--match { background: #e1f6e9; color: #136436; }
+.comparison-result--mismatch { background: #fdebe8; color: #8c2525; }
+.review-date, .report-division-panel { margin-top: 14px; }
+.visit-history { list-style: none; padding: 0; }
+.visit-history li { display: grid; gap: 4px; padding: 8px 0; border-bottom: 1px solid #dde7ee; }
+@media (max-width: 540px) {
+  .comparison-row { gap: 5px; padding-inline: 2px; font-size: 11px; }
+  .comparison-result { padding-inline: 4px; }
+  .visitor-pass { transform: none; }
+}

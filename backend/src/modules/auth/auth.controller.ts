@@ -1,6 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { AuthedUser } from '../../common/auth.types';
 import { AuthService } from './auth.service';
 import { Public } from '../../common/public.decorator';
 import { RequirePermissions } from '../../common/guards/permissions.guard';
@@ -44,5 +46,5 @@ export class AuthController {
   @ApiBearerAuth()
   @RequirePermissions()
   @Get('me')
-  me() { return { ok: true }; }
+  me(@Req() req: Request & { user: AuthedUser }) { return this.auth.workspace(req.user); }
 }

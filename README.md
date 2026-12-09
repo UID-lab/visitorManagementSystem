@@ -16,12 +16,12 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One HAL tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
 | Host pre-registration and walk-in records | Implemented | Both visit sources create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
-| Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The gate returns a printable badge and the API maintains current presence in MySQL. |
+| Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Scaffolded | Queue publication and polling exist. SES, SNS, and push delivery handlers are empty. |
 | Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
 | Approvals, screening, and administration | Scaffolded | Approval decisions, blacklist checks, and identity reuse exist. Auto-approve matching, scheduled escalation, watchlist matching, and admin APIs are incomplete. |
 | Rooms, recurrence, groups, assets, vehicles, NDA, and health declarations | Scaffolded | Some fields, tables, screens, or handlers exist. Complete workflows and persistence remain open. |
-| Emergency mode and reports | Scaffolded | Branch presence API works. Evacuation marking, live push, reports, and CSV/PDF exports remain open. |
+| Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Evacuation marking and live push remain open. |
 | Audit, retention, and privacy | Scaffolded | Audit and retention structures exist. Audit coverage, erasure, and operational compliance remain open. |
 | Notification center, outbound webhooks, SAML/OIDC | Not built | Some interfaces or worker placeholders exist. |
 
@@ -84,24 +84,26 @@ README.md                Local setup and developer reference.
 - Docker Engine **29.9.2** and Compose **2.40.3** were used in Cloud. Docker Desktop or Colima can supply the daemon on macOS. A Colima version was not verified.
 - Images use `node:20-alpine`, `nginx:1.27-alpine`, `mysql:8.0`, `redis:7-alpine`, `localstack/localstack:3.8`, and `amazon/aws-cli:2.17.0`. CI targets Node **20**. The Cloud containers reported Node **20.20.2**, npm **10.8.2**, MySQL **8.0.46**, Redis **7.4.12**, LocalStack **3.8.1**, and NGINX **1.27.5**. Host-side Node was **24.22.3** with npm **11.19.1**.
 - Git **2.56.1**, curl **8.14.1**, jq **1.7**, and Python **3.12.14** were used for the walkthrough. The load-test draft was inspected with k6 **0.54.0**.
-- Free host ports **3000**, **5173**, **33061**, **6379**, and **4566**. MySQL listens on **3306** inside Compose, not on host port 3306.
+- Free host ports **3000**, **5173**, **33061**, **6379**, and **4566**, plus **8025** for Mailpit. MySQL listens on **3306** inside Compose, not on host port 3306.
 
 ## 7. Quick start
 
-Use a checkout containing the code changes that accompany this README. If you are already in that checkout, start at `docker compose config --quiet`.
+1. From a checkout containing this change, open the repository root. Start Docker Desktop or Colima.
+2. Run **`docker compose up -d --build`**. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and queue initialization before starting the API. The API also runs the weekly reporting schedule.
+3. Check startup with `docker compose ps -a`. Expect `migrate`, `seed`, and `localstack-init` to exit with code 0. Open [HAL VMS](http://localhost:5173/login) and [Mailpit](http://localhost:8025).
+
+   ```sh
+   curl -fsS http://localhost:3000/v1/health
+   docker compose logs --tail=80 migrate seed localstack-init
+   ```
+
+The Docker ports are loopback-only. If another VMS project already owns the default ports, stop the old stack or use new ports in one command.
 
 ```sh
-git clone https://github.com/UID-lab/visitorManagementSystem.git hal-vms
-cd hal-vms
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps -a
-docker compose logs seed localstack-init
-curl -fsS http://127.0.0.1:3000/v1/health
-curl -fsS -o /dev/null -w 'Web HTTP %{http_code}\n' http://127.0.0.1:5173/
+VMS_WEB_PORT=15173 VMS_API_PORT=13000 VMS_DB_PORT=13306 VMS_REDIS_PORT=16379 VMS_AWS_PORT=14566 VMS_MAIL_PORT=18025 docker compose up -d --build
 ```
 
-The seed service runs automatically and the API waits for it and LocalStack initialization. The seed should print `HAL VMS SEEDED`, both one-shot services should exit 0, health should return `"status":"ok"`, and the web root should return 200.
+Keep those overrides for subsequent Compose startup commands. In this example, open `http://localhost:15173` for HAL VMS and `http://localhost:18025` for Mailpit.
 
 All eight local accounts use **`Dev@12345`**.
 
@@ -127,7 +129,9 @@ All eight local accounts use **`Dev@12345`**.
 | `redis` | `127.0.0.1:6379` | Redis 7. Containers use `redis:6379`. |
 | `localstack` | `http://localhost:4566` | Emulates S3, SQS, and SNS. |
 | `localstack-init` | None | Creates four queues and the documents bucket. |
+| `migrate` | None | Applies TypeORM migrations, including division and report delivery history. |
 | `seed` | None | Loads local fixtures and exits. |
+| `mailpit` | [http://localhost:8025](http://localhost:8025) | Captures local weekly report email. |
 
 ## 9. Environment variables
 
@@ -160,6 +164,17 @@ All eight local accounts use **`Dev@12345`**.
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Compose `root`, `hal_vms`, `vms`, `vms` | MySQL container initialization. | Sample credentials only |
 | `K6_BASE_URL`, `K6_VUS`, `K6_TOKEN` | `http://localhost:3000`, `500`, `test-token` | k6 target, steady-user count, and a token variable the draft currently ignores. | Test only |
 | `ECR_REPO`, `DEPLOY_ROLE_ARN` | `hal-vms-api`, GitHub secret | CI deployment repository and AWS OIDC role. Workflow region is `ap-south-1`. | CI only |
+
+| Variable | Local value | Purpose |
+| --- | --- | --- |
+| `VMS_SMTP_URL` | `smtp://mailpit:1025` | Docker SMTP transport for branch report delivery. |
+| `VMS_REPORTS_FROM` | `reports@hal.example.com` | Branch report sender address. |
+| `VMS_REPORT_CRON` | `0 9 * * 1` | Monday at 09:00. |
+| `VMS_REPORT_TIMEZONE` | `Asia/Kolkata` | IANA timezone for the schedule and report dates. |
+| `VMS_REPORT_RECIPIENTS` | Empty | Optional JSON map of branch ID to email addresses, for example `{"branch-blr":["admin.blr@hal.example.com"]}`. By default active branch admins receive their branch report. |
+| `VMS_*_PORT` | See quick start | Override local host bindings if another project is running. |
+
+For an API outside Compose, set `SMTP_URL`, `REPORTS_FROM`, `WEEKLY_REPORT_CRON`, `WEEKLY_REPORT_TIMEZONE`, and `WEEKLY_REPORT_RECIPIENTS` on the API service. Keep SMTP credentials in your deployment secret store. Use the dashboard or authenticated `POST /v1/reports/branches/:branchId/weekly/send` to send manually.
 
 Terraform declares `vpc_cidr` with default `10.20.0.0/16` and requires `container_image`. The frontend uses relative `/v1` requests and has no Vite environment variables.
 
@@ -198,11 +213,15 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 
 ## 11. Try it
 
-**Browser**
+1. Sign in as **Host** (`host.ravi@hal.example.com`), open **Pre-registration**, and create a Bengaluru visit with a new Indian-format test phone number, division **Flight Test**, and a visit window ending later today. Keep **I approve (host)**. Use **Copy QR token** or save the pass image for scanning from another screen.
+2. Create a second pre-registration using the same phone and email (or leave email blank both times) and a different division. This creates a second visit for the same visitor and a deliberate comparison mismatch.
+3. Sign in as **Security** (`security.blr@hal.example.com`). Open **Gate operations**, paste the second token and choose **Review pass**, or use **Start QR scan** and show the pass to the camera. Review the submitted division alongside the stored division. Open **Visitor profile** and confirm the previous visit appears.
+4. Select **Confirm check-in**. Verify the badge and the visitor in **Emergency roll-call**. Back at the gate, select **Check out**, and verify the visitor leaves the presence list.
+5. Sign in as **Reception** (`reception.blr@hal.example.com`). Use **Walk-in registration**, select Ravi as host, set the division, and register a second visitor. Try the alternate QR input method at the gate. Reception should only see its own workflow. Security should see gate and presence.
+6. Sign in as **Branch Admin** (`admin.blr@hal.example.com`). Open **Admin dashboard**, select a date range and division, verify the count, and export CSV or PDF. Select **Send weekly report**, then open [Mailpit](http://localhost:8025) to check the recipient and CSV attachment. The manual report includes the previous week through today so you can inspect new test visits immediately. Scheduled reports cover the previous completed Monday–Sunday.
+7. Sign in as **Super Admin** (`super.admin@hal.example.com`) to inspect permitted workflows across branches. The seeded **Approver** (`approver.blr@hal.example.com`) can authenticate and use the approval API. A dedicated Approver screen is outside this change.
 
-1. Sign in as `host.ravi@hal.example.com`. Choose **Pre-register a visitor**, select Bengaluru, provide the visitor and a time window, and keep the host-only policy. The form returns a QR for manual sharing.
-2. Switch to `reception.blr@hal.example.com`. Choose **Register a walk-in**, enter the visitor, and use `branch-blr` with `user-host-ravi`. Submit for a separate QR. This flow does not verify an ID or phone.
-3. Switch to `security.blr@hal.example.com`. Open **Check in or check out**, scan either QR from another display or paste its token, and check in. The gate displays a badge and lists the visitor inside. Select **Check out** to clear presence.
+All accounts use `Dev@12345`. Invite and gate notification jobs still have placeholder delivery handlers. The weekly branch report uses SMTP and arrives in Mailpit independently.
 
 **curl**
 
@@ -226,7 +245,7 @@ END=$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datet
 
 create() {
   jq -nc --arg source "$1" --arg name "$2" --arg phone "$3" --arg start "$START" --arg end "$END" \
-    '{branchId:"branch-blr",hostUserId:"user-host-ravi",purpose:"MEETING",approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone},source:$source,scheduledStart:$start,scheduledEnd:$end}' |
+    '{branchId:"branch-blr",hostUserId:"user-host-ravi",purpose:"MEETING",approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end}' |
     curl -fsS "$API/visits" -H "Authorization: Bearer $4" -H 'Content-Type: application/json' --data-binary @-
 }
 
@@ -275,7 +294,7 @@ GitHub Actions defines lint/typecheck, unit and integration tests, security scan
 
 ## 15. Known limitations and next steps
 
-Finish real invite delivery, document and OTP workflows, branch and tenant authorization across remaining resources, audit and privacy controls, approvals, reporting, and emergency roll-call. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
+Finish real invite delivery, document and OTP workflows, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval management, and evacuation marking. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
 
 ### Verification notes
 
@@ -284,3 +303,7 @@ Finish real invite delivery, document and OTP workflows, branch and tenant autho
 - All eight accounts logged in and the role status matrix matched. A host-only visit started as `INVITED`. A signed QR created a MySQL presence row, and checkout removed it. The browser and curl walkthroughs completed both visits. The browser also displayed seeded branch presence.
 - The TypeORM baseline migration, five backend unit tests, and four HTTP integration tests passed. In a separate production-mode login check with `LOGIN_RATE_LIMIT=200`, the first five invalid attempts returned 401 and the sixth returned 429. The k6 script passed inspection only.
 - Unverified items are a clean macOS/Colima run and an unmodified Cloud image pull, physical camera scanning and printer output, SES/SNS delivery, AWS deployment and post-change GitHub Actions, and 500-user load capacity.
+
+### Branch and pull request names
+
+Use the next unused branch in the `feat/VMS-01`, `feat/VMS-02` sequence. Title its pull request `chore(feat/VMS-01): Short summary` using the branch number, and list the changes, files, and verification steps in the description.

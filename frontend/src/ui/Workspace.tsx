@@ -3,28 +3,29 @@ import {
   IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined,
 } from '@ant-design/icons';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useWorkspace } from '../lib/workspace';
 import { Brand, StatusMessage } from './components';
 
 const workflows = [
   {
-    to: '/reception/walk-in', label: 'Walk-in registration', title: 'Register a walk-in',
+    to: '/reception/walk-in', permission: 'visit.walk_in', label: 'Walk-in registration', title: 'Register a walk-in',
     description: 'Create a visit and issue a QR pass for someone arriving at reception.', icon: IdcardOutlined,
   },
   {
-    to: '/host/pre-register', label: 'Pre-registration', title: 'Pre-register a visitor',
+    to: '/host/pre-register', permission: 'visit.pre_register', label: 'Pre-registration', title: 'Pre-register a visitor',
     description: 'Schedule an upcoming visit and generate a QR pass to share with your guest.', icon: CalendarOutlined,
   },
   {
-    to: '/security/checkin', label: 'Gate operations', title: 'Check in or check out',
+    to: '/security/checkin', permission: 'checkin.execute', label: 'Gate operations', title: 'Check in or check out',
     description: 'Scan a visitor pass, print a badge, or record a departure from the gate.', icon: QrcodeOutlined,
   },
   {
-    to: '/emergency/rollcall', label: 'Emergency roll-call', title: 'Emergency roll-call',
-    description: 'See who is currently inside the Bengaluru facility.', icon: SafetyCertificateOutlined,
+    to: '/emergency/rollcall', permission: 'presence.read', label: 'Emergency roll-call', title: 'Emergency roll-call',
+    description: 'See who is currently inside your branch.', icon: SafetyCertificateOutlined,
   },
   {
-    to: '/admin/dashboard', label: 'Admin dashboard', title: 'Admin dashboard',
+    to: '/admin/dashboard', permission: 'report.read', label: 'Admin dashboard', title: 'Admin dashboard',
     description: 'Review visitor activity, peak hours, and overstays.', icon: BarChartOutlined,
   },
 ];
@@ -32,9 +33,11 @@ const workflows = [
 const links = [{ to: '/', label: 'Overview', icon: AppstoreOutlined }, ...workflows];
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+  const { data } = useWorkspace();
+  const visible = links.filter(link => !('permission' in link) || data?.permissions.includes(link.permission));
   return (
     <nav aria-label="Workspace">
-      {links.map(({ to, label, icon: Icon }) => (
+      {visible.map(({ to, label, icon: Icon }) => (
         <NavLink className="nav-link" key={to} end to={to} onClick={onNavigate}>
           <Icon aria-hidden="true" /> {label}
         </NavLink>
@@ -44,6 +47,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function Workspace() {
+  const access = useWorkspace();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -55,6 +59,11 @@ export function Workspace() {
     mainRef.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [pathname]);
+  if (!localStorage.getItem('at')) return <Navigate to="/login" replace />;
+  if (access.isPending) return <main className="main-content"><StatusMessage kind="loading">Loading workspace…</StatusMessage></main>;
+  if (!access.data) return <main className="main-content"><StatusMessage kind="error">Workspace access could not be loaded.</StatusMessage><Link to="/login">Sign in</Link></main>;
+  const workflow = workflows.find(link => link.to === pathname);
+  if (workflow && !access.data.permissions.includes(workflow.permission)) return <Navigate to="/" replace />;
   const name = links.find((link) => link.to === pathname)?.label;
   const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
 
@@ -110,21 +119,25 @@ export function Workspace() {
 }
 
 export function Home() {
+  const { data } = useWorkspace();
+  const visible = workflows.filter(workflow => data?.permissions.includes(workflow.permission));
+  const first = visible[0];
   return (
     <>
       <section className="home-hero aviation-art">
         <div className="hero-content">
           <h1 aria-label="HAL Visitor Management">Visitor<br className="hero-break" /> management</h1>
           <p>Register guests, manage gate access, and see who’s on site from one workspace.</p>
-          <Link className="button button--hero" to="/reception/walk-in">
-            Start walk-in <ArrowRightOutlined aria-hidden="true" />
-          </Link>
+          {first && <Link className="button button--hero" to={first.to}>
+            {first.label} <ArrowRightOutlined aria-hidden="true" />
+          </Link>}
         </div>
       </section>
       <section className="workflow-section" aria-labelledby="workflow-title">
         <h2 id="workflow-title">Visitor workflows</h2>
+        {!visible.length && <StatusMessage>No visitor screens are assigned to this account.</StatusMessage>}
         <div className="workflow-grid">
-          {workflows.map(({ to, title, description, icon: Icon }) => (
+          {visible.map(({ to, title, description, icon: Icon }) => (
             <Link className="workflow-card" to={to} key={to}>
               <span className="workflow-card-top">
                 <span className="icon-tile" aria-hidden="true"><Icon /></span>

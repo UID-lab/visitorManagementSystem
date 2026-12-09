@@ -20,6 +20,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { AppConfig } from './config/config.service';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { HealthController } from './modules/health.controller';
+import { ReportsModule } from "./modules/reports/reports.module";
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { HealthController } from './modules/health.controller';
     AuditModule,
     QueueModule,
     StorageModule,
+    ReportsModule,
   ],
   controllers: [HealthController],
   providers: [

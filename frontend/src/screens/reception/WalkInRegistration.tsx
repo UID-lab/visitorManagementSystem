@@ -1,39 +1,46 @@
 import { useMutation } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { IdcardOutlined, EnvironmentOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
+import { BranchField, purposes, WorkspaceSelect } from '../../ui/Controls';
+import { eligibleBranches, useWorkspace } from '../../lib/workspace';
+import type { CreatedPass } from '../../ui/components';
 import { api } from '../../lib/api';
 
 const schema = z.object({
   fullName: z.string().min(2),
   phone: z.string().regex(/^\+91[0-9]{10}$/),
-  company: z.string(),
-  hostUserId: z.string().min(1),
+  company: z.string().max(120).optional(),
+  division: z.string().trim().max(120).optional(),
+  hostUserId: z.string().min(1, 'Select a host'),
   branchId: z.string().min(1),
   purpose: z.enum(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY']),
 });
 
 export function WalkInRegistration() {
+  const { data } = useWorkspace();
+  const branches = eligibleBranches(data?.branches, 'visit.walk_in');
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {
-    branchId: 'branch-blr', hostUserId: 'user-host-ravi', purpose: 'MEETING',
+    branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING',
   } });
   const registration = useMutation({
-    mutationFn: ({ fullName, phone, company, ...visit }: z.infer<typeof schema>) =>
-      api.post('/visits', {
-        ...visit, visitor: { fullName, phone, company }, source: 'WALK_IN',
+    mutationFn: ({ fullName, phone, company, division, ...visit }: z.infer<typeof schema>) =>
+      api.post<CreatedPass>('/visits', {
+        ...visit, visitor: { fullName, phone, company, division: division || undefined }, source: 'WALK_IN',
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 4 * 3600e3).toISOString(),
       }).then(({ data }) => data),
   });
 
   if (registration.data) return (
-    <PassSummary title="Walk-in registered" instructions="Present this QR code at the gate for check-in." token={registration.data.qrToken}>
+    <PassSummary title="Walk-in registered" instructions="Present this QR code at the gate for check-in." pass={registration.data} visitor={form.getValues('fullName')}>
       <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); }}>Register another visitor</button>
     </PassSummary>
   );
 
+  const hosts = branches.find(branch => branch.id === form.watch('branchId'))?.hosts ?? [];
   const { errors } = form.formState;
   return (
     <>
@@ -47,6 +54,9 @@ export function WalkInRegistration() {
             <Field id="walk-in-phone" label="Phone (+91)" error={errors.phone?.message}>
               <input id="walk-in-phone" type="tel" placeholder="+919876543210" autoComplete="tel" {...fieldError('walk-in-phone', errors.phone?.message)} {...form.register('phone')} />
             </Field>
+            <Field id="walk-in-division" label="Division" error={errors.division?.message}>
+              <input id="walk-in-division" placeholder="e.g. Aerostructures" {...fieldError('walk-in-division', errors.division?.message)} {...form.register('division')} />
+            </Field>
             <Field id="walk-in-company" label="Company" error={errors.company?.message}>
               <input id="walk-in-company" placeholder="Company name" autoComplete="organization" {...fieldError('walk-in-company', errors.company?.message)} {...form.register('company')} />
             </Field>
@@ -54,18 +64,16 @@ export function WalkInRegistration() {
         </Panel>
         <Panel title="Visit details" icon={<EnvironmentOutlined />} subtitle="Assign the branch, host, and reason for the visit.">
           <div className="form-grid">
-            <Field id="walk-in-branch" label="Branch ID" error={errors.branchId?.message}>
-              <input id="walk-in-branch" {...fieldError('walk-in-branch', errors.branchId?.message)} {...form.register('branchId')} />
-            </Field>
-            <Field id="walk-in-host" label="Host ID" error={errors.hostUserId?.message}>
-              <input id="walk-in-host" {...fieldError('walk-in-host', errors.hostUserId?.message)} {...form.register('hostUserId')} />
+            <Controller name="branchId" control={form.control} render={({ field }) => <BranchField
+              id="walk-in-branch" branches={branches} value={field.value} onChange={id => { field.onChange(id); form.setValue('hostUserId', ''); }} />} />
+            <Field id="walk-in-host" label="Host" error={errors.hostUserId?.message}>
+              <Controller name="hostUserId" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="walk-in-host" value={field.value} onChange={field.onChange} options={hosts} invalid={Boolean(errors.hostUserId)} />} />
             </Field>
             <Field id="walk-in-purpose" label="Purpose" error={errors.purpose?.message}>
-              <select id="walk-in-purpose" {...fieldError('walk-in-purpose', errors.purpose?.message)} {...form.register('purpose')}>
-                <option value="MEETING">Meeting</option>
-                <option value="VENDOR_DELIVERY">Vendor delivery</option>
-                <option value="INTERVIEW">Interview</option>
-              </select>
+              <Controller name="purpose" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="walk-in-purpose" value={field.value} onChange={field.onChange}
+                options={purposes.slice(0, 3)} invalid={Boolean(errors.purpose)} />} />
             </Field>
           </div>
         </Panel>

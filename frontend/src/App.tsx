@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { WalkInRegistration } from './screens/reception/WalkInRegistration';
-import { HostPreRegistration } from './screens/host/HostPreRegistration';
-import { EmergencyRollCall } from './screens/emergency/EmergencyRollCall';
 import { Login } from './screens/Login';
 import { Home, Workspace } from './ui/Workspace';
 
+const WalkInRegistration = lazy(() => import('./screens/reception/WalkInRegistration').then(module => ({ default: module.WalkInRegistration })));
+const HostPreRegistration = lazy(() => import('./screens/host/HostPreRegistration').then(module => ({ default: module.HostPreRegistration })));
+const EmergencyRollCall = lazy(() => import('./screens/emergency/EmergencyRollCall').then(module => ({ default: module.EmergencyRollCall })));
 const SecurityCheckInOut = lazy(() => import('./screens/security/SecurityCheckInOut').then(module => ({ default: module.SecurityCheckInOut })));
 const AdminDashboard = lazy(() => import('./screens/admin/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
 

@@ -1,26 +1,12 @@
 import { Injectable, UnprocessableEntityException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { createHmac, createHash, randomUUID } from 'crypto';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { createHash, randomUUID } from 'crypto';
+import { EntityManager, DataSource } from 'typeorm';
 import { Visitor, Visit } from './entities';
-import { AppConfig } from '../../config/config.service';
+import { signPass } from '../checkin/pass-token';
+import { CreateVisitInput } from './visit.dto';
 import { QueueProducer } from '../queue/queue.producer';
 import { ApprovalPlanService } from '../approvals/approval-plan.service';
 import { ScreeningService } from './screening.service';
-
-export interface CreateVisitInput {
-  branchId: string;
-  visitor: { visitorId?: string; fullName: string; phone: string; email?: string; company?: string };
-  hostUserId: string;
-  purpose: Visit['purpose'];
-  source?: 'PRE_REG' | 'WALK_IN';
-  scheduledStart: Date;
-  scheduledEnd: Date;
-  approvalPolicy?: Visit['approvalPolicy'];
-  noOfPersons?: number;
-  recurrenceRule?: string;
-  notes?: string;
-}
 
 /**
  * Visitor lifecycle (invited → approved → checked_in → checked_out):
@@ -36,8 +22,6 @@ export interface CreateVisitInput {
 @Injectable()
 export class VisitsService {
   constructor(
-    @InjectRepository(Visit) private visits: Repository<Visit>,
-    @InjectRepository(Visitor) private visitorRepo: Repository<Visitor>,
     private ds: DataSource,
     private queue: QueueProducer,
     private approvalPlan: ApprovalPlanService,
@@ -49,9 +33,9 @@ export class VisitsService {
     return createHash('sha256').update(`${tenantId}|${norm(phone)}|${norm(email ?? '')}`).digest('hex');
   }
 
-  async resolveVisitor(tenantId: string, input: CreateVisitInput['visitor']): Promise<Visitor> {
+  async resolveVisitor(tenantId: string, input: CreateVisitInput['visitor'], manager: EntityManager): Promise<Visitor> {
     const hash = VisitsService.identityHash(tenantId, input.phone, input.email);
-    const existing = await this.visitorRepo.findOne({ where: { tenantId, identityHash: hash } });
+    const existing = await manager.getRepository(Visitor).findOne({ where: { tenantId, identityHash: hash } });
     if (existing) {
       if (existing.isBlacklisted && (!existing.blacklistUntil || existing.blacklistUntil > new Date()))
         throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: 'This visitor is blacklisted and cannot be registered.' });
@@ -65,26 +49,27 @@ export class VisitsService {
     v.phone = input.phone;
     v.email = input.email;
     v.company = input.company;
+    v.division = input.division;
     v.consentAt = new Date(); // DPDP consent captured at registration
-    return this.visitorRepo.save(v);
+    return manager.save(v);
   }
 
-  async createVisit(tenantId: string, input: CreateVisitInput): Promise<{ visit: Visit; qrToken: string }> {
+  async createVisit(tenantId: string, input: CreateVisitInput): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string }> {
     const scheduledStart = new Date(input.scheduledStart);
     const scheduledEnd = new Date(input.scheduledEnd);
     if (!(scheduledEnd > scheduledStart))
       throw new UnprocessableEntityException('End must be after start');
 
-    return this.ds.transaction(async (em) => {
+    const result = await this.ds.transaction(async (em) => {
       const host = await em.query(
-        `SELECT u.id FROM users u JOIN user_roles ur ON u.id = ur.user_id
+        `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
          JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
          WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
            AND r.code = 'HOST' AND u.is_active = TRUE`,
         [input.hostUserId, tenantId, input.branchId, tenantId],
       );
       if (!host.length) throw new ForbiddenException('Host must be active at the visit branch');
-      const visitor = await this.resolveVisitor(tenantId, input.visitor);
+      const visitor = await this.resolveVisitor(tenantId, input.visitor, em);
       const screen = await this.screening.screen(tenantId, visitor);
       if (screen.matchType === 'BLACKLIST') throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: screen.detail });
 
@@ -92,6 +77,7 @@ export class VisitsService {
         id: randomUUID(), tenantId, branchId: input.branchId, visitorId: visitor.id,
         hostUserId: input.hostUserId, purpose: input.purpose, source: input.source ?? 'WALK_IN',
         scheduledStart, scheduledEnd,
+        submittedVisitor: { ...input.visitor }, visitorDivision: input.visitor.division ?? visitor.division,
         status: 'PENDING_APPROVAL', approvalPolicy: input.approvalPolicy ?? 'HOST_ONLY',
         noOfPersons: input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
@@ -109,35 +95,12 @@ export class VisitsService {
         visit.status = 'PENDING_APPROVAL';
       }
 
-      const qrToken = this.signQr(visit.id, scheduledEnd);
-
-      // Async side effects — queued, never blocking:
-      await this.queue.enqueueScreening(visit.id);        // full re-screen
-      if (visit.source === 'PRE_REG')
-        await this.queue.enqueueInvite(visit.id, qrToken); // email + SMS with QR
-
       await em.update(Visit, visit.id, { status: visit.status });
-      return { visit, qrToken };
+      return { visit, qrToken: signPass(visit.id, scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName };
     });
-  }
-
-  /**
-   * Signed QR (D3): payload = v1|visitId|exp|hmac.
-   * Stateless verification at the gate; revocation via Redis blacklist.
-   */
-  signQr(visitId: string, exp: Date): string {
-    const expSec = Math.floor(exp.getTime() / 1000) + 6 * 3600; // grace window after scheduled end
-    const payload = `v1|${visitId}|${expSec}`;
-    const sig = createHmac('sha256', AppConfig.qr.secret).update(payload).digest('base64url');
-    return `${payload}|${sig}`;
-  }
-
-  static verifyQr(token: string): { visitId: string } | null {
-    const parts = token.split('|');
-    if (parts.length !== 4 || parts[0] !== 'v1') return null;
-    const payload = parts.slice(0, 3).join('|');
-    const expect = createHmac('sha256', process.env.QR_SIGNING_SECRET!).update(payload).digest('base64url');
-    if (expect !== parts[3] || Number(parts[2]) < Math.floor(Date.now() / 1000)) return null;
-    return { visitId: parts[1] };
+    const jobs = [this.queue.enqueueScreening(result.visit.id)];
+    if (result.visit.source === 'PRE_REG') jobs.push(this.queue.enqueueInvite(result.visit.id, result.qrToken));
+    await Promise.allSettled(jobs);
+    return result;
   }
 }

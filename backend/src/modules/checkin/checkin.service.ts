@@ -3,6 +3,7 @@ import { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { DataSource } from 'typeorm';
 import { redisClient } from '../../common/redis.module';
+import { verifyPass } from './pass-token';
 import { QueueProducer } from '../queue/queue.producer';
 
 export interface CheckInResult {
@@ -25,7 +26,7 @@ export class CheckinService {
 
   async checkInByQr(qrToken: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
     // 1. Stateless verify
-    const parsed = this.verifyQr(qrToken);
+    const parsed = verifyPass(qrToken);
     if (!parsed) throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR code is invalid or expired' });
 
     // 2. Revocation (invite canceled, visit cancelled)
@@ -35,11 +36,48 @@ export class CheckinService {
     return this.performCheckIn(parsed.visitId, gateId, pin, user);
   }
 
+  async review(qrToken: string, user: AuthedUser) {
+    const parsed = verifyPass(qrToken);
+    if (!parsed || await redisClient.get(`qr:revoked:${parsed.visitId}`))
+      throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
+    const [record] = await this.ds.query(
+      `SELECT v.id AS visitId, v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
+              v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted,
+              vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division,
+              u.full_name AS host, b.name AS branch
+       FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
+       JOIN users u ON u.id=v.host_user_id JOIN branches b ON b.id=v.branch_id WHERE v.id=?`,
+      [parsed.visitId],
+    );
+    if (!record) throw new GoneException('Visit no longer exists');
+    assertResourcePermission(user, record.tenant_id, record.branch_id, 'checkin.execute');
+    const submitted = typeof record.submitted === 'string' ? JSON.parse(record.submitted) : record.submitted;
+    const fields = ['fullName', 'phone', 'email', 'company', 'division'].map(key => {
+      const current: string | null = record[key] ?? null;
+      const provided: string | null = submitted?.[key] ?? null;
+      const normalize = (value: string | null) => value?.trim().toLocaleLowerCase() || '';
+      return {
+        key, submitted: provided, stored: current,
+        match: submitted ? normalize(provided) === normalize(current) : null,
+      };
+    });
+    const history = await this.ds.query(
+      `SELECT v.id, v.status, v.purpose, v.scheduled_start AS scheduledStart, v.checked_in_at AS checkedInAt,
+              v.checked_out_at AS checkedOutAt, v.visitor_division AS division, u.full_name AS host
+       FROM visits v JOIN users u ON u.id=v.host_user_id
+       WHERE v.visitor_id=? AND v.tenant_id=? AND v.branch_id=? AND v.id<>?
+       ORDER BY v.scheduled_start DESC LIMIT 50`,
+      [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
+    );
+    return { visitId: record.visitId, status: record.status, host: record.host, branch: record.branch,
+      branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history };
+  }
+
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
     return this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.scheduled_end, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
-                vi.is_blacklisted, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode
+                vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode
          FROM visits v
          JOIN visitors vi ON vi.id = v.visitor_id
          JOIN users u ON u.id = v.host_user_id
@@ -54,7 +92,7 @@ export class CheckinService {
         const gates = await em.query('SELECT id FROM gates WHERE id=? AND branch_id=? AND is_active=TRUE', [gateId, v.branch_id]);
         if (!gates.length) throw new ForbiddenException('Gate is outside the visit branch or inactive');
       }
-      if (v.is_blacklisted) throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
+      if (v.is_blacklisted && (!v.blacklist_until || new Date(v.blacklist_until) > new Date())) throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
       if (!['APPROVED', 'INVITED'].includes(v.status))
         throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
       if (new Date(v.scheduled_end).getTime() + 6 * 3600e3 < Date.now())
@@ -99,23 +137,14 @@ export class CheckinService {
   }
 
   /** Emergency roll-call (D9): single indexed read on the primary. */
-  async rollCall(branchId: string, tenantId: string) {
+  async rollCall(branchId: string, tenantId: string, division?: string) {
     return this.ds.query(
       `SELECT p.visit_id, p.visitor_name, p.host_name, p.badge_no, p.since,
-              0 AS accounted
-       FROM presence p JOIN branches b ON b.id = p.branch_id
-       WHERE p.branch_id = ? AND b.tenant_id = ? ORDER BY p.since`,
-      [branchId, tenantId],
+              v.visitor_division AS division, 0 AS accounted
+       FROM presence p JOIN branches b ON b.id = p.branch_id JOIN visits v ON v.id=p.visit_id
+       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since`,
+      division ? [branchId, tenantId, division] : [branchId, tenantId],
     );
-  }
-
-  private verifyQr(token: string): { visitId: string } | null {
-    const parts = token.split('|');
-    if (parts.length !== 4 || parts[0] !== 'v1') return null;
-    const crypto = require('crypto');
-    const expect = crypto.createHmac('sha256', process.env.QR_SIGNING_SECRET!).update(parts.slice(0, 3).join('|')).digest('base64url');
-    if (expect !== parts[3] || Number(parts[2]) < Math.floor(Date.now() / 1000)) return null;
-    return { visitId: parts[1] };
   }
 
   private renderBadge(name: string, company: string | null, host: string, badgeNo: string, until: Date): string {

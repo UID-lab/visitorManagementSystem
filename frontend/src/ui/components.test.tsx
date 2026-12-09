@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Field, fieldError, StatusMessage } from './components';
+import { Field, fieldError, PassSummary, StatusMessage } from './components';
 
 describe('accessible form and status components', () => {
   it('associates a validation message with the labeled input', () => {
@@ -25,6 +25,17 @@ describe('accessible form and status components', () => {
 
     expect(markup).not.toContain('phone-error');
     expect(markup).not.toContain('aria-invalid');
+  });
+
+  it('prints the real pass metadata and labels an unapproved pass', () => {
+    const markup = renderToStaticMarkup(
+      <PassSummary title="Visit registered" instructions="Share the pass" visitor="Test Visitor" pass={{
+        qrToken: 'signed-token', hostName: 'Ravi', branchName: 'Bengaluru',
+        visit: { status: 'PENDING_APPROVAL', scheduledStart: '2026-12-09T08:00:00Z', scheduledEnd: '2026-12-09T10:00:00Z' },
+      }}><span>Done</span></PassSummary>,
+    );
+    expect(markup).toContain('Pending approval');
+    for (const value of ['Test Visitor', 'Ravi', 'Bengaluru', 'Copy QR token', 'Visitor check-in QR code']) expect(markup).toContain(value);
   });
 
   it('communicates loading politely and reports failures as alerts', () => {

@@ -4,7 +4,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import * as argon2 from 'argon2';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { RedisService } from '../../common/redis.module';
+import { PERMISSION_CODES } from '../../common/permissions';
+import { RedisService, ROLE_PERMISSIONS } from '../../common/redis.module';
 import { AuthedUser } from '../../common/auth.types';
 import { AppConfig } from '../../config/config.service';
 
@@ -88,6 +89,35 @@ export class AuthService {
     const familyId = randomBytes(8).toString('hex');
     await this.redis.storeRefresh(this.hash(refreshToken), { userId: user.userId, familyId });
     return { accessToken, refreshToken, expiresIn: AppConfig.jwt.accessTtl, user };
+  }
+
+  async workspace(user: AuthedUser) {
+    const all = user.roles.some(role => role.roleCode === 'SUPER_ADMIN');
+    const heldBranches = user.roles.flatMap(role => role.branchId ? [role.branchId] : []);
+    const branches: { id: string; name: string; gateId: string | null }[] = await this.ds.query(
+      `SELECT b.id, b.name,
+          (SELECT g.id FROM gates g WHERE g.branch_id=b.id AND g.is_active ORDER BY g.name='Main Gate' DESC, g.name LIMIT 1) AS gateId
+       FROM branches b WHERE b.tenant_id=? ORDER BY b.name`, [user.tenantId],
+    );
+    const hostBranches = all ? branches.map(branch => branch.id) : user.roles
+      .filter(role => ROLE_PERMISSIONS[role.roleCode]?.includes('visit.walk_in'))
+      .flatMap(role => role.branchId ? [role.branchId] : []);
+    const hosts: { id: string; name: string; branchId: string }[] = hostBranches.length ? await this.ds.query(
+      `SELECT DISTINCT u.id, u.full_name AS name, ur.branch_id AS branchId
+       FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+       WHERE u.tenant_id=? AND u.is_active AND r.code='HOST' AND ur.branch_id IN (?)
+       ORDER BY u.full_name`, [user.tenantId, hostBranches],
+    ) : [];
+    return {
+      userId: user.userId,
+      permissions: all ? PERMISSION_CODES : [...new Set(user.roles.flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
+      branches: branches.filter(branch => all || heldBranches.includes(branch.id)).map(branch => ({
+        ...branch,
+        hosts: hosts.filter(host => host.branchId === branch.id).map(({ id, name }) => ({ value: id, label: name })),
+        permissions: all ? PERMISSION_CODES : [...new Set(user.roles.filter(role => role.branchId === branch.id)
+          .flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
+      })),
+    };
   }
 
   async logout(refreshToken: string) { await this.redis.del(`rt:${this.hash(refreshToken)}`); }

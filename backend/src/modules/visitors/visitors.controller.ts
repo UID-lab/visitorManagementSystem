@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
-import { VisitsService, CreateVisitInput } from './visits.service';
-import { RequirePermissions } from '../../common/guards/permissions.guard';
+import { CreateVisitInput } from './visit.dto';
+import { VisitsService } from './visits.service';
+import { assertResourcePermission, RequirePermissions } from '../../common/guards/permissions.guard';
 import { AuthedUser } from '../../common/auth.types';
 
 @ApiTags('Visits')
@@ -14,6 +15,12 @@ export class VisitorsController {
   @Post('visits')
   @RequirePermissions('visit.create')
   create(@Req() req: Request & { user: AuthedUser }, @Body() input: CreateVisitInput) {
+    assertResourcePermission(req.user, req.user.tenantId, input.branchId,
+      input.source === 'PRE_REG' ? 'visit.pre_register' : 'visit.walk_in');
+    if (input.source === 'PRE_REG' && input.hostUserId !== req.user.userId &&
+        !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN')) {
+      throw new ForbiddenException('Pre-registration must be submitted by its host');
+    }
     return this.visits.createVisit(req.user.tenantId, input);
   }
 

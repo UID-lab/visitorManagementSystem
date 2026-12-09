@@ -23,6 +23,84 @@ tags:
   - {name: Admin}
 
 paths:
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get workspace permissions and eligible branches, gates, and hosts
+      responses:
+        '200': {description: Workspace access}
+        '401': {description: Missing or invalid bearer token}
+  /checkin/qr/review:
+    post:
+      tags: [CheckIn]
+      summary: Validate a pass and compare submitted details with the stored record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qrToken]
+              properties:
+                qrToken: {type: string}
+      responses:
+        '200': {description: Comparison and at most 50 previous visits at the same branch}
+        '403': {description: Insufficient gate permissions or branch scope}
+        '410': {description: Invalid, revoked, or expired pass}
+  /reports/branches/{branchId}/activity:
+    parameters:
+      - {in: path, name: branchId, required: true, schema: {type: string}}
+      - {in: query, name: from, required: true, schema: {type: string, format: date}}
+      - {in: query, name: to, required: true, schema: {type: string, format: date}}
+      - {in: query, name: division, schema: {type: string, maxLength: 120}}
+    get:
+      tags: [Reports]
+      summary: Get branch visit activity grouped by day, hour, and division
+      responses:
+        '200': {description: Branch statistics for the requested date range}
+        '403': {description: Insufficient reporting permissions or branch scope}
+  /reports/branches/{branchId}/activity.csv:
+    parameters:
+      - {in: path, name: branchId, required: true, schema: {type: string}}
+      - {in: query, name: from, required: true, schema: {type: string, format: date}}
+      - {in: query, name: to, required: true, schema: {type: string, format: date}}
+      - {in: query, name: division, schema: {type: string, maxLength: 120}}
+    get:
+      tags: [Reports]
+      summary: Download branch activity as CSV
+      responses:
+        '200':
+          description: Export
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+        '403': {description: Insufficient reporting permissions or branch scope}
+  /reports/branches/{branchId}/activity.pdf:
+    parameters:
+      - {in: path, name: branchId, required: true, schema: {type: string}}
+      - {in: query, name: from, required: true, schema: {type: string, format: date}}
+      - {in: query, name: to, required: true, schema: {type: string, format: date}}
+      - {in: query, name: division, schema: {type: string, maxLength: 120}}
+    get:
+      tags: [Reports]
+      summary: Download branch activity as PDF
+      responses:
+        '200':
+          description: Export
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '403': {description: Insufficient reporting permissions or branch scope}
+  /reports/branches/{branchId}/weekly/send:
+    parameters:
+      - {in: path, name: branchId, required: true, schema: {type: string}}
+    post:
+      tags: [Reports]
+      summary: Send the branch weekly report to configured recipients
+      responses:
+        '200': {description: Delivery result}
+        '403': {description: Insufficient permissions or branch scope}
+        '503': {description: SMTP is not configured}
   /auth/login:
     post:
       tags: [Auth]
@@ -708,21 +786,21 @@ components:
 
     VisitCreate:
       type: object
-      required: [branchId, hostUserId, purpose, scheduledStart, scheduledEnd]
+      required: [branchId, hostUserId, visitor, purpose, scheduledStart, scheduledEnd]
       properties:
         branchId: {type: string, format: uuid}
         visitor:
           type: object
+          required: [fullName, phone]
           properties:
-            visitorId: {type: string, format: uuid, description: existing visitor (repeat)}
             fullName: {type: string}
             phone: {type: string}
             email: {type: string}
             company: {type: string}
+            division: {type: string, minLength: 1, maxLength: 120}
         hostUserId: {type: string, format: uuid}
-        departmentId: {type: string, format: uuid}
         purpose: {type: string, enum: [MEETING, INTERVIEW, VENDOR_DELIVERY, AUDIT, MAINTENANCE, OTHER]}
-        source: {type: string, enum: [PRE_REG, WALK_IN], default: PRE_REG}
+        source: {type: string, enum: [PRE_REG, WALK_IN], default: WALK_IN}
         scheduledStart: {type: string, format: date-time}
         scheduledEnd: {type: string, format: date-time}
         meetingRoomId: {type: string, format: uuid}

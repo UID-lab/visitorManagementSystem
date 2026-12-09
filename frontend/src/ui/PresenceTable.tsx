@@ -7,6 +7,7 @@ export interface PresentVisitor {
   host_name: string;
   badge_no: string;
   since: string;
+  division?: string;
 }
 
 export function PresenceTable({ visitors, loading, error, action }: {
@@ -28,6 +29,7 @@ export function PresenceTable({ visitors, loading, error, action }: {
         <thead role="rowgroup"><tr role="row">
           <th role="columnheader" scope="col">Visitor</th>
           <th role="columnheader" scope="col">Host</th>
+          <th role="columnheader" scope="col">Division</th>
           <th role="columnheader" scope="col">{action ? 'Status' : 'Badge'}</th>
           <th role="columnheader" scope="col">{action ? 'Gate' : 'Inside since'}</th>
         </tr></thead>
@@ -36,6 +38,7 @@ export function PresenceTable({ visitors, loading, error, action }: {
             <tr role="row" key={visitor.visit_id}>
               <th scope="row" role="rowheader" className="presence-name">{visitor.visitor_name}</th>
               <td role="cell"><span className="mobile-cell-label" aria-hidden="true">Host</span>{visitor.host_name}</td>
+              <td role="cell"><span className="mobile-cell-label" aria-hidden="true">Division</span>{visitor.division || '—'}</td>
               <td role="cell">
                 <span className="mobile-cell-label" aria-hidden="true">{action ? 'Status' : 'Badge'}</span>
                 {action ? <span className="status-pill"><i /> Inside</span> : visitor.badge_no}

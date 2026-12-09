@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthedUser } from '../../common/auth.types';
@@ -10,6 +10,13 @@ import { RequirePermissions } from '../../common/guards/permissions.guard';
 @Controller('checkin')
 export class CheckinController {
   constructor(private checkin: CheckinService) {}
+
+  @Post('qr/review')
+  @HttpCode(200)
+  @RequirePermissions('checkin.execute')
+  review(@Req() req: Request & { user: AuthedUser }, @Body('qrToken') token: string) {
+    return this.checkin.review(token, req.user);
+  }
 
   @Post('qr')
   @HttpCode(200)
@@ -33,8 +40,8 @@ export class CheckinController {
   }
 
   @Get('emergency/:branchId/presence')
-  @RequirePermissions('visit.read')
-  presence(@Req() req: Request & { user: AuthedUser }, @Param('branchId') branchId: string) {
-    return this.checkin.rollCall(branchId, req.user.tenantId);
+  @RequirePermissions('presence.read')
+  presence(@Req() req: Request & { user: AuthedUser }, @Param('branchId') branchId: string, @Query('division') division?: string) {
+    return this.checkin.rollCall(branchId, req.user.tenantId, division);
   }
 }
