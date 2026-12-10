@@ -52,13 +52,27 @@ function operation(tag: string, summary: string, success: number, schema?: Schem
 const vehicleNo = { ...str, maxLength: 24, description: 'Optional shared vehicle registration. Stored in uppercase.' };
 const companions = { ...arr(ref('Companion')), maxItems: 49, description: 'Additional group members. The primary visitor is the lead.' };
 const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companions), noOfPersons: { ...int, minimum: 1, maximum: 50 } };
-const counts = { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
+const employeeRole = enums('HOST', 'APPROVER', 'SECURITY', 'RECEPTION', 'BRANCH_ADMIN', 'SUPER_ADMIN');
+const employeeInput = {
+  fullName: { ...str, minLength: 2, maxLength: 120 }, email: { ...str, format: 'email', maxLength: 255 },
+  employeeCode: { ...str, pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,31}$' }, department: { ...str, maxLength: 120 },
+  branchId: str, role: employeeRole,
+};
+const employeeExample = { fullName: 'Example Employee', email: 'employee@example.com', employeeCode: 'EMP-4082',
+  department: 'Aerostructures', branchId: 'branch-blr', role: 'HOST' };
+const counts =  { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
 const schemas: Record<string, SchemaObject> = {
   Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
   Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,
     user: obj({ userId: str, tenantId: str, roles: arr(obj({ roleCode: str, branchId: nullable(str) })) }) }),
-  Workspace: obj({ userId: str, permissions: arr(str), branches: arr(obj({ id: str, name: str,
+  Workspace: obj({ userId: str, isSuperAdmin: bool, permissions: arr(str), branches: arr(obj({ id: str, name: str,
     gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
+  EmployeeInput: obj(employeeInput),
+  CreateEmployee: obj({ ...employeeInput, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true } }),
+  EmployeeDirectory: obj({ page: int, pageSize: int, total: int, rows: arr(obj({
+    id: str, fullName: str, email: str, employeeCode: nullable(str), department: nullable(str), role: employeeRole,
+    branchId: nullable(str), branchName: nullable(str), active: bool, editable: bool,
+  })) }),
   Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' },
     email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
   Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' } }, ['fullName']),
@@ -122,7 +136,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
   }, [400, 401, 403, 404, 429]);
   return {
     ...metadata, openapi: '3.0.3', security: [{ bearer: [] }],
-    tags: ['Health', 'Auth', 'Visits', 'Approvals', 'Check-in', 'Reports'].map(name => ({ name })),
+    tags: ['Health', 'Auth', 'Visits', 'Approvals', 'Check-in', 'Reports', 'Employees'].map(name => ({ name })),
     paths: {
       '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, []) },
       '/v1/auth/login': { post: operation('Auth', 'Sign in with a staff account', 200, { oneOf: [ref('Session'), obj({ mfaRequired: bool })] }, {
@@ -133,6 +147,29 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       '/v1/auth/refresh': { post: operation('Auth', 'Rotate a refresh token', 201, 'Session', { security: [], requestBody: tokenInput }, [400, 401, 429]) },
       '/v1/auth/logout': { post: operation('Auth', 'Revoke a refresh token', 201, undefined, { requestBody: tokenInput }) },
       '/v1/auth/me': { get: operation('Auth', 'Read workspace permissions, branches, gates and hosts', 200, 'Workspace') },
+      '/v1/employees': {
+        get: operation('Employees', 'List scoped employees', 200, 'EmployeeDirectory', {
+          description: 'Requires employee.manage. Results default to active accounts, six assignments per page.',
+          parameters: [parameter('branchId', 'query', 'branch-blr', false), parameter('role', 'query', 'HOST', false, employeeRole),
+            parameter('status', 'query', 'active', false, enums('active', 'inactive', 'all')),
+            parameter('search', 'query', 'Example Employee', false), parameter('page', 'query', '1', false)],
+        }),
+        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str }), {
+          description: 'Branch Admins may create non-admin employees in their branches. Super Admins may create administrator accounts.',
+          parameters: [idempotency], requestBody: body(ref('CreateEmployee'), { ...employeeExample, password: 'use-a-long-random-initial-password' }),
+        }, [400, 401, 403, 404, 409, 429]),
+      },
+      '/v1/employees/{id}': {
+        patch: operation('Employees', 'Update an employee and role', 200, obj({ id: str }), {
+          parameters: [parameter('id', 'path', 'employee-account-id'), idempotency],
+          requestBody: body(ref('EmployeeInput'), employeeExample),
+          description: 'Replaces a single role assignment and revokes existing access and refresh tokens.',
+        }, [400, 401, 403, 404, 409, 429]),
+        delete: operation('Employees', 'Deactivate an employee', 204, undefined, {
+          parameters: [parameter('id', 'path', 'employee-account-id')],
+          description: 'Revokes access and preserves historical visits and decisions. Self-deactivation is forbidden.',
+        }, [401, 403, 404, 409, 429]),
+      },
       '/v1/visits': { post: operation('Visits', 'Register a pre-booked visit or walk-in', 201, 'CreatedVisit', {
         description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval.',
         parameters: [idempotency], requestBody: body(ref('VisitInput'), {

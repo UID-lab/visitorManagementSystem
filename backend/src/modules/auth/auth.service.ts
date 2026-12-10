@@ -38,7 +38,7 @@ export class AuthService {
       // OTP issued and verified via /auth/mfa/verify before tokens are granted.
       return { mfaRequired: true as const };
     }
-    return this.issueTokens({ userId: user.id, tenantId: user.tenantId, roles: user.roles });
+    return this.issueTokens({ userId: user.id, tenantId: user.tenantId, roles: user.roles }, user.authVersion);
   }
 
   async loadUserByEmail(email: string) {
@@ -46,7 +46,7 @@ export class AuthService {
     if (!tenants.length) return null;
     const t = tenants[0].id;
     const rows = await this.ds.query(
-      `SELECT id, password_hash, mfa_enabled FROM users WHERE tenant_id=? AND email=? AND is_active=TRUE LIMIT 1`,
+      `SELECT id, password_hash, mfa_enabled, auth_version FROM users WHERE tenant_id=? AND email=? AND is_active=TRUE LIMIT 1`,
       [t, email],
     );
     if (!rows.length) return null;
@@ -57,7 +57,7 @@ export class AuthService {
     );
     return {
       id: rows[0].id, tenantId: t, passwordHash: rows[0].password_hash,
-      mfaEnabled: !!rows[0].mfa_enabled,
+      mfaEnabled: !!rows[0].mfa_enabled, authVersion: Number(rows[0].auth_version),
       roles: roles.map((r: any) => ({ roleCode: r.roleCode, branchId: r.branchId })),
     };
   }
@@ -69,7 +69,9 @@ export class AuthService {
       // Normal rotation: consume and issue a new pair.
       await this.redis.del(`rt:${h}`);
       const user = await this.loadUser(stored.userId);
-      return this.issueTokens(user);
+      const { authVersion, ...identity } = user;
+      if ((stored.authVersion ?? 0) !== (authVersion ?? 0)) throw new UnauthorizedException('Session revoked. Sign in again.');
+      return this.issueTokens(identity, authVersion);
     }
     // Already-consumed token presented → possible replay; kill the family.
     const reused = await this.redis.get(`rtfam:${h}`);
@@ -80,14 +82,14 @@ export class AuthService {
     throw new UnauthorizedException({ code: 'INVALID_REFRESH', message: 'Unknown refresh token' });
   }
 
-  async issueTokens(user: AuthedUser) {
+  async issueTokens(user: AuthedUser, authVersion = 0) {
     const accessToken = await this.jwt.signAsync(
-      { sub: user.userId, tenantId: user.tenantId, roles: user.roles },
+      { sub: user.userId, tenantId: user.tenantId, roles: user.roles, authVersion },
       { secret: AppConfig.jwt.accessSecret, expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer },
     );
     const refreshToken = randomBytes(32).toString('base64url');
     const familyId = randomBytes(8).toString('hex');
-    await this.redis.storeRefresh(this.hash(refreshToken), { userId: user.userId, familyId });
+    await this.redis.storeRefresh(this.hash(refreshToken), { userId: user.userId, familyId, authVersion });
     return { accessToken, refreshToken, expiresIn: AppConfig.jwt.accessTtl, user };
   }
 
@@ -110,6 +112,7 @@ export class AuthService {
     ) : [];
     return {
       userId: user.userId,
+      isSuperAdmin: all,
       permissions: all ? PERMISSION_CODES : [...new Set(user.roles.flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
       branches: branches.filter(branch => all || heldBranches.includes(branch.id)).map(branch => ({
         ...branch,
@@ -144,15 +147,15 @@ export class AuthService {
     return true;
   }
 
-  private async loadUser(userId: string): Promise<AuthedUser> {
+  private async loadUser(userId: string): Promise<AuthedUser & { authVersion: number }> {
     const rows = await this.ds.query(
-      `SELECT u.id, u.tenant_id AS tenantId FROM users u WHERE u.id=? LIMIT 1`, [userId]);
+      `SELECT u.id, u.tenant_id AS tenantId, u.auth_version AS authVersion FROM users u WHERE u.id=? AND u.is_active=TRUE LIMIT 1`, [userId]);
     if (!rows.length) throw new UnauthorizedException('User no longer exists');
     const roles = await this.ds.query(
       `SELECT r.code AS roleCode, ur.branch_id AS branchId
        FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=?`, [userId]);
     return {
-      userId: rows[0].id, tenantId: rows[0].tenantId,
+      userId: rows[0].id, tenantId: rows[0].tenantId, authVersion: Number(rows[0].authVersion ?? 0),
       roles: roles.map((r: any) => ({ roleCode: r.roleCode, branchId: r.branchId })),
     };
   }

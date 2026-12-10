@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { EmployeesController } from './employees.controller';
+import { EmployeesService } from './employees.service';
 
-// Users: profile, role assignment (admin), SSO subject mapping.
-@Module({})
+@Module({ controllers: [EmployeesController], providers: [EmployeesService] })
 export class UsersModule {}

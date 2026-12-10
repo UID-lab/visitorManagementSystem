@@ -1,3 +1,4 @@
+import { startSession } from '../lib/session';
 import axios from 'axios';
 import { FormEvent, useState } from 'react';
 import { ArrowRightOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
@@ -28,9 +29,7 @@ export function Login() {
         toast('Additional authentication required.', 'status');
         return;
       }
-      localStorage.setItem('at', data.accessToken);
-      localStorage.setItem('rt', data.refreshToken);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      startSession(data);
       client.clear();
       toast('Signed in.', 'success');
       navigate('/', { replace: true });

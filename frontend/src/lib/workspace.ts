@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readSession } from './session';
 import { api } from './api';
 
 export interface BranchOption {
@@ -11,6 +12,7 @@ export interface BranchOption {
 
 interface WorkspaceAccess {
   userId: string;
+  isSuperAdmin: boolean;
   permissions: string[];
   branches: BranchOption[];
 }
@@ -19,7 +21,7 @@ export function useWorkspace() {
   return useQuery({
     queryKey: ['workspace-access'],
     queryFn: () => api.get<WorkspaceAccess>('/auth/me').then(response => response.data),
-    enabled: Boolean(localStorage.getItem('at')),
+    enabled: Boolean(readSession()),
   });
 }
 
