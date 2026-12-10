@@ -90,6 +90,29 @@ describe('Employee directory (HTTP integration)', () => {
     await http().delete('/v1/employees/' + id).set('Authorization', bearer(superToken)).expect(204);
   });
 
+  it('imports a branch roster as Hosts and rolls back the entire batch on a duplicate', async () => {
+    const row = (key: string) => ({
+      fullName: 'Roster employee ' + key, email: `${key}-${suffix}@example.com`, employeeCode: `BULK-${key}-${suffix}`,
+      department: 'Import QA', password: 'local-employee-roster-password',
+    });
+    const importRows = (branchId: string, rows: object[]) => http().post('/v1/employees/bulk')
+      .set('Authorization', bearer(branchToken)).send({ branchId, rows });
+    const first = row('first');
+    const second = row('second');
+    await importRows('branch-nsk', [first]).expect(403);
+    await importRows('branch-blr', [{ ...first, role: 'SUPER_ADMIN' }]).expect(400);
+    await importRows('branch-blr', [first, second]).expect(201, { created: 2 });
+    const latest = await list(branchToken, { role: 'HOST' }).expect(200);
+    expect(latest.body.rows.slice(0, 2)).toEqual([
+      expect.objectContaining({ email: second.email, role: 'HOST' }),
+      expect.objectContaining({ email: first.email, role: 'HOST' }),
+    ]);
+    const rollback = row('rollback');
+    await importRows('branch-blr', [rollback, first]).expect(409);
+    const skipped = await list(branchToken, { search: rollback.email }).expect(200);
+    expect(skipped.body.rows).toEqual([]);
+  });
+
   afterAll(async () => {
     await app?.close();
     redisClient.disconnect();

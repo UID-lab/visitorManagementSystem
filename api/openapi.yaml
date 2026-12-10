@@ -231,6 +231,47 @@ components:
       - branchId
       - role
       - password
+    EmployeeImport:
+      type: object
+      properties:
+        branchId:
+          type: string
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              fullName:
+                type: string
+                minLength: 2
+                maxLength: 120
+              email:
+                type: string
+                format: email
+                maxLength: 255
+              employeeCode:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9-]{0,31}$
+              department:
+                type: string
+                maxLength: 120
+              password:
+                type: string
+                format: password
+                minLength: 16
+                maxLength: 128
+                writeOnly: true
+            required:
+            - fullName
+            - email
+            - employeeCode
+            - department
+            - password
+          minItems: 1
+          maxItems: 50
+      required:
+      - branchId
+      - rows
     EmployeeDirectory:
       type: object
       properties:
@@ -304,7 +345,10 @@ components:
           maxLength: 120
         phone:
           type: string
-          pattern: ^\+91[0-9]{10}$
+          pattern: ^\+[1-9][0-9]{6,14}$
+        nationality:
+          type: string
+          description: Two-letter region code, e.g. IN or GB.
         email:
           type: string
           format: email
@@ -326,7 +370,10 @@ components:
           maxLength: 120
         phone:
           type: string
-          pattern: ^\+91[0-9]{10}$
+          pattern: ^\+[1-9][0-9]{6,14}$
+        nationality:
+          type: string
+          description: Two-letter region code.
       required:
       - fullName
     Meeting:
@@ -881,6 +928,44 @@ components:
       - accounted
       - persons
       - company
+    Departure:
+      type: object
+      properties:
+        visit_id:
+          type: string
+        visitor_name:
+          type: string
+        host_name:
+          type: string
+        badge_no:
+          type: string
+          nullable: true
+        since:
+          type: string
+          format: date-time
+          nullable: true
+        checkedOutAt:
+          type: string
+          format: date-time
+        division:
+          type: string
+          nullable: true
+        persons:
+          type: integer
+          minimum: 0
+        company:
+          type: string
+          nullable: true
+      required:
+      - visit_id
+      - visitor_name
+      - host_name
+      - badge_no
+      - since
+      - checkedOutAt
+      - division
+      - persons
+      - company
     Activity:
       type: object
       properties:
@@ -1430,6 +1515,100 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/employees/bulk:
+    post:
+      tags:
+      - Employees
+      summary: Import a branch roster as Hosts
+      description: Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON
+        fields. All rows are written atomically as HOST accounts.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeImport'
+            example:
+              branchId: branch-blr
+              rows:
+              - fullName: Example Employee
+                email: employee@example.com
+                employeeCode: EMP-4082
+                department: Aerostructures
+                password: use-a-long-random-initial-password
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created:
+                    type: integer
+                    minimum: 0
+                required:
+                - created
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
   /v1/employees/{id}:
     patch:
       tags:
@@ -1796,7 +1975,8 @@ paths:
         schema:
           type: string
         example: branch-blr
-      description: Requires visit.approve. Unresolved earlier steps block later steps.
+      description: Requires visit.approve. Unresolved earlier steps block later steps. Ordered by the most
+        recent registration or reminder.
       responses:
         '200':
           description: Successful response
@@ -2427,6 +2607,65 @@ paths:
               example:
                 code: CONFLICT
                 message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/checkin/emergency/{branchId}/departures:
+    get:
+      tags:
+      - Check-in
+      summary: List today’s recent branch departures
+      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, most
+        recent first.
+      parameters:
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Departure'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
         '429':
           description: Too many requests
           content:

@@ -63,3 +63,7 @@ flowchart LR
 ## 5. Verify each change before merging
 
 The pipeline runs lint and type checks, unit tests, HTTP integration tests with MySQL and Redis, a production frontend build, and dependency and filesystem security checks. Manual checks cover camera permissions, QR scans, browser tab isolation and the email inbox. [CI workflow](../.github/workflows/ci.yml) · [Testing checklist](../README.md#11-try-it)
+
+## 6. Extend onboarding and make gate activity easier to find
+
+Roster files map to the same employee data as the single-entry form. The API checks the target branch and writes the batch as Hosts in one transaction. Nationality now sets a calling code for visitors and companions. The gate shows departures in the roll-call checklist, while approval reminders move the relevant pending visit to the top. [Import, visitor and gate flow diagrams](VMS_08_WORKFLOW.md)

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CopyOutlined, DeleteOutlined, EditOutlined, PlusOutlined, TeamOutlined, UserAddOutlined } from '@ant-design/icons';
 import { Modal } from 'antd';
 import axios from 'axios';
+import { initialPassword } from '../../lib/employeeRoster';
+import { BulkEmployeeImport } from './BulkEmployeeImport';
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { Callout, Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
@@ -22,7 +24,6 @@ type Employee = Omit<Draft, 'branchId' | 'department' | 'employeeCode'> & {
 };
 type Directory = { page: number; pageSize: number; total: number; rows: Employee[] };
 const emptyDraft: Draft = { fullName: '', email: '', employeeCode: '', department: '', branchId: '', role: 'HOST' };
-const initialPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), byte => byte.toString(16).padStart(2, '0')).join('');
 const label = (role: string) => roles.find(option => option.value === role)?.label ?? role;
 
 export function Employees() {
@@ -30,6 +31,7 @@ export function Employees() {
   const branches = eligibleBranches(data?.branches, 'employee.manage');
   const superAdmin = data?.isSuperAdmin ?? false;
   const [draft, setDraft] = useState(emptyDraft);
+  const [mode, setMode] = useState<'single' | 'bulk'>('single');
   const [editId, setEditId] = useState('');
   const [remove, setRemove] = useState<Employee | null>(null);
   const [credential, setCredential] = useState<{ email: string; password: string } | null>(null);
@@ -105,6 +107,11 @@ export function Employees() {
     <div className="employee-layout">
       <Panel title={editId ? 'Edit employee' : 'Add employee'} icon={<UserAddOutlined />}
         subtitle="Manage staff details, departments and workspace access.">
+        <div className="employee-mode booking-segments" role="group" aria-label="Employee entry mode">
+          <button type="button" aria-pressed={mode === 'single'} onClick={() => setMode('single')}>Single employee</button>
+          <button type="button" aria-pressed={mode === 'bulk'} onClick={() => setMode('bulk')}>Bulk import</button>
+        </div>
+        {mode === 'bulk' ? <BulkEmployeeImport branches={branchOptions} onImported={() => { setPage(1); updates(); }} /> :
         <form className="form-stack" onSubmit={submit} aria-busy={save.isPending}>
           <Field id="employee-name" label="Full name"><input id="employee-name" required minLength={2} maxLength={120}
             value={draft.fullName} onChange={event => update('fullName', event.target.value)} /></Field>
@@ -124,7 +131,7 @@ export function Employees() {
             <button className="button button--primary" disabled={save.isPending || !branchId}><PlusOutlined aria-hidden="true" /> {editId ? 'Save changes' : 'Add employee'}</button>
             <button type="button" className="button button--secondary" onClick={() => { setEditId(''); setDraft(emptyDraft); setFormError(''); }}>Clear</button>
           </div>
-        </form>
+        </form>}
       </Panel>
       <Panel title="Employee directory" icon={<TeamOutlined />} actions={result && <span className="status-pill">{result.total} total</span>}>
         <div className="report-filters employee-filters">
@@ -154,6 +161,7 @@ export function Employees() {
               <td>{employee.editable ? <div className="employee-actions">
                 <button type="button" className="button button--secondary button--small" aria-label={`Edit ${employee.fullName}`}
                   onClick={() => {
+                    setMode('single');
                     setEditId(employee.id);
                     setDraft({ fullName: employee.fullName, email: employee.email, role: employee.role,
                       branchId: employee.branchId ?? '', department: employee.department ?? '', employeeCode: employee.employeeCode ?? '' });

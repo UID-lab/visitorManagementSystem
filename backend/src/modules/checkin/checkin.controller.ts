@@ -50,6 +50,12 @@ export class CheckinController {
     return this.checkin.markAccounted(branchId, visitId, req.user, input.accounted);
   }
 
+  @Get('emergency/:branchId/departures')
+  @RequirePermissions('presence.read')
+  departures(@Req() req: Request & { user: AuthedUser }, @Param('branchId') branchId: string) {
+    return this.checkin.departures(branchId, req.user.tenantId);
+  }
+
   @Get('emergency/:branchId/presence')
   @RequirePermissions('presence.read')
   presence(@Req() req: Request & { user: AuthedUser }, @Param('branchId') branchId: string, @Query('division') division?: string) {

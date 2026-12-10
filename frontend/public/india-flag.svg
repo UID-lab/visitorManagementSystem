@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs><clipPath id="wave"><path d="M2 7C12 1 20 12 30 5v20c-10 7-18-4-28 2Z"/></clipPath></defs>
+  <g clip-path="url(#wave)">
+    <path fill="#ff9933" d="M0 0h32v32H0z"/>
+    <path fill="#fff" d="M2 14c10-6 18 5 28-2v7c-10 7-18-4-28 2z"/>
+    <path fill="#138808" d="M2 21c10-6 18 5 28-2v12H2z"/>
+    <g fill="none" stroke="#000080" transform="translate(16 17)">
+      <circle r="2.6" stroke-width=".65"/>
+      <path d="M0-2.6v5.2m-2.6-2.6h5.2m-4.4-1.8 3.6 3.6m0-3.6-3.6 3.6" stroke-width=".42"/>
+    </g>
+  </g>
+</svg>

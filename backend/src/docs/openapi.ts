@@ -69,13 +69,17 @@ const schemas: Record<string, SchemaObject> = {
     gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
   EmployeeInput: obj(employeeInput),
   CreateEmployee: obj({ ...employeeInput, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true } }),
+  EmployeeImport: obj({ branchId: str, rows: { ...arr(obj({
+    fullName: employeeInput.fullName, email: employeeInput.email, employeeCode: employeeInput.employeeCode,
+    department: employeeInput.department, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true },
+  })), minItems: 1, maxItems: 50 } }),
   EmployeeDirectory: obj({ page: int, pageSize: int, total: int, rows: arr(obj({
     id: str, fullName: str, email: str, employeeCode: nullable(str), department: nullable(str), role: employeeRole,
     branchId: nullable(str), branchName: nullable(str), active: bool, editable: bool,
   })) }),
-  Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' },
+  Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code, e.g. IN or GB.' },
     email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
-  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' } }, ['fullName']),
+  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code.' } }, ['fullName']),
   Meeting: obj({ category, subject: { ...str, minLength: 2, maxLength: 120 },
     agenda: { ...str, minLength: 2, maxLength: 1000 }, location: { ...str, maxLength: 120 } }, ['category', 'subject', 'agenda']),
   Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
@@ -106,6 +110,8 @@ const schemas: Record<string, SchemaObject> = {
   GateResult: obj({ visitId: str, status: enums('CHECKED_IN', 'CHECKED_OUT'), badgeNo: nullable(str), badgeHtml: str,
     hostNotified: { ...bool, description: 'Notification was queued. SMTP delivery is asynchronous.' } }),
   Presence: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: date, division: nullable(str), accounted: int, persons: int, company: nullable(str) }),
+  Departure: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: nullable(date),
+    checkedOutAt: date, division: nullable(str), persons: int, company: nullable(str) }),
   Activity: obj({ ...counts, branch: obj({ id: str, name: str, tenantId: str }), from: str, to: str, timezone: str,
     byDay: arr(obj({ day: str, checkins: int })), byHour: arr(obj({ hour: str, checkins: int })),
     byDivision: arr(obj({ division: nullable(str), ...counts })) }),
@@ -159,6 +165,13 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           parameters: [idempotency], requestBody: body(ref('CreateEmployee'), { ...employeeExample, password: 'use-a-long-random-initial-password' }),
         }, [400, 401, 403, 404, 409, 429]),
       },
+      '/v1/employees/bulk': { post: operation('Employees', 'Import a branch roster as Hosts', 201, obj({ created: int }), {
+        description: 'Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON fields. All rows are written atomically as HOST accounts.',
+        parameters: [idempotency], requestBody: body(ref('EmployeeImport'), {
+          branchId: 'branch-blr', rows: [{ fullName: employeeExample.fullName, email: employeeExample.email,
+            employeeCode: employeeExample.employeeCode, department: employeeExample.department, password: 'use-a-long-random-initial-password' }],
+        }),
+      }, [400, 401, 403, 404, 409, 429]) },
       '/v1/employees/{id}': {
         patch: operation('Employees', 'Update an employee and role', 200, obj({ id: str }), {
           parameters: [parameter('id', 'path', 'employee-account-id'), idempotency],
@@ -189,7 +202,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       }) },
       '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
         parameters: [{ ...branch, in: 'query' }],
-        description: 'Requires visit.approve. Unresolved earlier steps block later steps.',
+        description: 'Requires visit.approve. Unresolved earlier steps block later steps. Ordered by the most recent registration or reminder.',
       }) },
       '/v1/approvals/visits/{visitId}/remind': { post: operation('Approvals', 'Queue a reminder for the current visit reviewer', 202, 'ApprovalReminder', {
         parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
@@ -219,6 +232,9 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         parameters: [branch, parameter('visitId', 'path', 'paste-visit-id'), idempotency],
         requestBody: body(obj({ accounted: bool }, ['accounted']), { accounted: true }),
       }, [400, 401, 403, 409, 429]) },
+      '/v1/checkin/emergency/{branchId}/departures': { get: operation('Check-in', 'List today’s recent branch departures', 200, arr(ref('Departure')), {
+        description: 'Requires presence.read. Up to 50 checkouts for the current India Standard Time day, most recent first.', parameters: [branch],
+      }) },
       '/v1/checkin/emergency/{branchId}/presence': { get: operation('Check-in', 'List current branch presence', 200, arr(ref('Presence')), { parameters: [branch, division] }) },
       '/v1/reports/branches/{branchId}/activity': { get: activity('Read branch activity') },
       '/v1/reports/branches/{branchId}/activity.csv': { get: activity('Download branch activity as CSV', 'text/csv') },

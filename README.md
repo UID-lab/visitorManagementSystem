@@ -14,16 +14,16 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Feature | Status | Current behavior |
 | --- | --- | --- |
 | Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One HAL tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
-| Employee directory and onboarding | Implemented | Scoped create, edit and deactivate, six results per page, and a generated initial password. |
+| Employee directory and onboarding | Implemented | Scoped create, edit, deactivate, and CSV/XLSX bulk import as Hosts. Six newest results per page and generated initial passwords. |
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
-| Host pre-registration and walk-in records | Implemented | Both visit sources create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
+| Host pre-registration and walk-in records | Implemented | Both visit sources capture nationality and international phone numbers, create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
 | Group bookings and vehicle number | Implemented | Both registration forms support one lead, up to 49 companions, and an optional vehicle number. Review and confirm the details before creating the visit. The group uses one pass and one presence record. |
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
 | Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
 | Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
-| Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Roll-call marks persist while a booking is inside, and the list polls for changes. |
+| Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Roll-call marks persist while a booking is inside. The checklist also shows today’s recent checkout times in IST. |
 | Audit, retention, and privacy | Scaffolded | Audit and retention structures exist. Audit coverage, erasure, and operational compliance remain open. |
 | Notification center, outbound webhooks, SAML/OIDC | Not built | Some interfaces or worker placeholders exist. |
 
@@ -342,7 +342,22 @@ lifecycle "$walkin"
 3. As Super Admin, select another branch and create a Branch Admin. Test name/ID search, the branch and role filters, and page two of the unfiltered directory. Existing multi-assignment records appear once per assignment and are read-only.
 4. Edit a test employee’s department or role, sign them in again, then select **Delete** → **Deactivate**. Old access and refresh tokens fail after an edit or deactivation. Use the **Inactive** filter to find the deactivated account. Historical visits and approvals stay linked.
 
-See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for how the local stack, approval workflow, gate, reports, and directory came together.
+### Bulk onboarding, international visitors, and checkout verification
+
+1. As Branch Admin or Super Admin, open **Employee management → Bulk import** and select the target branch. Download the template or prepare a CSV/XLSX with these headers in any order:
+
+   ```csv
+   Full name,Email,Employee ID,Department
+   Kiran Example,kiran.bulk@example.test,EMP-BULK-001,Quality
+   ```
+
+2. Choose the file and review the mapped rows. Excel import reads the first worksheet. Keep employee IDs formatted as text if they contain leading zeros. The limit is 50 rows and 1 MB. A supplied Branch column must match the selected branch.
+3. Select **Import as Hosts**. A file’s Role column is ignored and the API always creates Hosts. If a row conflicts with an existing email or employee ID, the entire batch is rolled back. The new accounts appear at the top of the directory. Download and securely share the initial passwords before switching forms.
+4. In both registration forms choose **Indian National** to use **+91**, or **Foreign National** to search the country list and apply its calling code. Enter national digits or paste a complete matching international number. Repeat for companions if needed and inspect the review dialog before creating the visit.
+5. In the approval queue, confirm the latest registration is first. Create another pending visit, then re-trigger the earlier visit’s reminder at the gate. **Visit approvals** moves the reminded step above later-created visits after its next refresh, subject to the one-minute reminder cooldown.
+6. At the gate, check out a visitor and reload **Emergency roll-call**. The checklist shows recent checkout times in IST and can filter to **Checked out today**. These rows stay out of the inside and accounted-for totals. The CSV includes both timestamps.
+
+See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for the full project history and the [VMS-08 workflow diagrams](docs/VMS_08_WORKFLOW.md) for the latest changes.
 
 ## 12. Troubleshooting
 

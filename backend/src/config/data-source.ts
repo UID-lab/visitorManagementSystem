@@ -6,6 +6,7 @@ import { VisitEntryDetails1735689600002 } from '../migrations/0003-visit-entry-d
 import { VisitBooking1735689600003 } from '../migrations/0004-visit-booking';
 import { Operations1735689600004 } from '../migrations/0005-operations';
 import { EmployeeDirectory1735689600005 } from '../migrations/0006-employee-directory';
+import { VisitorNationality1735689600006 } from '../migrations/0007-visitor-nationality';
 import { AppConfig } from './config.service';
 
-export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002, VisitBooking1735689600003, Operations1735689600004, EmployeeDirectory1735689600005] });
+export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002, VisitBooking1735689600003, Operations1735689600004, EmployeeDirectory1735689600005, VisitorNationality1735689600006] });

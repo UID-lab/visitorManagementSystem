@@ -1,5 +1,6 @@
-import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { OmitType } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsEmail, IsIn, IsString, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
 
 export const staffRoles = ['HOST', 'APPROVER', 'SECURITY', 'RECEPTION'] as const;
 export const employeeRoles = [...staffRoles, 'BRANCH_ADMIN', 'SUPER_ADMIN'] as const;
@@ -16,4 +17,12 @@ export class EmployeeInput {
 
 export class CreateEmployeeInput extends EmployeeInput {
   @IsString() @Length(16, 128) password!: string;
+}
+
+class EmployeeImportRow extends OmitType(CreateEmployeeInput, ['branchId', 'role'] as const) {}
+
+export class EmployeeImportInput {
+  @Transform(trim) @IsString() @Length(1, 36) branchId!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => EmployeeImportRow)
+  rows!: EmployeeImportRow[];
 }

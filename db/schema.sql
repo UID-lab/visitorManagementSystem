@@ -130,6 +130,7 @@ CREATE TABLE user_roles (
 CREATE TABLE visitors (
   id            CHAR(36)     NOT NULL,
   tenant_id     CHAR(36)     NOT NULL,
+  nationality  CHAR(2) NULL,
   identity_hash CHAR(64)     NOT NULL,          -- SHA-256(tenant|phone|email normalized)
   full_name     VARCHAR(120) NOT NULL,
   phone         VARCHAR(20)  NULL,
@@ -185,6 +186,7 @@ CREATE TABLE visits (
   updated_at       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
   KEY ix_branch_day_status (branch_id, status, scheduled_start),  -- gate list + dashboards
+  KEY ix_branch_checkout (branch_id, checked_out_at DESC, id),
   KEY ix_branch_present (branch_id, checked_in_at, checked_out_at),-- roll-call / "inside now"
   KEY ix_host (host_user_id, scheduled_start),                    -- host's visitor list
   KEY ix_visitor (visitor_id, scheduled_start DESC),              -- visit history

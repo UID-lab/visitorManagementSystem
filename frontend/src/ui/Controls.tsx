@@ -30,12 +30,12 @@ const popupHost = (trigger: HTMLElement) => trigger.closest<HTMLElement>('.field
 
 type Option = { label: string; value: string };
 
-export function WorkspaceSelect({ id, options, value, onChange, invalid, disabled }: {
-  id: string; options: Option[]; value?: string; onChange: (value: string) => void; invalid?: boolean; disabled?: boolean;
+export function WorkspaceSelect({ id, options, value, onChange, invalid, disabled, searchable }: {
+  id: string; options: Option[]; value?: string; onChange: (value: string) => void; invalid?: boolean; disabled?: boolean; searchable?: boolean;
 }) {
   const { dark } = useTheme();
   return <ConfigProvider theme={dark ? darkTheme : theme}><Select
-    id={id} getPopupContainer={popupHost} className="workspace-control vms-select" popupClassName="vms-options" virtual={false} options={options} value={value || undefined}
+    id={id} getPopupContainer={popupHost} className="workspace-control vms-select" popupClassName="vms-options" virtual={Boolean(searchable)} showSearch={searchable} optionFilterProp="label" options={options} value={value || undefined}
     onChange={onChange} status={invalid ? 'error' : undefined} disabled={disabled} placeholder="Choose an option"
     suffixIcon={<DownOutlined className="vms-control-icon" aria-hidden="true" />}
     aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}

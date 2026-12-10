@@ -4,7 +4,7 @@ import * as argon2 from 'argon2';
 import { DataSource, EntityManager } from 'typeorm';
 import type { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
-import { CreateEmployeeInput, EmployeeInput, employeeRoles, staffRoles } from './employee.dto';
+import { CreateEmployeeInput, EmployeeImportInput, EmployeeInput, employeeRoles, staffRoles } from './employee.dto';
 
 type Filters = { branchId?: string; role?: string; status?: string; search?: string; page?: string };
 type Assignment = { role: string; branchId: string | null };
@@ -49,7 +49,7 @@ export class EmployeesService {
       `SELECT u.id, u.full_name AS fullName, u.email, u.employee_code AS employeeCode, u.is_active AS active,
        ${displayBranch} AS branchId, b.name AS branchName, r.code AS role, d.name AS department,
        (SELECT COUNT(*) FROM user_roles all_roles WHERE all_roles.user_id=u.id) AS roleCount
-       ${directory} WHERE ${where} ORDER BY u.full_name, u.id, ur.id LIMIT ? OFFSET ?`,
+       ${directory} WHERE ${where} ORDER BY u.created_at DESC, u.id DESC, ur.id LIMIT ? OFFSET ?`,
       [...params, pageSize, (page - 1) * pageSize],
     );
     return { page, pageSize, total: Number(count.total), rows: rows.map(({ roleCount, active, ...row }: {
@@ -61,16 +61,38 @@ export class EmployeesService {
   async create(user: AuthedUser, input: CreateEmployeeInput) {
     this.assertAssignment(user, input);
     const passwordHash = await argon2.hash(input.password);
-    const id = randomUUID();
+    return this.write(user, async em => ({ id: await this.insert(em, user, input, passwordHash) }));
+  }
+
+  async bulk(user: AuthedUser, input: EmployeeImportInput) {
+    assertResourcePermission(user, user.tenantId, input.branchId, 'employee.manage');
+    const emails = new Set(input.rows.map(row => row.email.toLowerCase()));
+    const employeeCodes = new Set(input.rows.map(row => row.employeeCode.toUpperCase()));
+    if (emails.size !== input.rows.length || employeeCodes.size !== input.rows.length) {
+      throw new ConflictException('The import contains a repeated email or employee ID');
+    }
+    const accounts: { profile: EmployeeInput; passwordHash: string }[] = [];
+    for (const { password, ...profile } of input.rows) {
+      accounts.push({
+        profile: { ...profile, branchId: input.branchId, role: 'HOST' },
+        passwordHash: await argon2.hash(password),
+      });
+    }
     return this.write(user, async em => {
-      const assignment = await this.resolveAssignment(em, user, input);
-      await em.query(
-        'INSERT INTO users (id,tenant_id,email,password_hash,full_name,employee_code,department_id) VALUES (?,?,?,?,?,?,?)',
-        [id, user.tenantId, input.email.toLowerCase(), passwordHash, input.fullName, input.employeeCode.toUpperCase(), assignment.departmentId],
-      );
-      await this.grant(em, user, id, assignment.roleId, assignment.roleBranch);
-      return { id };
+      for (const { profile, passwordHash } of accounts) await this.insert(em, user, profile, passwordHash);
+      return { created: accounts.length };
     });
+  }
+
+  private async insert(em: EntityManager, user: AuthedUser, input: EmployeeInput, passwordHash: string) {
+    const assignment = await this.resolveAssignment(em, user, input);
+    const id = randomUUID();
+    await em.query(
+      'INSERT INTO users (id,tenant_id,email,password_hash,full_name,employee_code,department_id) VALUES (?,?,?,?,?,?,?)',
+      [id, user.tenantId, input.email.toLowerCase(), passwordHash, input.fullName, input.employeeCode.toUpperCase(), assignment.departmentId],
+    );
+    await this.grant(em, user, id, assignment.roleId, assignment.roleBranch);
+    return id;
   }
 
   async update(user: AuthedUser, id: string, input: EmployeeInput) {
