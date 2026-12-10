@@ -74,8 +74,23 @@ describe('Visitor lifecycle (e2e)', () => {
       })
       .expect(201);
     expect(res.body.qrToken).toMatch(/^v1\|/);
+    expect(res.body.visit.status).toBe('PENDING_APPROVAL');
     expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2 });
     created = res.body;
+  });
+
+  it('blocks both walk-in gate paths until the branch approver decides', async () => {
+    const routes = request(app.getHttpServer());
+    const qr = { qrToken: created.qrToken, gateId: 'gate-blr-main' };
+    await routes.post('/v1/checkin/qr').set('Authorization', 'Bearer '+guard).send(qr).expect(403);
+    await routes.post('/v1/checkin/manual').set('Authorization', 'Bearer '+guard)
+      .send({ visitId: created.visit.id, gateId: qr.gateId }).expect(403);
+    const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
+    const step = pending.body.find((row: any) => row.visitId === created.visit.id);
+    const decide = (token: string) => routes.post(`/v1/approvals/${step.id}/decide`)
+      .set('Authorization', 'Bearer '+token).send({ decision: 'APPROVED' });
+    await decide(admin).expect(403);
+    await decide(approver).expect(200);
   });
 
   it('checks in via QR and writes presence', async () => {
@@ -105,6 +120,18 @@ describe('Visitor lifecycle (e2e)', () => {
       .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ visitId: created.visit.id, status: 'CHECKED_IN' });
+  });
+
+  it('persists emergency roll-call and scopes changes by role and branch', async () => {
+    const routes = request(app.getHttpServer());
+    const prefix = '/v1/checkin/emergency/branch-blr/presence';
+    const update = (token: string, accounted: boolean) => routes.post(`${prefix}/${created.visit.id}/accounted`)
+      .set('Authorization', 'Bearer '+token).send({ accounted });
+    await update(host, true).expect(403);
+    await update(guard, true).expect(200, { accounted: true });
+    const onSite = await routes.get(prefix).set('Authorization', 'Bearer '+guard).expect(200);
+    expect(onSite.body.find((row: any) => row.visit_id === created.visit.id)).toMatchObject({ accounted: 1, persons: 2 });
+    await update(guard, false).expect(200, { accounted: false });
   });
 
   it('checks out and clears presence', async () => {
@@ -210,6 +237,37 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(preview.body.gadgets[0].serialNumber).toBe('SER-01');
     await scan().expect(200);
     await routes.post('/v1/checkin/'+pass.visit.id+'/checkout').set('Authorization',auth(guard)).expect(200);
+  });
+
+  it('denies a rejected walk-in and records the rejection', async () => {
+    const routes = request(app.getHttpServer());
+    const visitor = { fullName: 'Rejected ' + visitorName, phone: '+9192' + Date.now().toString().slice(-8) };
+    const response = await routes.post('/v1/visits').set('Authorization', 'Bearer '+at).send({
+      branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'WALK_IN',
+      meeting, visitor, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
+    }).expect(201);
+    const { visit, qrToken } = response.body;
+    const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
+    const step = pending.body.find((row: any) => row.visitId === visit.id);
+    await routes.post(`/v1/approvals/${step.id}/decide`).set('Authorization', 'Bearer '+approver)
+      .send({ decision: 'REJECTED' }).expect(200);
+    await routes.post('/v1/checkin/qr').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken, gateId: 'gate-blr-main' }).expect(403);
+  });
+
+  it('filters approval history by date and reviewer', async () => {
+    const routes = request(app.getHttpServer());
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const history = (token: string, params = {}) => routes.get('/v1/approvals/history').set('Authorization', 'Bearer '+token)
+      .query({ branchId: 'branch-blr', from: date, to: date, search: visitorName, ...params });
+    const response = await history(approver, { status: 'APPROVED' }).expect(200);
+    expect(response.body).toMatchObject({ total: 2, approved: 1, rejected: 1, rows: [
+      { visitId: created.visit.id, status: 'APPROVED', visitor: visitorName },
+    ] });
+    const hostResult = await history(host).expect(200);
+    expect(hostResult.body.rows).toEqual([]);
+    await history(approver, { branchId: 'branch-nsk' }).expect(403);
+    await history(approver, { from: 'wrong' }).expect(400);
   });
 
   afterAll(async () => {

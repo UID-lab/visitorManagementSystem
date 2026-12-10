@@ -47,7 +47,7 @@ export function WalkInRegistration() {
   });
 
   if (registration.data) return (
-    <PassSummary title="Walk-in registered" instructions="Present this QR code at the gate for check-in." pass={registration.data} visitor={form.getValues('fullName')}>
+    <PassSummary title="Walk-in registered" instructions="Share this pass with the gate. Entry requires branch approval." pass={registration.data} visitor={form.getValues('fullName')}>
       <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); setEntry(emptyEntry()); booking.reset(); }}>Register another visitor</button>
     </PassSummary>
   );

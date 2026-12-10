@@ -4,9 +4,9 @@
 
 ### What happens to a visitor
 
-A host can register a visitor ahead of time, or reception can register a walk-in. Both flows save a visitor identity and a separate visit, which holds the branch, host, planned time, and status. The default `HOST_ONLY` policy treats registration as approval and creates an `INVITED` visit. A visitor gets a signed QR code from the person who registered them. The worker emails approved passes and sends host arrival and departure messages via SMTP. Read the [visitor-entry guide](visitor-entry.md) for employee ID validation, structured meeting details, group booking, vehicle number, gadget approval, and gate reminders. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Approval plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Worker](../backend/src/modules/queue/worker.main.ts)
+A host can register a visitor ahead of time, or reception can register a walk-in. Both flows save a visitor identity and a separate visit, which holds the branch, host, planned time, and status. For pre-registration, the default `HOST_ONLY` policy treats registration as approval and creates an `INVITED` visit. Walk-ins require a recorded branch approver decision. A visitor gets a signed QR code from the person who registered them. The worker emails approved passes and sends host arrival and departure messages via SMTP. Read the [visitor-entry guide](visitor-entry.md) for employee ID validation, structured meeting details, group booking, vehicle number, gadget approval, and gate reminders. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Approval plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Worker](../backend/src/modules/queue/worker.main.ts)
 
-At the gate, Security scans or pastes the QR. The API verifies it, checks the visit and gate, and records the arrival. The screen shows a printable badge. **Presence** is the database record that says the visitor is currently inside. At checkout the API records the departure and deletes the presence row. The Bengaluru presence screen polls this list. **Muster**, also called evacuation roll-call, means marking visitors accounted for after an evacuation. That marking workflow is missing. [Gate service](../backend/src/modules/checkin/checkin.service.ts) · [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx) · [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
+At the gate, Security scans or pastes the QR. The API verifies it, checks the visit and gate, and records the arrival. The screen shows a printable badge. **Presence** is the database record that says the visitor is currently inside. At checkout the API records the departure and deletes the presence row. The Bengaluru presence screen polls this list. **Muster**, also called evacuation roll-call, means marking visitors accounted for after an evacuation. Authorised security and admin staff can mark the full booking accounted for. The API persists the mark on the presence row until checkout. [Gate service](../backend/src/modules/checkin/checkin.service.ts) · [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx) · [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
 
 ### System context
 
@@ -293,6 +293,7 @@ flowchart LR
 | --- | --- | --- |
 | GET `/v1/approvals/pending` | `visit.approve` | Returns actionable pending steps assigned to this reviewer at the selected branch. |
 | POST `/v1/approvals/visits/:visitId/remind` | `checkin.execute` | Queues email for the current step and marks the card in this branch. |
+| GET `/v1/approvals/history` | `visit.approve` | Returns reviewer-scoped recorded decisions by branch and date. |
 | POST `/v1/approvals/:stepId/decide` | `visit.approve` | Locks a step and writes a decision. |
 
 [Approval controller](../backend/src/modules/approvals/approvals.controller.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts)
@@ -636,7 +637,7 @@ flowchart LR
 
 ### Roll-call screen
 
-`EmergencyRollCall → current presence table`. React Query calls `GET /v1/checkin/emergency/branch-blr/presence` and polls every ten seconds. The screen has no edit form or marking action. [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
+`EmergencyRollCall → current presence table`. React Query calls `GET /v1/checkin/emergency/branch-blr/presence` and polls every ten seconds. Security and admin staff can mark a group accounted for, refresh the list, and export or print a muster sheet. [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
 
 ```mermaid
 flowchart LR
@@ -647,7 +648,7 @@ flowchart LR
 
 ### Admin dashboard
 
-`AdminDashboard` reads branch activity for the selected dates and division from `GET /v1/reports/branches/:branchId/activity`. CSV and PDF exports use the same filters and the corresponding file extensions. Reports count a group as one visit. [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) · [OpenAPI snapshot](../api/openapi.yaml) · [App module](../backend/src/app.module.ts)
+`AdminDashboard` reads branch activity for the selected dates and division from `GET /v1/reports/branches/:branchId/activity`. CSV and PDF exports use the same filters and the corresponding file extensions. Reports count a group as one visit. Daily SMTP sends the previous day’s branch report to scoped Branch Admins, and one tenant digest to Super Admins. [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) · [OpenAPI snapshot](../api/openapi.yaml) · [App module](../backend/src/app.module.ts)
 
 ```mermaid
 flowchart LR
@@ -798,7 +799,7 @@ Expect a badge, one presence row, then `CHECKED_OUT` and `rows_inside = 0`. In a
 | 7. Blacklist, watchlist, repeat visitor recognition | Partial | [Identity and blacklist](../backend/src/modules/visitors/visits.service.ts), [screening gaps](../backend/src/modules/visitors/screening.service.ts). |
 | 8. Appointments, rooms, recurring, group, and vendor visits | Partial | [Schedule and schema fields](../db/schema.sql), [visit write](../backend/src/modules/visitors/visits.service.ts), [disabled room selector](../frontend/src/screens/host/HostPreRegistration.tsx). |
 | 9. Assets, vehicles, NDA e-signature, safety declarations | Partial | [Schema](../db/schema.sql) and [representative endpoints](../backend/src/modules/visitors/visitors.controller.ts); [Group and vehicle booking](visitor-entry.md) saves a vehicle number. Health declaration and vehicle tracking remain incomplete. |
-| 10. Emergency mode, live presence, evacuation roll-call | Partial | [Presence read](../backend/src/modules/checkin/checkin.service.ts) and [polling UI](../frontend/src/screens/emergency/EmergencyRollCall.tsx); toggles and marking are absent. |
+| 10. Emergency mode, live presence, evacuation roll-call | Partial | [Presence read](../backend/src/modules/checkin/checkin.service.ts) and [polling UI](../frontend/src/screens/emergency/EmergencyRollCall.tsx); persistent roll-call marks are implemented. An emergency-session toggle is outside the current workflow. |
 | 11. Dashboards and reports, including CSV/PDF | Partial | [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) reads branch activity and downloads CSV and PDF through the [reports controller](../backend/src/modules/reports/reports.controller.ts). |
 | 12. Audit every action, configurable retention, GDPR and India's DPDP Act controls | Partial | [Audit helper](../backend/src/modules/audit/audit.service.ts), [schema](../db/schema.sql), [retention stub](../backend/src/modules/queue/worker.main.ts). Compliance remains unverified. |
 | 13. Notification center, outbound webhooks, and SAML or OIDC SSO | Not built | [Empty notification module](../backend/src/modules/notifications/notifications.module.ts), [webhook handler stub](../backend/src/modules/queue/worker.main.ts), [SSO specification only](../api/openapi.yaml). SAML and OIDC are identity-provider protocols. |
