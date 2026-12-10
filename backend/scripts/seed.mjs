@@ -67,7 +67,7 @@ for (const [id, code, name, scope] of roles)
 
 const perms = ['visit.create','visit.read','visit.update','visit.approve','visitor.read','visitor.create',
   'visitor.blacklist','checkin.execute','checkout.execute','branch.manage','branch.emergency.set',
-  'role.assign','report.read','audit.read','screening.manage','report.send','visit.pre_register','visit.walk_in','presence.read'];
+  'role.assign','report.read','audit.read','screening.manage','report.send','visit.pre_register','visit.walk_in','presence.read','employee.manage'];
 for (const code of perms)
   await upsert(`INSERT INTO permissions (id, code) VALUES (?,?) ON DUPLICATE KEY UPDATE code=VALUES(code)`,
     [`perm-${code.replace(/\./g, '-')}`, code]);

@@ -1,7 +1,10 @@
 import {
   AppstoreOutlined, ArrowRightOutlined, BarChartOutlined, CalendarOutlined, ClockCircleOutlined,
-  HistoryOutlined, IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined,
+  HistoryOutlined, IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined, TeamOutlined,
 } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { endTabSession } from '../lib/api';
+import { readSession } from '../lib/session';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useWorkspace } from '../lib/workspace';
@@ -34,6 +37,10 @@ const workflows = [
     description: 'See who is currently inside your branch.', icon: SafetyCertificateOutlined,
   },
   {
+    to: '/admin/employees', permission: 'employee.manage', label: 'Employee management', title: 'Manage employees',
+    description: 'Manage employee profiles and roles in your scope.', icon: TeamOutlined,
+  },
+  {
     to: '/admin/dashboard', permission: 'report.read', label: 'Admin dashboard', title: 'Admin dashboard',
     description: 'Review visitor activity, peak hours, and overstays.', icon: BarChartOutlined,
   },
@@ -57,6 +64,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 
 export function Workspace() {
   const access = useWorkspace();
+  const client = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -68,7 +76,7 @@ export function Workspace() {
     mainRef.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [pathname]);
-  if (!localStorage.getItem('at')) return <Navigate to="/login" replace />;
+  if (!readSession()) return <Navigate to="/login" replace />;
   if (access.isPending) return <main className="main-content"><StatusMessage kind="loading">Loading workspace…</StatusMessage></main>;
   if (!access.data) return <main className="main-content"><StatusMessage kind="error">Workspace access could not be loaded.</StatusMessage><Link to="/login">Sign in</Link></main>;
   const workflow = workflows.find(link => link.to === pathname);
@@ -77,7 +85,7 @@ export function Workspace() {
   const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
 
   const accountLink = (
-    <Link to="/login" className="nav-link account-link" onClick={() => setMenuOpen(false)}>
+    <Link to="/login" className="nav-link account-link" onClick={() => { endTabSession(); client.clear(); setMenuOpen(false); }}>
       <LogoutOutlined aria-hidden="true" /> Switch account
     </Link>
   );

@@ -66,6 +66,8 @@ CREATE TABLE users (
   full_name          VARCHAR(120) NOT NULL,
   phone              VARCHAR(20)  NULL,
   employee_code      VARCHAR(32)  NULL,
+  department_id      CHAR(36)     NULL,
+  auth_version       INT UNSIGNED NOT NULL DEFAULT 0,
   is_active          BOOLEAN      NOT NULL DEFAULT TRUE,
   sso_subject        VARCHAR(255) NULL,              -- IdP unique id (SAML NameID / OIDC sub)
   mfa_enabled        BOOLEAN      NOT NULL DEFAULT FALSE,
@@ -75,6 +77,8 @@ CREATE TABLE users (
   updated_at         DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
   UNIQUE KEY uq_tenant_email (tenant_id, email),
+  UNIQUE KEY uq_tenant_employee_code (tenant_id, employee_code),
+  CONSTRAINT fk_user_department FOREIGN KEY (department_id) REFERENCES departments(id),
   KEY ix_sso (sso_subject),
   KEY ix_active_name (is_active, full_name)
 ) ENGINE=InnoDB;

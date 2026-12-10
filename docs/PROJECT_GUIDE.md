@@ -172,6 +172,8 @@ sequenceDiagram
 
 ### Users
 
+The employee directory exposes `GET /v1/employees`, `POST /v1/employees`, `PATCH /v1/employees/:id`, and `DELETE /v1/employees/:id`. It checks tenant, branch and role assignment, then writes the identity and role grant in one transaction. A branch administrator manages only non-admin accounts within their scope. Editing or deactivating increases `users.auth_version`, which the JWT middleware and refresh flow compare against the issued tokens. [Controller](../backend/src/modules/users/employees.controller.ts) · [Service](../backend/src/modules/users/employees.service.ts) · [Migration](../backend/src/migrations/0006-employee-directory.ts)
+
 **Purpose.** User records represent staff identities and their branch assignments. Auth reads them even though the Users module has no handlers.
 
 **Files/data/endpoints.** [users.module.ts](../backend/src/modules/users/users.module.ts) is empty. `users` stores `tenant_id`, `email`, `password_hash`, `is_active`, and `sso_subject`. `user_roles` joins a user to a role and optional branch. No Users endpoint exists. [Schema](../db/schema.sql) · [Auth queries](../backend/src/modules/auth/auth.service.ts)
@@ -189,7 +191,7 @@ sequenceDiagram
   D-->>A: User and branch roles
 ```
 
-**Failures and security.** The login lookup requires an active account; refresh only checks that the user still exists. A DB outage blocks these lookups. Role-assignment and SSO admin endpoints are absent. **Status:** representative module; staff data and auth queries implemented. [Auth service](../backend/src/modules/auth/auth.service.ts) · [OpenAPI snapshot](../api/openapi.yaml)
+**Failures and security.** The login lookup requires an active account; refresh checks that the account is active and its authorization version still matches. A DB outage blocks these lookups. Employee role assignment is available through the scoped directory. SSO admin endpoints are absent. **Status:** representative module; staff data and auth queries implemented. [Auth service](../backend/src/modules/auth/auth.service.ts) · [OpenAPI snapshot](../api/openapi.yaml)
 
 ### Branches
 
@@ -578,7 +580,7 @@ Index purposes describe the SQL design. Several related readers, including repor
 
 ## Part 3 — Frontend
 
-[main.tsx](../frontend/src/main.tsx) mounts [App.tsx](../frontend/src/App.tsx). `App` wraps the routes in React Query's provider, which caches requests and can retry or poll them, and in React Router. `screens/` holds page components; [lib/api.ts](../frontend/src/lib/api.ts) is the shared Axios HTTP client. The workspace checks for a local access token and uses branch-scoped permissions for screen access and navigation. [Login.tsx](../frontend/src/screens/Login.tsx) calls `POST /v1/auth/login`, stores the pair and user in browser local storage, and navigates home. [NGINX config](../frontend/nginx.conf) serves the same HTML for frontend routes.
+[main.tsx](../frontend/src/main.tsx) mounts [App.tsx](../frontend/src/App.tsx). `App` wraps the routes in React Query's provider, which caches requests and can retry or poll them, and in React Router. `screens/` holds page components; [lib/api.ts](../frontend/src/lib/api.ts) is the shared Axios HTTP client. The workspace checks for a tab-scoped access token and uses branch-scoped permissions for screen access and navigation. [Login.tsx](../frontend/src/screens/Login.tsx) calls `POST /v1/auth/login`, stores the token pair in tab-scoped session storage, and navigates home. [NGINX config](../frontend/nginx.conf) serves the same HTML for frontend routes.
 
 | Route | Component |
 | --- | --- |
@@ -660,7 +662,7 @@ flowchart LR
 
 ### HTTP client
 
-The client attaches the access token and a new UUID idempotency key to each POST or PATCH. A 401 starts a shared refresh promise so concurrent requests in the tab can wait for one refresh. It retries once and preserves the original request’s idempotency key. Refresh failure clears local storage and redirects to login. [API client](../frontend/src/lib/api.ts)
+The client attaches the access token and a new UUID idempotency key to each POST or PATCH. A 401 starts a shared refresh promise so concurrent requests in the tab can wait for one refresh. It retries once and preserves the original request’s idempotency key. Refresh failure clears credentials in the affected tab and redirects it to login. [API client](../frontend/src/lib/api.ts)
 
 ## Part 4 — Running and operating
 
@@ -838,3 +840,5 @@ All Mermaid blocks rendered in Chromium with Mermaid 11.12.0. The backend and fr
 ### Unverified
 
 Physical QR scanning and badge printing, external SMTP and SMS delivery, AWS deployment and failover, the GitHub deployment pipeline, Colima startup, SSO with a real identity provider, and the 500-user load target remain unverified. Local Compose, browser and curl lifecycles, the role matrix, and test results are documented in the [README](../README.md#verification-notes). The AWS and CI diagrams describe checked-in configuration and placeholders. [Terraform](../infra/terraform/main.tf) · [Workflow](../.github/workflows/ci.yml)
+
+[Development journey with flow diagrams](DEVELOPMENT_JOURNEY.md)

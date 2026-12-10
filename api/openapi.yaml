@@ -30,6 +30,7 @@ tags:
 - name: Approvals
 - name: Check-in
 - name: Reports
+- name: Employees
 servers:
 - url: /
   description: Current API host
@@ -104,6 +105,8 @@ components:
       properties:
         userId:
           type: string
+        isSuperAdmin:
+          type: boolean
         permissions:
           type: array
           items:
@@ -148,8 +151,150 @@ components:
             - hosts
       required:
       - userId
+      - isSuperAdmin
       - permissions
       - branches
+    EmployeeInput:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        employeeCode:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9-]{0,31}$
+        department:
+          type: string
+          maxLength: 120
+        branchId:
+          type: string
+        role:
+          type: string
+          enum:
+          - HOST
+          - APPROVER
+          - SECURITY
+          - RECEPTION
+          - BRANCH_ADMIN
+          - SUPER_ADMIN
+      required:
+      - fullName
+      - email
+      - employeeCode
+      - department
+      - branchId
+      - role
+    CreateEmployee:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        employeeCode:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9-]{0,31}$
+        department:
+          type: string
+          maxLength: 120
+        branchId:
+          type: string
+        role:
+          type: string
+          enum:
+          - HOST
+          - APPROVER
+          - SECURITY
+          - RECEPTION
+          - BRANCH_ADMIN
+          - SUPER_ADMIN
+        password:
+          type: string
+          format: password
+          minLength: 16
+          maxLength: 128
+          writeOnly: true
+      required:
+      - fullName
+      - email
+      - employeeCode
+      - department
+      - branchId
+      - role
+      - password
+    EmployeeDirectory:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 0
+        pageSize:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              fullName:
+                type: string
+              email:
+                type: string
+              employeeCode:
+                type: string
+                nullable: true
+              department:
+                type: string
+                nullable: true
+              role:
+                type: string
+                enum:
+                - HOST
+                - APPROVER
+                - SECURITY
+                - RECEPTION
+                - BRANCH_ADMIN
+                - SUPER_ADMIN
+              branchId:
+                type: string
+                nullable: true
+              branchName:
+                type: string
+                nullable: true
+              active:
+                type: boolean
+              editable:
+                type: boolean
+            required:
+            - id
+            - fullName
+            - email
+            - employeeCode
+            - department
+            - role
+            - branchId
+            - branchName
+            - active
+            - editable
+      required:
+      - page
+      - pageSize
+      - total
+      - rows
     Visitor:
       type: object
       properties:
@@ -1093,6 +1238,346 @@ paths:
               example:
                 code: FORBIDDEN
                 message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/employees:
+    get:
+      tags:
+      - Employees
+      summary: List scoped employees
+      description: Requires employee.manage. Results default to active accounts, six assignments per page.
+      parameters:
+      - name: branchId
+        in: query
+        required: false
+        schema:
+          type: string
+        example: branch-blr
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - HOST
+          - APPROVER
+          - SECURITY
+          - RECEPTION
+          - BRANCH_ADMIN
+          - SUPER_ADMIN
+        example: HOST
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - active
+          - inactive
+          - all
+        example: active
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        example: Example Employee
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: string
+        example: '1'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeDirectory'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+    post:
+      tags:
+      - Employees
+      summary: Create an employee or administrator
+      description: Branch Admins may create non-admin employees in their branches. Super Admins may create
+        administrator accounts.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEmployee'
+            example:
+              fullName: Example Employee
+              email: employee@example.com
+              employeeCode: EMP-4082
+              department: Aerostructures
+              branchId: branch-blr
+              role: HOST
+              password: use-a-long-random-initial-password
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                required:
+                - id
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/employees/{id}:
+    patch:
+      tags:
+      - Employees
+      summary: Update an employee and role
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        example: employee-account-id
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeInput'
+            example:
+              fullName: Example Employee
+              email: employee@example.com
+              employeeCode: EMP-4082
+              department: Aerostructures
+              branchId: branch-blr
+              role: HOST
+      description: Replaces a single role assignment and revokes existing access and refresh tokens.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                required:
+                - id
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+    delete:
+      tags:
+      - Employees
+      summary: Deactivate an employee
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        example: employee-account-id
+      description: Revokes access and preserves historical visits and decisions. Self-deactivation is forbidden.
+      responses:
+        '204':
+          description: Successful response
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
         '429':
           description: Too many requests
           content:

@@ -1,0 +1,97 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { redisClient } from '../src/common/redis.module';
+
+describe('Employee directory (HTTP integration)', () => {
+  let app: INestApplication;
+  let superToken: string;
+  let branchToken: string;
+  let hostToken: string;
+  const suffix = randomUUID().slice(0, 10);
+  const input = {
+    fullName: 'Directory test employee', email: `employee-${suffix}@example.com`, employeeCode: `TEST-${suffix}`,
+    department: 'QA Operations', branchId: 'branch-blr', role: 'SECURITY', password: 'local-test-password-07',
+  };
+
+  const http = () => request(app.getHttpServer());
+  const bearer = (token: string) => `Bearer ${token}`;
+  function login(email: string, password = 'Dev@12345') {
+    return http().post('/v1/auth/login').send({ email, password });
+  }
+  function list(token: string, filters = {}) {
+    return http().get('/v1/employees').query(filters).set('Authorization', bearer(token));
+  }
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.setGlobalPrefix('v1');
+    await app.init();
+    superToken = (await login('super.admin@hal.example.com').expect(200)).body.accessToken;
+    branchToken = (await login('admin.blr@hal.example.com').expect(200)).body.accessToken;
+    hostToken = (await login('host.ravi@hal.example.com').expect(200)).body.accessToken;
+  });
+
+  it('restricts the directory and changes to the authenticated administrator scope', async () => {
+    await http().get('/v1/employees').expect(401);
+    await list(hostToken).expect(403);
+    await list(branchToken, { branchId: 'branch-nsk' }).expect(403);
+    await http().post('/v1/employees').set('Authorization', bearer(branchToken))
+      .send({ ...input, branchId: 'branch-nsk' }).expect(403);
+    await http().post('/v1/employees').set('Authorization', bearer(branchToken))
+      .send({ ...input, role: 'BRANCH_ADMIN' }).expect(403);
+    await http().delete('/v1/employees/user-super').set('Authorization', bearer(superToken)).expect(403);
+  });
+
+  it('paginates stable directory results with validated filters', async () => {
+    const first = await list(superToken, { page: 1 }).expect(200);
+    const second = await list(superToken, { page: 2 }).expect(200);
+    expect(first.body.rows).toHaveLength(6);
+    expect(second.body.rows.length).toBeGreaterThan(0);
+    expect(new Set([...first.body.rows, ...second.body.rows].map((row: any) => row.id)).size)
+      .toBe(first.body.rows.length + second.body.rows.length);
+    await list(superToken, { page: 0 }).expect(400);
+  });
+
+  it('creates an employee, rejects duplicate IDs, applies edits and revokes active sessions on deletion', async () => {
+    const { id } = (await http().post('/v1/employees').set('Authorization', bearer(branchToken)).send(input).expect(201)).body;
+    await http().post('/v1/employees').set('Authorization', bearer(branchToken))
+      .send({ ...input, email: 'duplicate-' + input.email }).expect(409);
+    const firstSession = (await login(input.email, input.password).expect(200)).body;
+    const { password, ...profile } = input;
+    await http().patch('/v1/employees/' + id).set('Authorization', bearer(branchToken))
+      .send({ ...profile, role: 'APPROVER', department: 'Quality' }).expect(200);
+    await http().get('/v1/auth/me').set('Authorization', bearer(firstSession.accessToken)).expect(401);
+    await http().post('/v1/auth/refresh').send({ refreshToken: firstSession.refreshToken }).expect(401);
+    const changed = await list(branchToken, { search: input.employeeCode, role: 'APPROVER' }).expect(200);
+    expect(changed.body.rows).toEqual([expect.objectContaining({ id, department: 'Quality', role: 'APPROVER', active: true })]);
+    const secondSession = (await login(input.email, password).expect(200)).body;
+    await http().delete('/v1/employees/' + id).set('Authorization', bearer(branchToken)).expect(204);
+    await http().get('/v1/auth/me').set('Authorization', bearer(secondSession.accessToken)).expect(401);
+    await http().post('/v1/auth/refresh').send({ refreshToken: secondSession.refreshToken }).expect(401);
+    const inactive = await list(branchToken, { search: input.email, status: 'inactive' }).expect(200);
+    expect(inactive.body.rows).toEqual([expect.objectContaining({ id, active: false, editable: false })]);
+  });
+
+  it('lets Super Admin create a branch admin and prevents cross-branch editing or deletion', async () => {
+    const other = {
+      ...input, branchId: 'branch-nsk', role: 'BRANCH_ADMIN', email: 'admin-' + input.email, employeeCode: 'A-' + input.employeeCode,
+    };
+    const { id } = (await http().post('/v1/employees').set('Authorization', bearer(superToken)).send(other).expect(201)).body;
+    const { password: _password, ...profile } = other;
+    await http().patch('/v1/employees/' + id).set('Authorization', bearer(branchToken))
+      .send({ ...profile, branchId: 'branch-blr', role: 'HOST' }).expect(403);
+    await http().delete('/v1/employees/' + id).set('Authorization', bearer(branchToken)).expect(403);
+    const listed = await list(superToken, { branchId: 'branch-nsk', role: 'BRANCH_ADMIN', search: other.email }).expect(200);
+    expect(listed.body.rows).toEqual([expect.objectContaining({ id, branchId: 'branch-nsk', role: 'BRANCH_ADMIN' })]);
+    await http().delete('/v1/employees/' + id).set('Authorization', bearer(superToken)).expect(204);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    redisClient.disconnect();
+  });
+});

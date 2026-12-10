@@ -14,6 +14,7 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Feature | Status | Current behavior |
 | --- | --- | --- |
 | Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One HAL tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
+| Employee directory and onboarding | Implemented | Scoped create, edit and deactivate, six results per page, and a generated initial password. |
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
 | Host pre-registration and walk-in records | Implemented | Both visit sources create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
 | Group bookings and vehicle number | Implemented | Both registration forms support one lead, up to 49 companions, and an optional vehicle number. Review and confirm the details before creating the visit. The group uses one pass and one presence record. |
@@ -125,6 +126,21 @@ All eight local accounts use **`Dev@12345`**.
 | Approver | `approver.blr@hal.example.com` | Bengaluru |
 | Host | `host.meera@hal.example.com` | Bengaluru |
 | Host | `host.arjun@hal.example.com` | Bengaluru |
+
+### Update an existing Mac checkout
+
+From the repository root with Docker Desktop or Colima running:
+
+```sh
+git switch main
+git pull --ff-only origin main
+export VMS_WEB_PORT=15173 VMS_API_PORT=13000 VMS_DB_PORT=13306 VMS_REDIS_PORT=16379 VMS_AWS_PORT=14566 VMS_MAIL_PORT=18025
+./scripts/start-local.sh
+docker compose ps -a
+curl -fsS http://localhost:13000/v1/health
+```
+
+Open `http://localhost:15173/login` and `http://localhost:18025` for Mailpit. Use the same exported ports when restarting this Compose project. To run the curl visitor flow below on these ports, use `API=http://127.0.0.1:13000/v1`.
 
 ### Connect DBeaver on your Mac
 
@@ -274,7 +290,7 @@ Run the block in one terminal. Each lifecycle should print a badge, `true`, `CHE
 
 ```sh
 set -e
-API=http://127.0.0.1:3000/v1
+API=${API:-http://127.0.0.1:3000/v1}
 
 token() {
   jq -nc --arg email "$1" '{email:$email,password:"Dev@12345"}' |
@@ -318,6 +334,15 @@ curl -fsS "$API/approvals/$step/decide" -H "Authorization: Bearer $APPROVER_TOKE
   -H 'Content-Type: application/json' -d '{"decision":"APPROVED"}' | jq -e '.visitApproved'
 lifecycle "$walkin"
 ```
+
+### Employee directory and separate tab sign-ins
+
+1. Open the same login URL in two tabs. Use `admin.blr@hal.example.com` in one and `super.admin@hal.example.com` in the other. Both local accounts use `Dev@12345`. Reload both tabs and verify their **Employee management** pages show Bengaluru-only and tenant-wide access respectively. After upgrading from older builds, sign in once per tab to replace the previous shared browser credentials.
+2. As Branch Admin, add a Host, Approver, Security, or Reception employee at Bengaluru. Enter the name, email, employee ID and department. The form shows a generated initial password once. Share it directly through your approved channel. Existing or new departments are scoped to the selected branch.
+3. As Super Admin, select another branch and create a Branch Admin. Test name/ID search, the branch and role filters, and page two of the unfiltered directory. Existing multi-assignment records appear once per assignment and are read-only.
+4. Edit a test employee’s department or role, sign them in again, then select **Delete** → **Deactivate**. Old access and refresh tokens fail after an edit or deactivation. Use the **Inactive** filter to find the deactivated account. Historical visits and approvals stay linked.
+
+See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for how the local stack, approval workflow, gate, reports, and directory came together.
 
 ## 12. Troubleshooting
 

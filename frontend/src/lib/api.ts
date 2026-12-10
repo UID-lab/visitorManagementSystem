@@ -1,30 +1,46 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
+import { clearSession, readSession, replaceSession } from './session';
 
+type TabRequest = InternalAxiosRequestConfig & { sessionId?: string; retried?: boolean };
 export const api = axios.create({ baseURL: '/v1' });
+let refreshing: { id: string; promise: Promise<boolean> } | undefined;
 
-// Auth: refresh-rotation interceptor. A 401 triggers one refresh attempt;
-// if the refresh itself 401s (replay/revocation), force re-login.
-let refreshing: Promise<void> | null = null;
-
-api.interceptors.request.use((cfg) => {
-  cfg.headers.Authorization = `Bearer ${localStorage.getItem('at')}`;
-  if (['post', 'patch'].includes(cfg.method ?? '')) {
-    cfg.headers['Idempotency-Key'] ??= crypto.randomUUID();
-  }
-  return cfg;
+api.interceptors.request.use((config: TabRequest) => {
+  const session = readSession();
+  if (config.sessionId && config.sessionId !== session?.id) throw new axios.CanceledError('The tab changed accounts');
+  config.sessionId = session?.id;
+  if (session) config.headers.Authorization = `Bearer ${session.accessToken}`;
+  if (['post', 'patch', 'delete'].includes(config.method ?? '')) config.headers['Idempotency-Key'] ??= crypto.randomUUID();
+  return config;
 });
 
-api.interceptors.response.use(undefined, async (err) => {
-  if (err.response?.status === 401 && !err.config._retried) {
-    err.config._retried = true;
-    refreshing ??= (async () => {
-      const rt = localStorage.getItem('rt');
-      const { data } = await axios.post('/v1/auth/refresh', { refreshToken: rt });
-      localStorage.setItem('at', data.accessToken);
-      localStorage.setItem('rt', data.refreshToken);
-    })().catch(() => { ['at', 'rt', 'user'].forEach(key => localStorage.removeItem(key)); location.href = '/login'; }).finally(() => { refreshing = null; });
-    await refreshing;
-    return api(err.config);
+api.interceptors.response.use(undefined, async (error) => {
+  const config: TabRequest | undefined = error.config;
+  const session = readSession();
+  if (error.response?.status !== 401 || !config || config.retried || !session || config.sessionId !== session.id) throw error;
+  config.retried = true;
+  if (refreshing?.id !== session.id) {
+    const id = session.id;
+    const promise = axios.post('/v1/auth/refresh', { refreshToken: session.refreshToken })
+      .then(({ data }) => replaceSession(id, data))
+      .catch(() => {
+        if (readSession()?.id === id) {
+          clearSession(id);
+          window.location.assign('/login');
+        }
+        return false;
+      })
+      .finally(() => { if (refreshing?.id === id) refreshing = undefined; });
+    refreshing = { id, promise };
   }
-  throw err;
+  if (await refreshing.promise) return api(config);
+  throw error;
 });
+
+export function endTabSession() {
+  const session = readSession();
+  if (!session) return;
+  clearSession(session.id);
+  void axios.post('/v1/auth/logout', { refreshToken: session.refreshToken },
+    { headers: { Authorization: `Bearer ${session.accessToken}` } }).catch(() => undefined);
+}
