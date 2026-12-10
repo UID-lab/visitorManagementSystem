@@ -1,3 +1,5 @@
+import { BookingSummary, type Booking } from '../../ui/BookingDetails';
+import { toast } from '../../ui/Toast';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { SafetyCertificateOutlined } from '@ant-design/icons';
@@ -7,7 +9,8 @@ import { BranchField } from '../../ui/Controls';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { PageHeader, Panel, StatusMessage } from '../../ui/components';
 
-interface Step {
+interface Step extends Booking {
+  remindedAt?: string | null;
   id: string; visitor: string; host: string; category: string; requiresGadgetReview: boolean;
   meeting?: { subject?: string; agenda?: string; location?: string };
   gadgets?: Gadget[];
@@ -21,6 +24,7 @@ export function Approvals() {
   const pending = useQuery({
     queryKey: ['approvals', branch?.id],
     enabled: Boolean(branch),
+    refetchInterval: 10_000,
     queryFn: () => api.get<Step[]>('/approvals/pending', { params: { branchId: branch?.id } }).then(result => result.data),
   });
 
@@ -43,13 +47,21 @@ function ApprovalCard({ step, refresh }: { step: Step; refresh: () => void }) {
     mutationFn: (action: 'APPROVED' | 'REJECTED') => api.post(`/approvals/${step.id}/decide`, {
       decision: action, gadgetsReviewed: step.requiresGadgetReview && reviewed,
     }),
-    onSuccess: refresh,
-    meta: { successToast: 'Approval decision saved.', errorToast: 'Could not save the approval decision.' },
+    onSuccess: (_response, action) => {
+      refresh();
+      toast(action === 'APPROVED' ? 'Visit approved.' : 'Visit rejected.', action === 'APPROVED' ? 'success' : 'error');
+    },
+    meta: { errorToast: 'Could not save the approval decision.' },
   });
 
-  return <Panel title={step.visitor} subtitle={`Host: ${step.host}`} icon={<SafetyCertificateOutlined />}>
+  return <Panel title={step.visitor} subtitle={`Host: ${step.host}`} icon={<SafetyCertificateOutlined />}
+    className={step.remindedAt ? 'approval-card--reminded' : undefined}
+    actions={step.remindedAt && <span className="approval-reminder-label" role="status" title={new Date(step.remindedAt).toLocaleString('en-IN')}>
+      <i aria-hidden="true" /> Gate reminder · Pending
+    </span>}>
     <p><strong>{step.meeting?.subject ?? step.category}</strong>{step.meeting?.agenda && <> · {step.meeting.agenda}</>}
       {step.meeting?.location && <> · {step.meeting.location}</>}</p>
+    <BookingSummary {...step} />
     <DeclaredGadgets gadgets={step.gadgets} />
     {step.requiresGadgetReview && <fieldset className="gadget-review"><legend>Confirm each gadget reviewed</legend>
       {step.gadgets?.map((gadget, index) => <label key={gadget.serialNumber}>

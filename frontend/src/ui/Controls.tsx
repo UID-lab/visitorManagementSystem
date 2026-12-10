@@ -2,6 +2,7 @@ import { CalendarOutlined, ClockCircleOutlined, DownOutlined } from '@ant-design
 import { ConfigProvider, DatePicker, Select, TimePicker } from 'antd';
 import dayjs from 'dayjs';
 import type { BranchOption } from '../lib/workspace';
+import { useTheme } from './Theme';
 import { Field } from './components';
 
 const theme = {
@@ -16,7 +17,15 @@ const theme = {
     DatePicker: { cellHoverBg: '#edf6f5', cellActiveWithRangeBg: '#dbf1ed', timeColumnHeight: 220, timeCellHeight: 38 },
   },
 };
+const darkTheme: typeof theme = {
+  token: { ...theme.token, colorPrimary: '#70d8cb', colorText: '#e7eef9', colorTextPlaceholder: '#afbed2', colorBorder: '#526783' },
+  components: {
+    Select: { ...theme.components.Select, optionActiveBg: '#23374d', optionSelectedBg: '#204946', optionSelectedColor: '#b9fff1' },
+    DatePicker: { ...theme.components.DatePicker, cellHoverBg: '#2b405a', cellActiveWithRangeBg: '#204946' },
+  },
+};
 const timeFormat = 'HH:mm';
+const popupHost = (trigger: HTMLElement) => trigger.closest<HTMLElement>('.field') ?? document.body;
 
 
 type Option = { label: string; value: string };
@@ -24,8 +33,9 @@ type Option = { label: string; value: string };
 export function WorkspaceSelect({ id, options, value, onChange, invalid, disabled }: {
   id: string; options: Option[]; value?: string; onChange: (value: string) => void; invalid?: boolean; disabled?: boolean;
 }) {
-  return <ConfigProvider theme={theme}><Select
-    id={id} className="workspace-control vms-select" popupClassName="vms-options" virtual={false} options={options} value={value || undefined}
+  const { dark } = useTheme();
+  return <ConfigProvider theme={dark ? darkTheme : theme}><Select
+    id={id} getPopupContainer={popupHost} className="workspace-control vms-select" popupClassName="vms-options" virtual={false} options={options} value={value || undefined}
     onChange={onChange} status={invalid ? 'error' : undefined} disabled={disabled} placeholder="Choose an option"
     suffixIcon={<DownOutlined className="vms-control-icon" aria-hidden="true" />}
     aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
@@ -35,8 +45,9 @@ export function WorkspaceSelect({ id, options, value, onChange, invalid, disable
 export function CalendarField({ id, value, onChange, invalid }: {
   id: string; value?: string; onChange: (value: string) => void; invalid?: boolean;
 }) {
-  return <ConfigProvider theme={theme}><DatePicker
-    id={id} className="workspace-control vms-picker" popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
+  const { dark } = useTheme();
+  return <ConfigProvider theme={dark ? darkTheme : theme}><DatePicker
+    id={id} getPopupContainer={popupHost} className="workspace-control vms-picker" popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
     suffixIcon={<CalendarOutlined className="vms-control-icon" aria-hidden="true" />}
     value={value ? dayjs(value) : null} onChange={selected => onChange(selected?.format('YYYY-MM-DD') ?? '')}
     status={invalid ? 'error' : undefined} aria-invalid={invalid || undefined}
@@ -47,8 +58,9 @@ export function CalendarField({ id, value, onChange, invalid }: {
 export function TimeField({ id, value, onChange, invalid }: {
   id: string; value?: string; onChange: (value: string) => void; invalid?: boolean;
 }) {
-  return <ConfigProvider theme={theme}><TimePicker
-    id={id} className="workspace-control vms-picker vms-time" popupClassName="vms-picker-menu vms-time-menu"
+  const { dark } = useTheme();
+  return <ConfigProvider theme={dark ? darkTheme : theme}><TimePicker
+    id={id} getPopupContainer={popupHost} className="workspace-control vms-picker vms-time" popupClassName="vms-picker-menu vms-time-menu"
     format={timeFormat} placeholder="HH:MM" showNow={false}
     value={value ? dayjs(`2000-01-01T${value}`) : null}
     onChange={selected => onChange(selected?.format(timeFormat) ?? '')}

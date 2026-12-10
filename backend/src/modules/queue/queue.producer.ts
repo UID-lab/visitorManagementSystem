@@ -6,7 +6,7 @@ import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
  * a type, and a compact payload. DLQs are configured on the queues (infra).
  */
 export type JobType =
-  | 'invite.send' | 'checkin.notify' | 'checkout.notify'
+  | 'invite.send' | 'checkin.notify' | 'checkout.notify' | 'approval.remind'
   | 'screening.run' | 'badge.render' | 'report.export'
   | 'retention.sweep' | 'overstay.mark' | 'webhook.emit';
 
@@ -37,6 +37,9 @@ export class QueueProducer {
     return this.send(this.notificationsUrl, 'checkin.notify', { visitId, hostUserId, visitorName, branchId });
   }
   enqueueCheckOutNotification(visitId: string) { return this.send(this.notificationsUrl, 'checkout.notify', { visitId }); }
+  enqueueApprovalReminder(visitId: string, stepId: string) {
+    return this.send(this.notificationsUrl, 'approval.remind', { visitId, stepId });
+  }
   enqueueScreening(visitId: string) { return this.send(this.jobsUrl, 'screening.run', { visitId }); }
   enqueueReport(job: object) { return this.send(this.jobsUrl, 'report.export', job, 0); }
   enqueueWebhook(event: string, payload: object) { return this.send(this.jobsUrl, 'webhook.emit', { event, payload }); }

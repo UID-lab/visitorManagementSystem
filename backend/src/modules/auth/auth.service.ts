@@ -102,8 +102,8 @@ export class AuthService {
     const hostBranches = all ? branches.map(branch => branch.id) : user.roles
       .filter(role => ROLE_PERMISSIONS[role.roleCode]?.includes('visit.walk_in'))
       .flatMap(role => role.branchId ? [role.branchId] : []);
-    const hosts: { id: string; name: string; branchId: string }[] = hostBranches.length ? await this.ds.query(
-      `SELECT DISTINCT u.id, u.full_name AS name, ur.branch_id AS branchId
+    const hosts: { id: string; name: string; branchId: string; employeeCode: string | null }[] = hostBranches.length ? await this.ds.query(
+      `SELECT DISTINCT u.id, u.full_name AS name, ur.branch_id AS branchId, u.employee_code AS employeeCode
        FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
        WHERE u.tenant_id=? AND u.is_active AND r.code='HOST' AND ur.branch_id IN (?)
        ORDER BY u.full_name`, [user.tenantId, hostBranches],
@@ -113,7 +113,7 @@ export class AuthService {
       permissions: all ? PERMISSION_CODES : [...new Set(user.roles.flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
       branches: branches.filter(branch => all || heldBranches.includes(branch.id)).map(branch => ({
         ...branch,
-        hosts: hosts.filter(host => host.branchId === branch.id).map(({ id, name }) => ({ value: id, label: name })),
+        hosts: hosts.filter(host => host.branchId === branch.id).map(({ id, name, employeeCode }) => ({ value: id, label: name, employeeCode })),
         permissions: all ? PERMISSION_CODES : [...new Set(user.roles.filter(role => role.branchId === branch.id)
           .flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
       })),

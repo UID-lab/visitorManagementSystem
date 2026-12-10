@@ -49,15 +49,19 @@ function operation(tag: string, summary: string, success: number, schema?: Schem
   } };
 }
 
+const vehicleNo = { ...str, maxLength: 24, description: 'Optional shared vehicle registration. Stored in uppercase.' };
+const companions = { ...arr(ref('Companion')), maxItems: 49, description: 'Additional group members. The primary visitor is the lead.' };
+const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companions), noOfPersons: { ...int, minimum: 1, maximum: 50 } };
 const counts = { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
 const schemas: Record<string, SchemaObject> = {
   Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
   Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,
     user: obj({ userId: str, tenantId: str, roles: arr(obj({ roleCode: str, branchId: nullable(str) })) }) }),
   Workspace: obj({ userId: str, permissions: arr(str), branches: arr(obj({ id: str, name: str,
-    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str })) })) }),
+    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
   Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' },
     email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
+  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+91[0-9]{10}$' } }, ['fullName']),
   Meeting: obj({ category, subject: { ...str, minLength: 2, maxLength: 120 },
     agenda: { ...str, minLength: 2, maxLength: 1000 }, location: { ...str, maxLength: 120 } }, ['category', 'subject', 'agenda']),
   Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
@@ -65,22 +69,29 @@ const schemas: Record<string, SchemaObject> = {
   VisitInput: obj({ branchId: str, hostUserId: str, hostEmployeeId: { ...str, maxLength: 32 },
     source: enums('PRE_REG', 'WALK_IN'), approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
     visitor: ref('Visitor'), meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
-    scheduledStart: date, scheduledEnd: date, noOfPersons: { ...int, minimum: 1, maximum: 50 },
+    scheduledStart: date, scheduledEnd: date, vehicleNo, companions,
+    noOfPersons: { ...booking.noOfPersons, description: 'Legacy count, used only when companions is omitted.' },
     meetingRoomId: str, notes: str, recurrenceRule: str,
   }, ['branchId', 'hostUserId', 'hostEmployeeId', 'visitor', 'meeting', 'scheduledStart', 'scheduledEnd']),
-  CreatedVisit: obj({ visit: obj({ id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
+  CreatedVisit: obj({ visit: obj({ ...booking, id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
     qrToken: { ...str, description: 'Signed pass token. Share with the visitor or authorised gate staff.' }, hostName: str, branchName: str }),
-  ApprovalStep: obj({ id: str, visitId: str, visitor: str, host: str, category,
+  ApprovalHistory: obj({ page: int, pageSize: int, total: int, approved: int, rejected: int, rows: arr(obj({
+    id: str, visitId: str, status: enums('APPROVED', 'REJECTED'), decidedAt: date, comment: nullable(str),
+    reviewer: nullable(str), visitor: str, company: nullable(str), host: str, division: nullable(str),
+    persons: int, vehicleNo: nullable(str), gadgets: arr(ref('Gadget')),
+  })) }),
+  ApprovalStep: obj({ ...booking, remindedAt: nullable(date), id: str, visitId: str, visitor: str, host: str, category,
     meeting: { type: 'object', nullable: true }, gadgets: nullable(arr(ref('Gadget'))), requiresGadgetReview: bool }),
+  ApprovalReminder: obj({ status: enums('QUEUED') }, ['status']),
   ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
-  PassReview: obj({ visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
+  PassReview: obj({ ...booking, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
     fields: arr(obj({ key: str, submitted: nullable(str), stored: nullable(str), match: nullable(bool) })),
     history: arr(obj({ id: str, status: state, purpose: category, scheduledStart: date, checkedInAt: nullable(date),
       checkedOutAt: nullable(date), division: nullable(str), host: str })),
     meeting: { type: 'object', nullable: true }, gadgets: arr(ref('Gadget')) }),
   GateResult: obj({ visitId: str, status: enums('CHECKED_IN', 'CHECKED_OUT'), badgeNo: nullable(str), badgeHtml: str,
     hostNotified: { ...bool, description: 'Notification was queued. SMTP delivery is asynchronous.' } }),
-  Presence: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: date, division: nullable(str), accounted: int }),
+  Presence: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: date, division: nullable(str), accounted: int, persons: int, company: nullable(str) }),
   Activity: obj({ ...counts, branch: obj({ id: str, name: str, tenantId: str }), from: str, to: str, timezone: str,
     byDay: arr(obj({ day: str, checkins: int })), byHour: arr(obj({ hour: str, checkins: int })),
     byDivision: arr(obj({ division: nullable(str), ...counts })) }),
@@ -100,7 +111,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       '1. Sign in under **Auth**, then paste the `accessToken` into **Authorize**.',
       '2. Register a visit and retain its visit ID and QR token. Resolve assigned approvals in order.',
       '3. Sign in as Security to review, check in, and check out. Inspect local emails in Mailpit.',
-      '4. Sign in as Branch Admin for branch activity, exports, and weekly reports.',
+      '4. Sign in as Branch Admin for branch activity, exports, and daily reports.',
       'Seed credentials in the examples apply to local development.',
     ].join('\n\n')).addBearerAuth().addServer('/', 'Current API host').build();
 
@@ -123,19 +134,30 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       '/v1/auth/logout': { post: operation('Auth', 'Revoke a refresh token', 201, undefined, { requestBody: tokenInput }) },
       '/v1/auth/me': { get: operation('Auth', 'Read workspace permissions, branches, gates and hosts', 200, 'Workspace') },
       '/v1/visits': { post: operation('Visits', 'Register a pre-booked visit or walk-in', 201, 'CreatedVisit', {
-        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Declared gadgets require branch approval.',
+        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval.',
         parameters: [idempotency], requestBody: body(ref('VisitInput'), {
           branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'PRE_REG',
           visitor: { fullName: 'Sample Visitor', phone: '+919000000111', email: 'visitor@example.com', division: 'Flight Test' },
           meeting: { category: 'MEETING', subject: 'Safety briefing', agenda: 'Review entry and equipment requirements', location: 'Hangar 2' },
           gadgets: [{ name: 'Laptop', serialNumber: 'EX-1234' }], scheduledStart: visitStart, scheduledEnd: visitEnd,
-          approvalPolicy: 'HOST_THEN_APPROVER',
+          approvalPolicy: 'HOST_THEN_APPROVER', vehicleNo: 'KA 01 AB 1234',
+          companions: [{ fullName: 'Sample Companion', phone: '+919000000112' }],
         }),
       }, [400, 401, 403, 409, 422, 429]) },
+      '/v1/approvals/history': { get: operation('Approvals', 'List recorded approval decisions', 200, 'ApprovalHistory', {
+        description: 'Requires visit.approve in the branch. Hosts and approvers see their own decisions, while administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and limited to 93 days.',
+        parameters: [{ ...branch, in: 'query' }, parameter('from', 'query', '2026-12-01'), parameter('to', 'query', '2026-12-10'),
+          parameter('status', 'query', 'APPROVED', false, enums('APPROVED', 'REJECTED')),
+          parameter('search', 'query', 'Sample Visitor', false), parameter('page', 'query', '1', false)],
+      }) },
       '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
         parameters: [{ ...branch, in: 'query' }],
         description: 'Requires visit.approve. Unresolved earlier steps block later steps.',
       }) },
+      '/v1/approvals/visits/{visitId}/remind': { post: operation('Approvals', 'Queue a reminder for the current visit reviewer', 202, 'ApprovalReminder', {
+        parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
+        description: 'Requires checkin.execute for the visit branch. Queues email for the assigned person or active reviewers in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.',
+      }, [401, 403, 404, 409, 429, 503]) },
       '/v1/approvals/{stepId}/decide': { post: operation('Approvals', 'Decide an assigned step', 200, 'ApprovalDecision', {
         parameters: [parameter('stepId', 'path', 'paste-step-id'), idempotency],
         requestBody: body(obj({ decision: enums('APPROVED', 'REJECTED'), comment: { ...str, maxLength: 500 }, gadgetsReviewed: bool }, ['decision']),
@@ -155,11 +177,16 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       '/v1/checkin/{visitId}/checkout': { post: operation('Check-in', 'Check out a visitor and clear presence', 200, 'GateResult', {
         parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
       }, [400, 401, 403, 409, 429]) },
+      '/v1/checkin/emergency/{branchId}/presence/{visitId}/accounted': { post: operation('Check-in', 'Update emergency roll-call for a present booking', 200, obj({ accounted: bool }), {
+        description: 'Requires branch.emergency.set in the visit branch. One mark applies to the complete booking.',
+        parameters: [branch, parameter('visitId', 'path', 'paste-visit-id'), idempotency],
+        requestBody: body(obj({ accounted: bool }, ['accounted']), { accounted: true }),
+      }, [400, 401, 403, 409, 429]) },
       '/v1/checkin/emergency/{branchId}/presence': { get: operation('Check-in', 'List current branch presence', 200, arr(ref('Presence')), { parameters: [branch, division] }) },
       '/v1/reports/branches/{branchId}/activity': { get: activity('Read branch activity') },
       '/v1/reports/branches/{branchId}/activity.csv': { get: activity('Download branch activity as CSV', 'text/csv') },
       '/v1/reports/branches/{branchId}/activity.pdf': { get: activity('Download branch activity as PDF', 'application/pdf') },
-      '/v1/reports/branches/{branchId}/weekly/send': { post: operation('Reports', 'Send the weekly branch report', 200,
+      '/v1/reports/branches/{branchId}/daily/send': { post: operation('Reports', 'Send the daily report for your role', 200,
         obj({ sent: bool, recipientCount: int, reason: str }, ['sent']),
         { parameters: [branch, idempotency], description: 'Requires report.send. Delivery uses the configured SMTP relay.' },
         [400, 401, 403, 404, 429, 503]) },

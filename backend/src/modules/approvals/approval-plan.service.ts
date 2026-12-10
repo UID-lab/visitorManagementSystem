@@ -28,7 +28,7 @@ import { ScreeningOutcome } from '../visitors/screening.service';
 export class ApprovalPlanService {
   async build(visit: Visit, visitor: Visitor, screen: ScreeningOutcome, manager: EntityManager): Promise<{ autoApproved: boolean; steps: ApprovalStepEntity[] }> {
     const rule = await this.matchRule(visit, visitor);
-    if (rule === 'AUTO_APPROVE') return { autoApproved: true, steps: [] };
+    if (visit.source !== 'WALK_IN' && rule === 'AUTO_APPROVE') return { autoApproved: true, steps: [] };
     if (rule === 'REQUIRE_APPROVER' && !visit.approvalPolicy) visit.approvalPolicy = 'HOST_THEN_APPROVER';
 
     // HOST_ONLY: the host creating the invite IS the approval (no step is

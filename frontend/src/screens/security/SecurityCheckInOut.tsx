@@ -41,7 +41,7 @@ export function SecurityCheckInOut() {
   const preview = useMutation({
     meta: { successToast: 'Pass decoded. Review before entry.', errorToast: 'Pass could not be validated.' },
     mutationFn: (qrToken: string) => api.post<Review>('/checkin/qr/review', { qrToken }).then(({ data }) => ({ token: qrToken, review: data })),
-    onMutate: () => { setError(''); setResult(null); setReviewed(null); },
+    onMutate: () => { setError(''); setResult(null); setReviewed(null); reminder.reset(); },
     onSuccess: (value) => {
       if (value.review.branchId !== branch?.id) {
         setError(`This pass belongs to ${value.review.branch}. Select its branch to review it.`);
@@ -59,6 +59,11 @@ export function SecurityCheckInOut() {
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.code ?? 'SCAN_FAILED' : 'SCAN_FAILED'),
   });
 
+  const reminder = useMutation({
+    mutationFn: (visitId: string) => api.post(`/approvals/visits/${visitId}/remind`),
+    meta: { successToast: 'Approval reminder queued.', errorToast: 'Could not queue the approval reminder.' },
+  });
+
   const checkout = useMutation({
     meta: { successToast: 'Visitor checked out.', errorToast: 'Checkout failed.' },
     mutationFn: (visitId: string) => api.post(`/checkin/${visitId}/checkout`),
@@ -74,40 +79,73 @@ export function SecurityCheckInOut() {
   }, []);
 
   const startScanner = async () => {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setError('Camera requires HTTPS or localhost. You can paste a QR token here.');
+      return;
+    }
+    if (scannerRef.current) return;
     const scanner = new Html5Qrcode('scanner');
     scannerRef.current = scanner;
     setCamera('starting');
+    setError('');
+    let decodedToken: string | undefined;
+    let running = false;
+    const reviewDecoded = async () => {
+      if (scannerRef.current !== scanner || !decodedToken) return;
+      scannerRef.current = null;
+      try { await scanner.stop(); } catch { /* Review the pass even if cleanup fails. */ }
+      setCamera('idle');
+      preview.mutate(decodedToken);
+    };
+    const start = (camera: string | MediaTrackConstraints) => scanner.start(camera, {
+      fps: 10, qrbox: (width, height) => {
+        const size = Math.floor(Math.min(width, height) * 0.68);
+        return { width: size, height: size };
+      },
+    }, (decoded) => {
+      if (scannerRef.current !== scanner || decodedToken) return;
+      // Some cameras can decode the initial frame before start() has resolved.
+      decodedToken = decoded;
+      if (running) void reviewDecoded();
+    }, () => {});
     try {
-      await scanner.start({
-        facingMode: 'environment',
-      }, {
-        fps: 10,
-        qrbox: (width, height) => {
-          const size = Math.floor(Math.min(width, height) * 0.68);
-          return { width: size, height: size };
-        },
-      }, async (decoded) => {
+      try {
+        await start({ facingMode: 'environment' });
+      } catch (error) {
         if (scannerRef.current !== scanner) return;
-        scannerRef.current = null;
-        await scanner.stop();
-        setCamera('idle');
-        preview.mutate(decoded);
-      }, () => {});
-      if (scannerRef.current === scanner) setCamera('active');
-      else await scanner.stop();
-    } catch {
+        if (/NotAllowed|Permission|SecurityError/i.test(String(error))) throw error;
+        const [fallback] = await Html5Qrcode.getCameras();
+        if (!fallback || scannerRef.current !== scanner) throw error;
+        await start(fallback.id);
+      }
+      running = true;
+      if (scannerRef.current === scanner) {
+        if (decodedToken) await reviewDecoded();
+        else setCamera('active');
+      } else if (scanner.getState() === Html5QrcodeScannerState.SCANNING) await scanner.stop();
+    } catch (error) {
       if (scannerRef.current !== scanner) return;
       scannerRef.current = null;
       setCamera('idle');
-      setError('Camera unavailable. Paste the QR token instead.');
+      setError(/NotAllowed|Permission|SecurityError/i.test(String(error))
+        ? 'Camera access was denied. Allow camera access in your browser, then try again.'
+        : 'Could not open a camera. Close other apps using it or paste the QR token.');
     }
+  };
+
+  const stopScanner = async () => {
+    const scanner = scannerRef.current;
+    if (!scanner) return;
+    scannerRef.current = null;
+    await scanner.stop().catch(() => undefined);
+    setCamera('idle');
   };
 
   return (
     <>
       <PageHeader title="Gate operations" description={branch ? `${branch.name} gate` : 'No gate assigned'} />
       <div className="branch-control"><BranchField id="gate-branch" branches={branches} value={branch?.id ?? ''} onChange={id => {
-        setSelectedBranch(id); setReviewed(null); setResult(null); setError('');
+        setSelectedBranch(id); setReviewed(null); setResult(null); setError(''); reminder.reset();
       }} /></div>
       <div className="gate-layout">
         <Panel title="Visitor check-in" subtitle="Scan a visitor’s pass or enter its QR token." icon={<QrcodeOutlined />}>
@@ -122,6 +160,7 @@ export function SecurityCheckInOut() {
               </div>
             )}
           </div>
+          {camera === 'active' && <button type="button" className="button button--secondary camera-stop" onClick={() => void stopScanner()}>Stop camera</button>}
           <form className="token-form" aria-busy={preview.isPending || doCheckIn.isPending} onSubmit={(event) => { event.preventDefault(); preview.mutate(token.trim()); }}>
             <Field id="gate-token" label="QR token">
               <input id="gate-token" placeholder="Paste token" value={token} onChange={(event) => setToken(event.target.value)} required />
@@ -157,7 +196,18 @@ export function SecurityCheckInOut() {
         </Panel>
       </div>
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
-        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} /></div>}
+        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} />
+        {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
+          subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
+          <button type="button" className="button button--secondary" disabled={reminder.isPending || reminder.isSuccess}
+            onClick={() => reminder.mutate(reviewed.review.visitId)}>
+            {reminder.isPending ? 'Queueing reminder…' : 'Trigger approval reminder'}
+          </button>
+          {reminder.isSuccess && <p role="status">Reminder queued. Review the pass again after the approval is recorded.</p>}
+          {reminder.isError && <Callout tone="error">{axios.isAxiosError(reminder.error)
+            ? reminder.error.response?.data?.message ?? 'Could not queue the reminder.' : 'Could not queue the reminder.'}</Callout>}
+        </Panel>}
+      </div>}
     </>
   );
 }

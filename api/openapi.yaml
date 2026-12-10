@@ -17,7 +17,7 @@ info:
     3. Sign in as Security to review, check in, and check out. Inspect local emails in Mailpit.
 
 
-    4. Sign in as Branch Admin for branch activity, exports, and weekly reports.
+    4. Sign in as Branch Admin for branch activity, exports, and daily reports.
 
 
     Seed credentials in the examples apply to local development.'
@@ -133,9 +133,13 @@ components:
                       type: string
                     label:
                       type: string
+                    employeeCode:
+                      type: string
+                      nullable: true
                   required:
                   - value
                   - label
+                  - employeeCode
             required:
             - id
             - name
@@ -168,6 +172,18 @@ components:
       required:
       - fullName
       - phone
+    Companion:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        phone:
+          type: string
+          pattern: ^\+91[0-9]{10}$
+      required:
+      - fullName
     Meeting:
       type: object
       properties:
@@ -248,10 +264,21 @@ components:
         scheduledEnd:
           type: string
           format: date-time
+        vehicleNo:
+          type: string
+          maxLength: 24
+          description: Optional shared vehicle registration. Stored in uppercase.
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Companion'
+          maxItems: 49
+          description: Additional group members. The primary visitor is the lead.
         noOfPersons:
           type: integer
           minimum: 1
           maximum: 50
+          description: Legacy count, used only when companions is omitted.
         meetingRoomId:
           type: string
         notes:
@@ -272,6 +299,22 @@ components:
         visit:
           type: object
           properties:
+            vehicleNo:
+              type: string
+              maxLength: 24
+              description: Optional shared vehicle registration. Stored in uppercase.
+              nullable: true
+            companions:
+              type: array
+              items:
+                $ref: '#/components/schemas/Companion'
+              maxItems: 49
+              description: Additional group members. The primary visitor is the lead.
+              nullable: true
+            noOfPersons:
+              type: integer
+              minimum: 1
+              maximum: 50
             id:
               type: string
             branchId:
@@ -303,6 +346,9 @@ components:
               type: string
               format: date-time
           required:
+          - vehicleNo
+          - companions
+          - noOfPersons
           - id
           - branchId
           - status
@@ -321,9 +367,111 @@ components:
       - qrToken
       - hostName
       - branchName
+    ApprovalHistory:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 0
+        pageSize:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        approved:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              visitId:
+                type: string
+              status:
+                type: string
+                enum:
+                - APPROVED
+                - REJECTED
+              decidedAt:
+                type: string
+                format: date-time
+              comment:
+                type: string
+                nullable: true
+              reviewer:
+                type: string
+                nullable: true
+              visitor:
+                type: string
+              company:
+                type: string
+                nullable: true
+              host:
+                type: string
+              division:
+                type: string
+                nullable: true
+              persons:
+                type: integer
+                minimum: 0
+              vehicleNo:
+                type: string
+                nullable: true
+              gadgets:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Gadget'
+            required:
+            - id
+            - visitId
+            - status
+            - decidedAt
+            - comment
+            - reviewer
+            - visitor
+            - company
+            - host
+            - division
+            - persons
+            - vehicleNo
+            - gadgets
+      required:
+      - page
+      - pageSize
+      - total
+      - approved
+      - rejected
+      - rows
     ApprovalStep:
       type: object
       properties:
+        vehicleNo:
+          type: string
+          maxLength: 24
+          description: Optional shared vehicle registration. Stored in uppercase.
+          nullable: true
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Companion'
+          maxItems: 49
+          description: Additional group members. The primary visitor is the lead.
+          nullable: true
+        noOfPersons:
+          type: integer
+          minimum: 1
+          maximum: 50
+        remindedAt:
+          type: string
+          format: date-time
+          nullable: true
         id:
           type: string
         visitId:
@@ -352,6 +500,10 @@ components:
         requiresGadgetReview:
           type: boolean
       required:
+      - vehicleNo
+      - companions
+      - noOfPersons
+      - remindedAt
       - id
       - visitId
       - visitor
@@ -360,6 +512,15 @@ components:
       - meeting
       - gadgets
       - requiresGadgetReview
+    ApprovalReminder:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - QUEUED
+      required:
+      - status
     ApprovalDecision:
       type: object
       properties:
@@ -378,6 +539,22 @@ components:
     PassReview:
       type: object
       properties:
+        vehicleNo:
+          type: string
+          maxLength: 24
+          description: Optional shared vehicle registration. Stored in uppercase.
+          nullable: true
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Companion'
+          maxItems: 49
+          description: Additional group members. The primary visitor is the lead.
+          nullable: true
+        noOfPersons:
+          type: integer
+          minimum: 1
+          maximum: 50
         visitId:
           type: string
         status:
@@ -484,6 +661,9 @@ components:
           items:
             $ref: '#/components/schemas/Gadget'
       required:
+      - vehicleNo
+      - companions
+      - noOfPersons
       - visitId
       - status
       - branch
@@ -540,6 +720,12 @@ components:
         accounted:
           type: integer
           minimum: 0
+        persons:
+          type: integer
+          minimum: 0
+        company:
+          type: string
+          nullable: true
       required:
       - visit_id
       - visitor_name
@@ -548,6 +734,8 @@ components:
       - since
       - division
       - accounted
+      - persons
+      - company
     Activity:
       type: object
       properties:
@@ -920,7 +1108,8 @@ paths:
       - Visits
       summary: Register a pre-booked visit or walk-in
       description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The
-        employee ID must match the selected host. Declared gadgets require branch approval.
+        employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch
+        approval.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -954,6 +1143,10 @@ paths:
               scheduledStart: '2026-12-09T10:00:00.000Z'
               scheduledEnd: '2026-12-09T11:00:00.000Z'
               approvalPolicy: HOST_THEN_APPROVER
+              vehicleNo: KA 01 AB 1234
+              companions:
+              - fullName: Sample Companion
+                phone: '+919000000112'
       responses:
         '201':
           description: Successful response
@@ -1006,6 +1199,97 @@ paths:
               example:
                 code: IDEMPOTENCY_KEY_REUSED
                 message: Invalid visit data or a key used with a different payload
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/approvals/history:
+    get:
+      tags:
+      - Approvals
+      summary: List recorded approval decisions
+      description: Requires visit.approve in the branch. Hosts and approvers see their own decisions, while
+        administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and
+        limited to 93 days.
+      parameters:
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+        example: '2026-12-01'
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+        example: '2026-12-10'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - APPROVED
+          - REJECTED
+        example: APPROVED
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        example: Sample Visitor
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: string
+        example: '1'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalHistory'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
         '429':
           description: Too many requests
           content:
@@ -1073,6 +1357,86 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/approvals/visits/{visitId}/remind:
+    post:
+      tags:
+      - Approvals
+      summary: Queue a reminder for the current visit reviewer
+      parameters:
+      - name: visitId
+        in: path
+        required: true
+        schema:
+          type: string
+        example: paste-visit-id
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      description: Requires checkin.execute for the visit branch. Queues email for the assigned person or active
+        reviewers in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalReminder'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+        '503':
+          description: A required service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SERVICE_UNAVAILABLE
+                message: A required service is unavailable
   /v1/approvals/{stepId}/decide:
     post:
       tags:
@@ -1493,6 +1857,100 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/checkin/emergency/{branchId}/presence/{visitId}/accounted:
+    post:
+      tags:
+      - Check-in
+      summary: Update emergency roll-call for a present booking
+      description: Requires branch.emergency.set in the visit branch. One mark applies to the complete booking.
+      parameters:
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      - name: visitId
+        in: path
+        required: true
+        schema:
+          type: string
+        example: paste-visit-id
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accounted:
+                  type: boolean
+              required:
+              - accounted
+            example:
+              accounted: true
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accounted:
+                    type: boolean
+                required:
+                - accounted
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
   /v1/checkin/emergency/{branchId}/presence:
     get:
       tags:
@@ -1820,11 +2278,11 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
-  /v1/reports/branches/{branchId}/weekly/send:
+  /v1/reports/branches/{branchId}/daily/send:
     post:
       tags:
       - Reports
-      summary: Send the weekly branch report
+      summary: Send the daily report for your role
       parameters:
       - name: branchId
         in: path

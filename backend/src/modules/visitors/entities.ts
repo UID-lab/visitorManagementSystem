@@ -41,6 +41,8 @@ export class Visit {
   @Column('varchar', { name: 'badge_no', length: 24, nullable: true }) badgeNo?: string;
   @Column('char', { name: 'group_id', length: 36, nullable: true }) groupId?: string;
   @Column('varchar', { name: 'recurrence_rule', length: 255, nullable: true }) recurrenceRule?: string;
+  @Column('varchar', { name: 'vehicle_no', length: 24, nullable: true }) vehicleNo?: string;
+  @Column('json', { name: 'group_companions', nullable: true }) companions?: { fullName: string; phone?: string }[];
   @Column('smallint', { name: 'no_of_persons', default: 1 }) noOfPersons!: number;
   @Column('enum', { name: 'approval_policy', enum: ['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'], default: 'HOST_ONLY' }) approvalPolicy!: string;
   @Column('datetime', { name: 'nda_signed_at', nullable: true }) ndaSignedAt?: Date;

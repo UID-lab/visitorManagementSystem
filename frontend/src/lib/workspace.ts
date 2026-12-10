@@ -5,7 +5,7 @@ export interface BranchOption {
   id: string;
   name: string;
   gateId: string | null;
-  hosts: { label: string; value: string }[];
+  hosts: { label: string; value: string; employeeCode?: string | null }[];
   permissions: string[];
 }
 

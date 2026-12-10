@@ -22,7 +22,7 @@ api.interceptors.response.use(undefined, async (err) => {
       const { data } = await axios.post('/v1/auth/refresh', { refreshToken: rt });
       localStorage.setItem('at', data.accessToken);
       localStorage.setItem('rt', data.refreshToken);
-    })().catch(() => { localStorage.clear(); location.href = '/login'; }).finally(() => { refreshing = null; });
+    })().catch(() => { ['at', 'rt', 'user'].forEach(key => localStorage.removeItem(key)); location.href = '/login'; }).finally(() => { refreshing = null; });
     await refreshing;
     return api(err.config);
   }

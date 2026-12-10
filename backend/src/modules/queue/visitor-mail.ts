@@ -1,13 +1,28 @@
+import { reminderRecipients } from '../approvals/pending-step';
 import { createTransport } from 'nodemailer';
 import type { DataSource } from 'typeorm';
 
-type MailJob = 'invite.send' | 'checkin.notify' | 'checkout.notify';
+type MailJob = 'invite.send' | 'checkin.notify' | 'checkout.notify' | 'approval.remind';
 
 export function createVisitorMailer(db: DataSource, smtp: string) {
   const transport = createTransport({ url: smtp, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
   const from = process.env.VISITOR_MAIL_FROM || 'visitors@hal.example.com';
 
-  return async (kind: MailJob, payload: { visitId: string; qrToken?: string }, eventId: string) => {
+  return async (kind: MailJob, payload: { visitId: string; qrToken?: string; stepId?: string }, eventId: string) => {
+    if (kind === 'approval.remind') {
+      if (!payload.stepId) return;
+      const recipients: { email: string; visitor: string; branch: string }[] =
+        await db.query(reminderRecipients, [payload.stepId, payload.visitId]);
+      for (const { email, visitor, branch } of recipients) {
+        await transport.sendMail({
+          from, to: email, messageId: `<${eventId}@hal-vms>`,
+          subject: 'HAL visitor approval reminder',
+          text: `${visitor} is awaiting your approval at ${branch}. Open Visit approvals to review the request.
+Visit reference: ${payload.visitId}`,
+        });
+      }
+      return;
+    }
     const [visit] = await db.query(
       `SELECT v.status, vi.full_name AS visitor, vi.email AS visitorEmail, u.email AS hostEmail, b.name AS branch
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id

@@ -4,6 +4,7 @@ import { ArrowRightOutlined, LockOutlined, MailOutlined } from '@ant-design/icon
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '../ui/Toast';
+import { ThemeToggle } from '../ui/Theme';
 import { Brand, Callout } from '../ui/components';
 
 export function Login() {
@@ -48,6 +49,7 @@ export function Login() {
         <p>Visitor operations</p>
       </div>
       <div className="sign-in-main">
+        <ThemeToggle />
         <div className="sign-in-mobile-brand"><Brand /></div>
         <div className="sign-in-content">
           <h1>Sign in to HAL Visitor Management</h1>

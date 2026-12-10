@@ -4,13 +4,13 @@
 
 ### What happens to a visitor
 
-A host can register a visitor ahead of time, or reception can register a walk-in. Both flows save a visitor identity and a separate visit, which holds the branch, host, planned time, and status. The default `HOST_ONLY` policy treats registration as approval and creates an `INVITED` visit. A visitor gets a signed QR code from the person who registered them. The worker emails approved passes and sends host arrival and departure messages via SMTP. Read the [visitor-entry guide](visitor-entry.md) for employee ID validation, structured meeting details, and gadget approval. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Approval plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Worker](../backend/src/modules/queue/worker.main.ts)
+A host can register a visitor ahead of time, or reception can register a walk-in. Both flows save a visitor identity and a separate visit, which holds the branch, host, planned time, and status. For pre-registration, the default `HOST_ONLY` policy treats registration as approval and creates an `INVITED` visit. Walk-ins require a recorded branch approver decision. A visitor gets a signed QR code from the person who registered them. The worker emails approved passes and sends host arrival and departure messages via SMTP. Read the [visitor-entry guide](visitor-entry.md) for employee ID validation, structured meeting details, group booking, vehicle number, gadget approval, and gate reminders. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Approval plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Worker](../backend/src/modules/queue/worker.main.ts)
 
-At the gate, Security scans or pastes the QR. The API verifies it, checks the visit and gate, and records the arrival. The screen shows a printable badge. **Presence** is the database record that says the visitor is currently inside. At checkout the API records the departure and deletes the presence row. The Bengaluru presence screen polls this list. **Muster**, also called evacuation roll-call, means marking visitors accounted for after an evacuation. That marking workflow is missing. [Gate service](../backend/src/modules/checkin/checkin.service.ts) · [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx) · [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
+At the gate, Security scans or pastes the QR. The API verifies it, checks the visit and gate, and records the arrival. The screen shows a printable badge. **Presence** is the database record that says the visitor is currently inside. At checkout the API records the departure and deletes the presence row. The Bengaluru presence screen polls this list. **Muster**, also called evacuation roll-call, means marking visitors accounted for after an evacuation. Authorised security and admin staff can mark the full booking accounted for. The API persists the mark on the presence row until checkout. [Gate service](../backend/src/modules/checkin/checkin.service.ts) · [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx) · [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
 
 ### System context
 
-Amazon Simple Email Service (SES) is the planned email provider. Amazon Simple Notification Service (SNS) is the planned SMS provider. Amazon Simple Storage Service (S3) stores objects such as documents. Single sign-on (SSO) means signing in through an identity provider. The application currently uses its local login. [Worker](../backend/src/modules/queue/worker.main.ts) · [Storage](../backend/src/modules/storage/storage.service.ts) · [Auth controller](../backend/src/modules/auth/auth.controller.ts) · [OpenAPI draft](../api/openapi.yaml)
+Amazon Simple Email Service (SES) is the planned email provider. Amazon Simple Notification Service (SNS) is the planned SMS provider. Amazon Simple Storage Service (S3) stores objects such as documents. Single sign-on (SSO) means signing in through an identity provider. The application currently uses its local login. [Worker](../backend/src/modules/queue/worker.main.ts) · [Storage](../backend/src/modules/storage/storage.service.ts) · [Auth controller](../backend/src/modules/auth/auth.controller.ts) · [OpenAPI snapshot](../api/openapi.yaml)
 
 ```mermaid
 flowchart LR
@@ -189,7 +189,7 @@ sequenceDiagram
   D-->>A: User and branch roles
 ```
 
-**Failures and security.** The login lookup requires an active account; refresh only checks that the user still exists. A DB outage blocks these lookups. Role-assignment and SSO admin endpoints are absent. **Status:** representative module; staff data and auth queries implemented. [Auth service](../backend/src/modules/auth/auth.service.ts) · [OpenAPI draft](../api/openapi.yaml)
+**Failures and security.** The login lookup requires an active account; refresh only checks that the user still exists. A DB outage blocks these lookups. Role-assignment and SSO admin endpoints are absent. **Status:** representative module; staff data and auth queries implemented. [Auth service](../backend/src/modules/auth/auth.service.ts) · [OpenAPI snapshot](../api/openapi.yaml)
 
 ### Branches
 
@@ -236,9 +236,9 @@ sequenceDiagram
 
 ### Visits
 
-**Purpose.** A visit schedules one visitor with a host at a branch. The service chooses the starting status, signs a QR token, and publishes queue messages.
+**Purpose.** A visit schedules a lead visitor and any companions with a host at a branch. The service chooses the starting status, signs a QR token, and publishes queue messages.
 
-**Files/data.** [visits.service.ts](../backend/src/modules/visitors/visits.service.ts) implements creation and signing. [visitors.controller.ts](../backend/src/modules/visitors/visitors.controller.ts) exposes the routes. [entities.ts](../backend/src/modules/visitors/entities.ts) maps `visits` with `visitor_id`, `host_user_id`, `branch_id`, `source`, schedule, status, and approval policy. [Schema](../db/schema.sql)
+**Files/data.** [visits.service.ts](../backend/src/modules/visitors/visits.service.ts) implements creation and signing. [visitors.controller.ts](../backend/src/modules/visitors/visitors.controller.ts) exposes the routes. [entities.ts](../backend/src/modules/visitors/entities.ts) maps `visits` with `visitor_id`, `host_user_id`, `branch_id`, `source`, schedule, status, approval policy, vehicle number, and companion roster. [Schema](../db/schema.sql)
 
 | Method and path | Permission | Behavior |
 | --- | --- | --- |
@@ -287,18 +287,20 @@ flowchart LR
 
 **Purpose.** An approval plan describes which decisions a visit needs. A decision updates one step and may update the visit.
 
-**Files/data/endpoints.** [approvals.module.ts](../backend/src/modules/approvals/approvals.module.ts) wires [approval-plan.service.ts](../backend/src/modules/approvals/approval-plan.service.ts), [approvals.service.ts](../backend/src/modules/approvals/approvals.service.ts), and [approvals.controller.ts](../backend/src/modules/approvals/approvals.controller.ts). `approval_steps` includes `seq`, `approver_user_id`, `approver_role`, and `status`. `auto_approve_rules` stores intended matching criteria. [Schema](../db/schema.sql)
+**Files/data/endpoints.** [approvals.module.ts](../backend/src/modules/approvals/approvals.module.ts) wires [approval-plan.service.ts](../backend/src/modules/approvals/approval-plan.service.ts), [approvals.service.ts](../backend/src/modules/approvals/approvals.service.ts), and [approvals.controller.ts](../backend/src/modules/approvals/approvals.controller.ts). `approval_steps` includes `seq`, `approver_user_id`, `approver_role`, `status`, and `reminded_at`. `auto_approve_rules` stores intended matching criteria. [Schema](../db/schema.sql)
 
 | Method and path | Permission | Behavior |
 | --- | --- | --- |
 | GET `/v1/approvals/pending` | `visit.approve` | Returns actionable pending steps assigned to this reviewer at the selected branch. |
+| POST `/v1/approvals/visits/:visitId/remind` | `checkin.execute` | Queues email for the current step and marks the card in this branch. |
+| GET `/v1/approvals/history` | `visit.approve` | Returns reviewer-scoped recorded decisions by branch and date. |
 | POST `/v1/approvals/:stepId/decide` | `visit.approve` | Locks a step and writes a decision. |
 
 [Approval controller](../backend/src/modules/approvals/approvals.controller.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts)
 
 1. `build()` calls `matchRule()`, which always returns `NONE`. It saves zero steps for `HOST_ONLY`, one role step for `APPROVER_ONLY`, and an assigned host step plus a role step for `HOST_THEN_APPROVER`.
 2. `decide()` locks the step and visit, verifies assignment and order, and requires the branch reviewer to confirm any declared gadgets. The last approved step grants entry.
-3. Approval escalation is outside the current workflow. [Plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts) · [Schema](../db/schema.sql)
+3. Gate staff can call `remind()` for the current step. The worker checks that the step is still actionable, then emails its assignee or eligible branch role. Scheduled escalation remains outside the current workflow. [Plan](../backend/src/modules/approvals/approval-plan.service.ts) · [Decision service](../backend/src/modules/approvals/approvals.service.ts) · [Schema](../db/schema.sql)
 
 ```mermaid
 sequenceDiagram
@@ -402,7 +404,7 @@ sequenceDiagram
   Q-->>W: Batch
   W->>R: Check processed event key
   opt New ID
-    W->>M: Send invitation or host message
+    W->>M: Send invitation, gate notification or approval reminder
     W->>R: Save event ID with expiry
   end
   alt Success
@@ -439,7 +441,7 @@ sequenceDiagram
 
 **Purpose.** The storage service provides low-level operations for visitor files. A presigned URL is a short-lived link that lets a holder read one object without their own AWS credentials.
 
-**Files/data/endpoints.** [storage.module.ts](../backend/src/modules/storage/storage.module.ts) exports [storage.service.ts](../backend/src/modules/storage/storage.service.ts). SQL `documents` stores owner kind and ID, object key, checksum, and expiry. The storage methods do not write that table. The photo route is a stub and the ID-proof and document-link routes exist only in the OpenAPI draft. [Schema](../db/schema.sql) · [Visit controller](../backend/src/modules/visitors/visitors.controller.ts) · [OpenAPI](../api/openapi.yaml)
+**Files/data/endpoints.** [storage.module.ts](../backend/src/modules/storage/storage.module.ts) exports [storage.service.ts](../backend/src/modules/storage/storage.service.ts). SQL `documents` stores owner kind and ID, object key, checksum, and expiry. The storage methods do not write that table. The photo route is a stub. ID-proof and document-link routes are unavailable. [Schema](../db/schema.sql) · [Visit controller](../backend/src/modules/visitors/visitors.controller.ts) · [OpenAPI](../api/openapi.yaml)
 
 1. `uploadDocument()` checks bytes and the declared MIME type, which is the file type supplied by the caller.
 2. It uses `PutObject` with a generated key, a checksum, and KMS encryption. `signedReadUrl()` defaults to 300 seconds. `delete()` removes the object by key. [Storage service](../backend/src/modules/storage/storage.service.ts)
@@ -576,7 +578,7 @@ Index purposes describe the SQL design. Several related readers, including repor
 
 ## Part 3 — Frontend
 
-[main.tsx](../frontend/src/main.tsx) mounts [App.tsx](../frontend/src/App.tsx). `App` wraps the routes in React Query's provider, which caches requests and can retry or poll them, and in React Router. `screens/` holds page components; [lib/api.ts](../frontend/src/lib/api.ts) is the shared Axios HTTP client. The home route checks for a local access token; the screen routes themselves have no role wrappers. [Login.tsx](../frontend/src/screens/Login.tsx) calls `POST /v1/auth/login`, stores the pair and user in browser local storage, and navigates home. [NGINX config](../frontend/nginx.conf) serves the same HTML for frontend routes.
+[main.tsx](../frontend/src/main.tsx) mounts [App.tsx](../frontend/src/App.tsx). `App` wraps the routes in React Query's provider, which caches requests and can retry or poll them, and in React Router. `screens/` holds page components; [lib/api.ts](../frontend/src/lib/api.ts) is the shared Axios HTTP client. The workspace checks for a local access token and uses branch-scoped permissions for screen access and navigation. [Login.tsx](../frontend/src/screens/Login.tsx) calls `POST /v1/auth/login`, stores the pair and user in browser local storage, and navigates home. [NGINX config](../frontend/nginx.conf) serves the same HTML for frontend routes.
 
 | Route | Component |
 | --- | --- |
@@ -585,42 +587,49 @@ Index purposes describe the SQL design. Several related readers, including repor
 | `/host/pre-register` | `HostPreRegistration` |
 | `/security/checkin` | `SecurityCheckInOut` |
 | `/emergency/rollcall` | `EmergencyRollCall` |
+| `/approvals` | `Approvals` |
 | `/admin/dashboard` | `AdminDashboard` |
 
 [Routes](../frontend/src/App.tsx)
 
 ### Walk-in
 
-`WalkInRegistration → form → QRCodeSVG on success`. React Hook Form manages input state. Zod applies runtime form rules through its resolver. One React Query mutation posts `/v1/visits` with `WALK_IN`, the entered branch and host, and a four-hour window. No photo, proof, or OTP request is made. [Walk-in screen](../frontend/src/screens/reception/WalkInRegistration.tsx)
+`WalkInRegistration → BookingPanel and EntryDetailsFields → ReviewBooking → PassSummary`. React Hook Form and Zod validate the lead fields. A branch-scoped host selection from `GET /v1/auth/me` supplies the read-only employee ID. Confirmation posts `WALK_IN` to `/v1/visits` with a four-hour window. Photo, ID proof and OTP are unavailable in this flow. [Walk-in screen](../frontend/src/screens/reception/WalkInRegistration.tsx)
 
 ```mermaid
 flowchart LR
   A["Enter visitor, branch and host"] --> B{"Valid form"}
-  B -->|yes| C["Create WALK_IN"]
+  B -->|yes| R["Review details"]
   B -->|no| A
+  R -->|Back to edit| A
+  R -->|Confirm| C["Create WALK_IN"]
   C --> D["Show signed QR or error"]
 ```
 
 ### Pre-registration
 
-`HostPreRegistration → form → QRCodeSVG on success`. React Hook Form and Zod handle identity, purpose, schedule, and policy input. The host ID comes from local storage. One React Query mutation posts `/v1/visits` with `PRE_REG`. The room selector is disabled. The successful screen asks the host to share the QR. [Host screen](../frontend/src/screens/host/HostPreRegistration.tsx)
+`HostPreRegistration → BookingPanel and visit settings → ReviewBooking → PassSummary`. React Hook Form and Zod handle identity, purpose, schedule, and policy input. The account ID comes from workspace access or the selected host for staff with walk-in permission. Confirmation posts `PRE_REG` to `/v1/visits`. The room selector is disabled. [Host screen](../frontend/src/screens/host/HostPreRegistration.tsx)
 
 ```mermaid
 flowchart LR
   A["Enter visitor and time window"] --> B["Choose policy"]
-  B --> C["Create PRE_REG"]
+  B --> R["Review details"]
+  R -->|Back to edit| A
+  R -->|Confirm| C["Create PRE_REG"]
   C --> D["Share QR manually or review error"]
 ```
 
 ### Gate scanner
 
-`SecurityCheckInOut → scanner or token form → badge and presence table`. A React Query read fetches `GET /v1/checkin/emergency/branch-blr/presence` initially and every 15 seconds. Camera scan or paste sends `POST /v1/checkin/qr` with `gate-blr-main` and refreshes presence. `Check out` sends checkout and refetches. Local React state holds the token, badge, and error. Printing opens a browser window. [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx)
+`SecurityCheckInOut → scanner or token form → GuardReview → badge and presence table`. The branch presence query polls every 15 seconds. Camera scan or paste calls `POST /v1/checkin/qr/review`. Confirmation posts the pass and selected branch gate to `POST /v1/checkin/qr`. For a pending pass, gate staff can queue a reminder. The approvals list polls every ten seconds and highlights the marked step. Checkout refreshes presence. [Gate screen](../frontend/src/screens/security/SecurityCheckInOut.tsx)
 
 ```mermaid
 flowchart LR
   A["Enter gate screen"] --> B["Read who is inside"]
   B --> C["Scan or paste token"]
-  C --> D["Check in and refresh list"]
+  C --> R{"Review visit details"}
+  R -->|Pending| P["Trigger approval reminder"]
+  R -->|Approved or invited| D["Check in and refresh list"]
   D --> E["Optional badge print"]
   D --> F["Choose Check out"]
   F --> G["Check out and refresh list"]
@@ -628,7 +637,7 @@ flowchart LR
 
 ### Roll-call screen
 
-`EmergencyRollCall → current presence table`. React Query calls `GET /v1/checkin/emergency/branch-blr/presence` and polls every ten seconds. The screen has no edit form or marking action. [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
+`EmergencyRollCall → current presence table`. React Query calls `GET /v1/checkin/emergency/branch-blr/presence` and polls every ten seconds. Security and admin staff can mark a group accounted for, refresh the list, and export or print a muster sheet. [Presence screen](../frontend/src/screens/emergency/EmergencyRollCall.tsx)
 
 ```mermaid
 flowchart LR
@@ -639,19 +648,19 @@ flowchart LR
 
 ### Admin dashboard
 
-`AdminDashboard → date inputs and ExportButtons → Kpi and chart panels`. Local React state holds the date range. Three React Query reads of `GET /v1/reports/footfall` run in parallel: grouped by day, grouped by hour, and filtered for overstay. A date change changes the query keys. CSV and PDF buttons post to `/v1/reports/export` with the last 30 days, independent of the selected range. The reporting routes are absent from the backend. [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) · [OpenAPI draft](../api/openapi.yaml) · [App module](../backend/src/app.module.ts)
+`AdminDashboard` reads branch activity for the selected dates and division from `GET /v1/reports/branches/:branchId/activity`. CSV and PDF exports use the same filters and the corresponding file extensions. Reports count a group as one visit. Daily SMTP sends the previous day’s branch report to scoped Branch Admins, and one tenant digest to Super Admins. [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) · [OpenAPI snapshot](../api/openapi.yaml) · [App module](../backend/src/app.module.ts)
 
 ```mermaid
 flowchart LR
-  A["Open dashboard or change dates"] --> B["Request three reports in parallel"]
+  A["Open dashboard or change filters"] --> B["Request branch activity"]
   B --> C["Cards and charts with empty fallback"]
   A --> D["Choose CSV or PDF"]
-  D --> E["Request export at unwired route"]
+  D --> E["Download filtered export"]
 ```
 
 ### HTTP client
 
-The client attaches the access token and a new UUID idempotency key to each POST or PATCH. A 401 starts a shared refresh promise so concurrent requests in the tab can wait for one refresh. It retries once and the request interceptor generates a new key on retry. Refresh failure clears local storage and redirects to login. [API client](../frontend/src/lib/api.ts)
+The client attaches the access token and a new UUID idempotency key to each POST or PATCH. A 401 starts a shared refresh promise so concurrent requests in the tab can wait for one refresh. It retries once and preserves the original request’s idempotency key. Refresh failure clears local storage and redirects to login. [API client](../frontend/src/lib/api.ts)
 
 ## Part 4 — Running and operating
 
@@ -777,7 +786,7 @@ Expect a badge, one presence row, then `CHECKED_OUT` and `rows_inside = 0`. In a
 | Original requirement | Status | Evidence |
 | --- | --- | --- |
 | React, TypeScript, Vite, Tailwind, React Query, React Hook Form, Zod | Built | [Frontend dependencies](../frontend/package.json), [form](../frontend/src/screens/reception/WalkInRegistration.tsx), [PostCSS](../frontend/postcss.config.js) |
-| NestJS and TypeScript REST API with Swagger and OpenAPI | Partial | [Bootstrap](../backend/src/main.ts) serves Swagger. [OpenAPI](../api/openapi.yaml) includes routes or paths absent from live controllers. |
+| NestJS and TypeScript REST API with Swagger and OpenAPI | Partial | [Bootstrap](../backend/src/main.ts) serves Swagger. [OpenAPI](../api/openapi.yaml) documents the live API. |
 | MySQL 8, RDS Multi-AZ, TypeORM, migrations | Partial | [Compose](../docker-compose.yml) runs MySQL 8; [migration](../backend/src/migrations/0001-init.ts) works locally; [RDS](../infra/terraform/main.tf) is a draft. |
 | Redis sessions, OTP, and rate limiting; asynchronous SQS | Partial | [Auth](../backend/src/modules/auth/auth.service.ts) uses Redis refresh state and OTP helpers. [Throttling](../backend/src/app.module.ts) uses default in-memory storage. [SQS](../backend/src/modules/queue/worker.main.ts) polls locally. |
 | AWS compute, ALB, S3, SES, SNS, CloudWatch, Secrets Manager, CloudFront | Partial | [Terraform](../infra/terraform/main.tf) describes intended wiring; [worker](../backend/src/modules/queue/worker.main.ts) has no production delivery handlers. |
@@ -785,13 +794,13 @@ Expect a badge, one presence row, then `CHECKED_OUT` and `rows_inside = 0`. In a
 | 2. Staff role-based access | Partial | [Guard and row check](../backend/src/common/guards/permissions.guard.ts), [role map](../backend/src/common/redis.module.ts); [approval decisions](../backend/src/modules/approvals/approvals.service.ts) lack row scoping. |
 | 3. Host pre-registration with QR and email/SMS delivery | Partial | [Host screen](../frontend/src/screens/host/HostPreRegistration.tsx), [signed QR](../backend/src/modules/visitors/visits.service.ts), [SMTP delivery](../backend/src/modules/queue/visitor-mail.ts). |
 | 4. Walk-ins with photo, ID proof, and OTP | Partial | [Walk-in form](../frontend/src/screens/reception/WalkInRegistration.tsx) creates a visit; [photo route](../backend/src/modules/visitors/visitors.controller.ts) and [OTP service](../backend/src/modules/auth/auth.service.ts) do not complete capture or verification. |
-| 5. Approval workflow with rules, host approval, escalation | Partial | [Step planning](../backend/src/modules/approvals/approval-plan.service.ts), [decisions and escalation stub](../backend/src/modules/approvals/approvals.service.ts). |
-| 6. QR arrival and departure, badge, host notification | Partial | [Gate service](../backend/src/modules/checkin/checkin.service.ts) supports signed arrival, checkout by visit ID, and badge HTML. [Worker](../backend/src/modules/queue/worker.main.ts) lacks delivery. |
+| 5. Approval workflow with rules, host approval, escalation | Partial | [Step planning](../backend/src/modules/approvals/approval-plan.service.ts), [decisions and manual reminders](../backend/src/modules/approvals/approvals.service.ts). |
+| 6. QR arrival and departure, badge, host notification | Partial | [Gate service](../backend/src/modules/checkin/checkin.service.ts) supports signed arrival, checkout by visit ID, and badge HTML. [Worker](../backend/src/modules/queue/worker.main.ts) sends host notifications over SMTP. |
 | 7. Blacklist, watchlist, repeat visitor recognition | Partial | [Identity and blacklist](../backend/src/modules/visitors/visits.service.ts), [screening gaps](../backend/src/modules/visitors/screening.service.ts). |
 | 8. Appointments, rooms, recurring, group, and vendor visits | Partial | [Schedule and schema fields](../db/schema.sql), [visit write](../backend/src/modules/visitors/visits.service.ts), [disabled room selector](../frontend/src/screens/host/HostPreRegistration.tsx). |
-| 9. Assets, vehicles, NDA e-signature, safety declarations | Partial | [Schema](../db/schema.sql) and [representative endpoints](../backend/src/modules/visitors/visitors.controller.ts); the health-declaration route is an [OpenAPI draft](../api/openapi.yaml). |
-| 10. Emergency mode, live presence, evacuation roll-call | Partial | [Presence read](../backend/src/modules/checkin/checkin.service.ts) and [polling UI](../frontend/src/screens/emergency/EmergencyRollCall.tsx); toggles and marking are absent. |
-| 11. Dashboards and reports, including CSV/PDF | Partial | [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) calls unwired [report routes](../api/openapi.yaml); [export handler](../backend/src/modules/queue/worker.main.ts) is a stub. |
+| 9. Assets, vehicles, NDA e-signature, safety declarations | Partial | [Schema](../db/schema.sql) and [representative endpoints](../backend/src/modules/visitors/visitors.controller.ts); [Group and vehicle booking](visitor-entry.md) saves a vehicle number. Health declaration and vehicle tracking remain incomplete. |
+| 10. Emergency mode, live presence, evacuation roll-call | Partial | [Presence read](../backend/src/modules/checkin/checkin.service.ts) and [polling UI](../frontend/src/screens/emergency/EmergencyRollCall.tsx); persistent roll-call marks are implemented. An emergency-session toggle is outside the current workflow. |
+| 11. Dashboards and reports, including CSV/PDF | Partial | [Dashboard](../frontend/src/screens/admin/AdminDashboard.tsx) reads branch activity and downloads CSV and PDF through the [reports controller](../backend/src/modules/reports/reports.controller.ts). |
 | 12. Audit every action, configurable retention, GDPR and India's DPDP Act controls | Partial | [Audit helper](../backend/src/modules/audit/audit.service.ts), [schema](../db/schema.sql), [retention stub](../backend/src/modules/queue/worker.main.ts). Compliance remains unverified. |
 | 13. Notification center, outbound webhooks, and SAML or OIDC SSO | Not built | [Empty notification module](../backend/src/modules/notifications/notifications.module.ts), [webhook handler stub](../backend/src/modules/queue/worker.main.ts), [SSO specification only](../api/openapi.yaml). SAML and OIDC are identity-provider protocols. |
 | High load: indexes, pagination, replicas, caching, idempotency | Partial | [Indexes](../db/schema.sql), [replica config](../backend/src/config/config.service.ts), [replay interceptor](../backend/src/common/interceptors/idempotency.interceptor.ts). No validated 500-user result. |

@@ -171,6 +171,8 @@ CREATE TABLE visits (
   recurrence_rule VARCHAR(255) NULL,       -- RFC 5545 RRULE for recurring visits
   meeting_room_id CHAR(36)     NULL,
   no_of_persons   SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  vehicle_no      VARCHAR(24) NULL,
+  group_companions JSON NULL,
   notes           VARCHAR(1000) NULL,
   approval_policy ENUM('AUTO','HOST_ONLY','HOST_THEN_APPROVER','APPROVER_ONLY') NOT NULL DEFAULT 'HOST_ONLY',
   nda_signed_at   DATETIME(6)  NULL,
@@ -197,6 +199,7 @@ CREATE TABLE presence (
   host_name   VARCHAR(120) NOT NULL,
   badge_no    VARCHAR(24) NULL,
   since       DATETIME(6) NOT NULL,
+  accounted_at DATETIME(6) NULL,
   PRIMARY KEY (visit_id),
   KEY ix_presence_branch (branch_id, since),  -- emergency roll-call single read
   CONSTRAINT fk_presence_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
@@ -223,6 +226,8 @@ CREATE TABLE approval_steps (
   approver_role VARCHAR(40) NULL,             -- e.g. 'APPROVER' in branch
   status        ENUM('PENDING','APPROVED','REJECTED','ESCALATED','SKIPPED','EXPIRED') NOT NULL DEFAULT 'PENDING',
   decided_at    DATETIME(6) NULL,
+  decided_by    CHAR(36) NULL,
+  reminded_at   DATETIME(6) NULL,
   escalate_after_minutes SMALLINT UNSIGNED NULL,
   escalated_to CHAR(36)    NULL,              -- user id after escalation
   comment       VARCHAR(500) NULL,
@@ -403,3 +408,9 @@ CREATE TABLE audit_log (
 --  6. Notification worker: next retryable batch → ix_notif_status_retry
 --  7. Dashboards (replica): footfall per branch/day → covered by ix_branch_day_status scans
 --  8. Retention sweeps: documents by expiry → ix_docs_expiry
+
+CREATE TABLE daily_report_deliveries (
+  scope_key VARCHAR(64) NOT NULL,
+  period_end DATE NOT NULL,
+  PRIMARY KEY (scope_key, period_end)
+) ENGINE=InnoDB;

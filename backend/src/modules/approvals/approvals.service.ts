@@ -1,19 +1,19 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { DateTime } from 'luxon';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { signPass } from '../checkin/pass-token';
 import { QueueProducer } from '../queue/queue.producer';
 
-const priorUnresolved = `EXISTS (SELECT 1 FROM approval_steps prev
-  WHERE prev.visit_id=s.visit_id AND prev.seq<s.seq AND prev.status NOT IN ('APPROVED','SKIPPED'))`;
+import { priorUnresolved, reminderRecipients } from './pending-step';
 
-type StepScope = { tenant_id: string; branch_id: string; approver_user_id: string | null; approver_role: string | null };
+type StepScope = { source: string; tenant_id: string; branch_id: string; approver_user_id: string | null; approver_role: string | null };
 
 function isAssignee(step: StepScope, user: AuthedUser) {
   return step.approver_user_id ? step.approver_user_id === user.userId
     : user.roles.some(role => role.branchId === step.branch_id
-      && (role.roleCode === step.approver_role || role.roleCode === 'BRANCH_ADMIN'));
+      && (role.roleCode === step.approver_role || (step.source !== 'WALK_IN' && role.roleCode === 'BRANCH_ADMIN')));
 }
 
 @Injectable()
@@ -22,20 +22,89 @@ export class ApprovalsService {
 
   async pending(user: AuthedUser, branchId: string) {
     assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
-    const steps: (StepScope & { id: string; gadgets: unknown[] | string | null })[] = await this.ds.query(
+    const steps: (StepScope & { id: string; gadgets: unknown[] | string | null; companions: unknown[] | string | null })[] = await this.ds.query(
       `SELECT s.id, s.visit_id AS visitId, s.approver_role, s.approver_user_id,
-              v.branch_id, v.tenant_id, v.purpose AS category, v.meeting_details AS meeting,
-              v.declared_gadgets AS gadgets, vi.full_name AS visitor, u.full_name AS host
+              v.branch_id, v.tenant_id, v.source, v.purpose AS category, v.meeting_details AS meeting,
+              v.declared_gadgets AS gadgets, vi.full_name AS visitor, u.full_name AS host,
+              s.reminded_at AS remindedAt, v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons
        FROM approval_steps s JOIN visits v ON v.id=s.visit_id JOIN visitors vi ON vi.id=v.visitor_id
        JOIN users u ON u.id=v.host_user_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
          AND NOT (${priorUnresolved})
        ORDER BY v.scheduled_start, s.id`, [user.tenantId, branchId],
     );
-    return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, approver_user_id, approver_role, ...details }) => ({
-      ...details, gadgets: typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets,
-      requiresGadgetReview: Boolean(approver_role && details.gadgets?.length),
-    }));
+    return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, source, approver_user_id, approver_role, ...details }) => {
+      const gadgets = typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets;
+      const companions = typeof details.companions === 'string' ? JSON.parse(details.companions) : details.companions;
+      return { ...details, gadgets, companions: companions ?? [], requiresGadgetReview: Boolean(approver_role && gadgets?.length) };
+    });
+  }
+
+  async history(user: AuthedUser, branchId: string, from: string, to: string,
+    status?: string, search?: string, rawPage = '1') {
+    assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
+    const zone = 'Asia/Kolkata';
+    const start = DateTime.fromISO(from ?? '', { zone }).startOf('day');
+    const end = DateTime.fromISO(to ?? '', { zone }).startOf('day').plus({ days: 1 });
+    const page = Number(rawPage);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) ||
+        !start.isValid || !end.isValid || end <= start || end.diff(start, 'days').days > 93 ||
+        !Number.isInteger(page) || page < 1 || page > 10000 || (status && !['APPROVED','REJECTED'].includes(status)) ||
+        (search && search.length > 120)) {
+      throw new BadRequestException('Choose valid approval history filters and a range of up to 93 days');
+    }
+    const privileged = user.roles.some(role => role.roleCode === 'SUPER_ADMIN' ||
+      (role.branchId === branchId && role.roleCode === 'BRANCH_ADMIN'));
+    const scope = ` FROM approval_steps s JOIN visits v ON v.id=s.visit_id
+      JOIN visitors vi ON vi.id=v.visitor_id JOIN users h ON h.id=v.host_user_id
+      LEFT JOIN users actor ON actor.id=s.decided_by AND actor.tenant_id=v.tenant_id
+      LEFT JOIN users assignee ON assignee.id=s.approver_user_id AND assignee.tenant_id=v.tenant_id
+      WHERE v.tenant_id=? AND v.branch_id=? AND s.decided_at>=? AND s.decided_at<?
+        AND s.status IN ('APPROVED','REJECTED')
+        ${privileged ? '' : "AND (s.decided_by=? OR s.approver_user_id=?)"}
+        ${search?.trim() ? "AND (LOCATE(?,vi.full_name)>0 OR LOCATE(?,h.full_name)>0 OR LOCATE(?,vi.company)>0)" : ''}`;
+    const args = [user.tenantId, branchId, start.toJSDate(), end.toJSDate(),
+      ...(privileged ? [] : [user.userId, user.userId]), ...(search?.trim() ? Array(3).fill(search.trim()) : [])];
+    const [totals] = await this.ds.query(`SELECT COUNT(*) AS total, COALESCE(SUM(s.status='APPROVED'),0) AS approved,
+      COALESCE(SUM(s.status='REJECTED'),0) AS rejected ${scope}`, args);
+    const limit = 20;
+    const rows = await this.ds.query(`SELECT s.id, s.visit_id AS visitId, s.status, s.decided_at AS decidedAt, s.comment,
+      COALESCE(actor.full_name, assignee.full_name) AS reviewer, vi.full_name AS visitor, vi.company,
+      h.full_name AS host, v.visitor_division AS division, v.no_of_persons AS persons, v.vehicle_no AS vehicleNo,
+      v.declared_gadgets AS gadgets ${scope} ${status ? 'AND s.status=?' : ''}
+      ORDER BY s.decided_at DESC, s.id DESC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
+    return { page, pageSize: limit, total: Number(totals.total), approved: Number(totals.approved), rejected: Number(totals.rejected),
+      rows: rows.map((row: { gadgets: string | unknown[] | null }) => ({ ...row,
+        gadgets: typeof row.gadgets === 'string' ? JSON.parse(row.gadgets) : row.gadgets ?? [] })) };
+  }
+
+  async remind(visitId: string, user: AuthedUser) {
+    return this.ds.transaction(async em => {
+      const [visit] = await em.query(
+        'SELECT tenant_id, branch_id, status FROM visits WHERE id=? AND tenant_id=? FOR UPDATE', [visitId, user.tenantId],
+      );
+      if (!visit) throw new NotFoundException('Visit not found');
+      assertResourcePermission(user, visit.tenant_id, visit.branch_id, 'checkin.execute');
+      if (visit.status !== 'PENDING_APPROVAL') throw new ConflictException('This visit is not waiting for approval');
+
+      const [step] = await em.query(
+        `SELECT s.id, s.reminded_at > NOW(6) - INTERVAL 1 MINUTE AS recentlyReminded
+         FROM approval_steps s WHERE s.visit_id=? AND s.status='PENDING' AND NOT (${priorUnresolved})
+         ORDER BY s.seq LIMIT 1 FOR UPDATE`, [visitId],
+      );
+      if (!step) throw new ConflictException('There is no actionable approval step');
+      if (Number(step.recentlyReminded)) throw new ConflictException('Wait one minute before sending another reminder');
+      const recipients = await em.query(reminderRecipients, [step.id, visitId]);
+      if (!recipients.length) throw new ConflictException('The current approval step has no eligible email recipient');
+
+      await em.query('UPDATE approval_steps SET reminded_at=NOW(6) WHERE id=?', [step.id]);
+      try {
+        await this.queue.enqueueApprovalReminder(visitId, step.id);
+      } catch {
+        throw new ServiceUnavailableException('Could not queue the approval reminder. Try again.');
+      }
+      return { status: 'QUEUED' };
+    });
   }
 
   async decide(stepId: string, user: AuthedUser, decision: 'APPROVED' | 'REJECTED', gadgetsReviewed: boolean, comment?: string) {
@@ -55,8 +124,8 @@ export class ApprovalsService {
       if (decision === 'APPROVED' && step.approver_role && gadgets?.length && !gadgetsReviewed) {
         throw new ConflictException('Confirm that all declared gadgets were reviewed');
       }
-      await em.query('UPDATE approval_steps SET status=?, decided_at=NOW(6), comment=? WHERE id=?',
-        [decision, comment ?? null, stepId]);
+      await em.query('UPDATE approval_steps SET status=?, decided_at=NOW(6), decided_by=?, comment=? WHERE id=?',
+        [decision, user.userId, comment ?? null, stepId]);
       if (decision === 'REJECTED') {
         await em.query("UPDATE visits SET status='REJECTED' WHERE id=?", [step.visit_id]);
         return { status: decision, visitApproved: false };

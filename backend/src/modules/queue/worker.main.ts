@@ -53,8 +53,8 @@ export async function runWorker() {
   if (!smtp) logger.warn('worker.smtp.unconfigured');
   await datasource.initialize();
   const send = smtp ? createVisitorMailer(datasource, smtp) : undefined;
-  const dispatch = (event: { type: string; eventId: string; payload: { visitId: string; qrToken?: string } }) => {
-    if (event.type === 'invite.send' || event.type === 'checkin.notify' || event.type === 'checkout.notify') {
+  const dispatch = (event: { type: string; eventId: string; payload: { visitId: string; qrToken?: string; stepId?: string } }) => {
+    if (event.type === 'invite.send' || event.type === 'checkin.notify' || event.type === 'checkout.notify' || event.type === 'approval.remind') {
       if (!send) return Promise.reject(new Error('SMTP_URL is required for visitor mail'));
       return send(event.type, event.payload, event.eventId);
     }

@@ -1,9 +1,10 @@
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
+import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { useState } from 'react';
 import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
 import { Panel, StatusMessage } from '../../ui/components';
 
-export interface Review {
+export interface Review extends Booking {
   visitId: string;
   status: string;
   branch: string;
@@ -41,6 +42,7 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
       {review.meeting && <p><strong>{review.meeting.subject || pretty(review.meeting.category)}</strong>
         {review.meeting.agenda && <> · {review.meeting.agenda}</>}
         {review.meeting.location && <> · {review.meeting.location}</>}</p>}
+      <BookingSummary {...review} />
       <DeclaredGadgets gadgets={review.gadgets} />
       <p className="muted review-date">Scheduled {dateTime(review.starts)} – {dateTime(review.ends)} · {pretty(review.status)}</p>
       <div className="button-group">
