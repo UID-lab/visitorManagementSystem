@@ -1,16 +1,21 @@
 import {
   AppstoreOutlined, ArrowRightOutlined, BarChartOutlined, CalendarOutlined, ClockCircleOutlined,
-  IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined,
+  HistoryOutlined, IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined,
 } from '@ant-design/icons';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useWorkspace } from '../lib/workspace';
+import { ThemeToggle } from './Theme';
 import { Brand, StatusMessage } from './components';
 
 const workflows = [
   {
     to: '/approvals', permission: 'visit.approve', label: 'Visit approvals', title: 'Review visit requests',
     description: 'Review assigned visits and declared gadgets.', icon: SafetyCertificateOutlined,
+  },
+  {
+    to: '/approvals/history', permission: 'visit.approve', label: 'Approvals history', title: 'Review past decisions',
+    description: 'Find and export approved or rejected requests.', icon: HistoryOutlined,
   },
   {
     to: '/reception/walk-in', permission: 'visit.walk_in', label: 'Walk-in registration', title: 'Register a walk-in',
@@ -92,6 +97,7 @@ export function Workspace() {
         <header className="topbar">
           <Link to="/" className="mobile-brand brand-link" onClick={() => setMenuOpen(false)}><Brand /></Link>
           <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{name}</strong></div>
+          <ThemeToggle />
           <div className="topbar-date"><ClockCircleOutlined aria-hidden="true" /> {day}</div>
           <button
             type="button" className="button button--secondary mobile-toggle"

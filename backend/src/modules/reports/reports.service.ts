@@ -5,7 +5,7 @@ import { createTransport } from 'nodemailer';
 import { DataSource } from 'typeorm';
 
 const zone = process.env.WEEKLY_REPORT_TIMEZONE || 'Asia/Kolkata';
-const cron = process.env.WEEKLY_REPORT_CRON || '0 9 * * 1';
+const cron = process.env.DAILY_REPORT_CRON || process.env.WEEKLY_REPORT_CRON || '0 9 * * *';
 const normalizeDivision = (value?: string) => value?.trim() || undefined;
 
 type Branch = { id: string; name: string; tenantId: string };
@@ -83,52 +83,68 @@ export class ReportsService {
         row.checkOuts, row.inside, row.pending, row.overstays].join(','))].join('\r\n');
   }
 
-  @Cron(cron, { timeZone: zone, name: 'weekly-branch-reports' })
+  @Cron(cron, { timeZone: zone, name: 'daily-branch-reports' })
   async deliverScheduled() {
     if (!process.env.SMTP_URL) return;
-    const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches');
+    const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name');
+    const deliver = async (scope: string, group: Branch[], tenantWide: boolean) => {
+      try { await this.deliver(scope, group, tenantWide, false); }
+      catch (error) { this.logger.error(`Daily report failed for ${scope}`, (error as Error).message); }
+    };
+    const tenants = new Map<string, Branch[]>();
     for (const branch of branches) {
-      try { await this.sendWeekly(branch); }
-      catch (error) { this.logger.error(`Weekly report failed for ${branch.id}`, (error as Error).message); }
+      const group = tenants.get(branch.tenantId) ?? [];
+      group.push(branch);
+      tenants.set(branch.tenantId, group);
     }
+    for (const branch of branches) await deliver(`branch:${branch.id}`, [branch], false);
+    for (const [tenant, group] of tenants) await deliver(`tenant:${tenant}`, group, true);
   }
 
-  async sendWeekly(branch: Branch, manual = false) {
+  async sendDaily(branch: Branch, tenantWide: boolean) {
+    const branches: Branch[] = tenantWide
+      ? await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches WHERE tenant_id=? ORDER BY name', [branch.tenantId])
+      : [branch];
+    const scope = tenantWide ? `tenant:${branch.tenantId}` : `branch:${branch.id}`;
+    return this.deliver(scope, branches, tenantWide, true);
+  }
+
+  private async deliver(scope: string, branches: Branch[], tenantWide: boolean, manual: boolean) {
     const smtp = process.env.SMTP_URL;
     if (!smtp) throw new ServiceUnavailableException('SMTP is not configured');
-    const end = DateTime.now().setZone(zone).startOf('day').startOf('week');
-    const from = end.minus({ weeks: 1 }).toISODate()!;
-    const to = end.minus({ days: 1 }).toISODate()!;
-    const configured: Record<string, string[]> = JSON.parse(process.env.WEEKLY_REPORT_RECIPIENTS || '{}');
-    const defaults: { email: string }[] = await this.db.query(
-      `SELECT DISTINCT u.email FROM users u
-       JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
-       WHERE u.tenant_id=? AND ur.branch_id=? AND r.code='BRANCH_ADMIN' AND u.is_active=TRUE`,
-      [branch.tenantId, branch.id],
+    const branch = branches[0];
+    const period = DateTime.now().setZone(zone).minus({ days: 1 }).toISODate()!;
+    const recipients: { email: string }[] = await this.db.query(
+      `SELECT DISTINCT u.email FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+       WHERE u.tenant_id=? AND u.is_active=TRUE AND u.email<>''
+       AND r.code=? ${tenantWide ? '' : "AND ur.branch_id=? AND NOT EXISTS (SELECT 1 FROM user_roles sr JOIN roles rr ON rr.id=sr.role_id WHERE sr.user_id=u.id AND rr.code='SUPER_ADMIN')"}`,
+      tenantWide ? [branch.tenantId, 'SUPER_ADMIN'] : [branch.tenantId, 'BRANCH_ADMIN', branch.id],
     );
-    const recipients = [...new Set(configured[branch.id] ?? defaults.map(row => row.email))];
-    if (!recipients.length) return { sent: false, reason: 'No configured recipients' };
+    if (!recipients.length) return { sent: false, reason: 'No active administrators in this report scope' };
 
     const runner = this.db.createQueryRunner('master');
     await runner.connect();
-    const lock = `weekly:${branch.id}:${to}`;
+    const lock = `daily:${scope}`;
     try {
       const [{ acquired }] = await runner.query('SELECT GET_LOCK(?, 0) AS acquired', [lock]);
       if (!acquired) return { sent: false, reason: 'Report delivery already running' };
       if (!manual && (await runner.query(
-        'SELECT 1 FROM weekly_report_deliveries WHERE branch_id=? AND period_end=?', [branch.id, to],
+        'SELECT 1 FROM daily_report_deliveries WHERE scope_key=? AND period_end=?', [scope, period],
       )).length) return { sent: false, reason: 'Scheduled report already sent' };
-      const period = manual ? { from, to: DateTime.now().setZone(zone).toISODate()! } : { from, to };
-      const report = await this.activity(branch, period.from, period.to);
+
+      const reports = await Promise.all(branches.map(item => this.activity(item, period, period)));
       await createTransport({ url: smtp, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }).sendMail({
         from: process.env.REPORTS_FROM || 'reports@hal.example.com',
-        to: recipients,
-        subject: `HAL VMS weekly report · ${branch.name}${manual ? ' (manual)' : ''}`,
-        text: `${branch.name}\n${period.from} to ${period.to} (${zone})\nVisits: ${report.total}\nCheck-ins: ${report.checkIns}\nCheckouts: ${report.checkOuts}\nInside: ${report.inside}\nPending: ${report.pending}\nOverstays: ${report.overstays}`,
-        attachments: [{ filename: 'visitor-statistics-by-division.csv', content: this.csv(report), contentType: 'text/csv' }],
+        bcc: recipients.map(item => item.email),
+        subject: `HAL VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
+        text: [`${period} (${zone})`, ...reports.map(report =>
+          `${report.branch.name} — Visits: ${report.total} · Check-ins: ${report.checkIns} · Checkouts: ${report.checkOuts} · Pending: ${report.pending} · Overstays: ${report.overstays}`)].join('\n'),
+        attachments: reports.map(report => ({
+          filename: `${report.branch.id}-visitor-statistics.csv`, content: this.csv(report), contentType: 'text/csv',
+        })),
       });
       if (!manual) await runner.query(
-        'INSERT INTO weekly_report_deliveries (branch_id, period_end) VALUES (?,?)', [branch.id, to],
+        'INSERT INTO daily_report_deliveries (scope_key, period_end) VALUES (?,?)', [scope, period],
       );
       return { sent: true, recipientCount: recipients.length };
     } finally {

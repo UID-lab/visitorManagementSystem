@@ -24,6 +24,13 @@ export class ApprovalsController {
     return this.approvals.pending(req.user, branchId);
   }
 
+  @Get('history')
+  history(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string,
+    @Query('from') from: string, @Query('to') to: string, @Query('status') status?: string,
+    @Query('search') search?: string, @Query('page') page?: string) {
+    return this.approvals.history(req.user, branchId, from, to, status, search, page);
+  }
+
   @Post('visits/:visitId/remind')
   @HttpCode(202)
   @RequirePermissions('checkin.execute')

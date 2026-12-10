@@ -91,7 +91,8 @@ export class VisitsService {
         meetingDetails: input.meeting, declaredGadgets: gadgets, source: input.source ?? 'WALK_IN',
         scheduledStart, scheduledEnd,
         submittedVisitor: { ...input.visitor }, visitorDivision: input.visitor.division ?? visitor.division,
-        status: 'PENDING_APPROVAL', approvalPolicy: gadgets.length && !['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(input.approvalPolicy ?? '')
+        status: 'PENDING_APPROVAL', approvalPolicy: input.source !== 'PRE_REG' && input.approvalPolicy !== 'HOST_THEN_APPROVER'
+          ? 'APPROVER_ONLY' : gadgets.length && !['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(input.approvalPolicy ?? '')
           ? 'APPROVER_ONLY' : input.approvalPolicy ?? 'HOST_ONLY',
         vehicleNo: input.vehicleNo, companions: input.companions,
         noOfPersons: input.companions ? input.companions.length + 1 : input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,

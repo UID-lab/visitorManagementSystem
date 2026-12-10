@@ -1,4 +1,5 @@
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
+import { toast } from '../../ui/Toast';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { SafetyCertificateOutlined } from '@ant-design/icons';
@@ -46,8 +47,11 @@ function ApprovalCard({ step, refresh }: { step: Step; refresh: () => void }) {
     mutationFn: (action: 'APPROVED' | 'REJECTED') => api.post(`/approvals/${step.id}/decide`, {
       decision: action, gadgetsReviewed: step.requiresGadgetReview && reviewed,
     }),
-    onSuccess: refresh,
-    meta: { successToast: 'Approval decision saved.', errorToast: 'Could not save the approval decision.' },
+    onSuccess: (_response, action) => {
+      refresh();
+      toast(action === 'APPROVED' ? 'Visit approved.' : 'Visit rejected.', action === 'APPROVED' ? 'success' : 'error');
+    },
+    meta: { errorToast: 'Could not save the approval decision.' },
   });
 
   return <Panel title={step.visitor} subtitle={`Host: ${step.host}`} icon={<SafetyCertificateOutlined />}

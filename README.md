@@ -20,9 +20,9 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
 | Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
-| Approvals and screening | Implemented with gaps | Assigned hosts and branch approvers review visits and declared gadgets before entry. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
+| Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
-| Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Evacuation marking and live push remain open. |
+| Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Roll-call marks persist while a booking is inside, and the list polls for changes. |
 | Audit, retention, and privacy | Scaffolded | Audit and retention structures exist. Audit coverage, erasure, and operational compliance remain open. |
 | Notification center, outbound webhooks, SAML/OIDC | Not built | Some interfaces or worker placeholders exist. |
 
@@ -97,7 +97,7 @@ cd visitorManagementSystem
 ```
 
 1. From a checkout containing this change, open the repository root. Start Docker Desktop or Colima.
-2. Run **`./scripts/start-local.sh`**. The script validates the Compose configuration and runs `docker compose up -d --build --wait`. You can also run `docker compose up -d --build` directly. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and queue initialization before starting the API. The API also runs the weekly reporting schedule.
+2. Run **`./scripts/start-local.sh`**. The script validates the Compose configuration and runs `docker compose up -d --build --wait`. You can also run `docker compose up -d --build` directly. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and queue initialization before starting the API. The API also runs the daily reporting schedule.
 3. Check startup with `docker compose ps -a`. Expect `migrate`, `seed`, and `localstack-init` to exit with code 0. Open [HAL VMS](http://localhost:5173/login) and [Mailpit](http://localhost:8025).
 
    ```sh
@@ -126,21 +126,35 @@ All eight local accounts use **`Dev@12345`**.
 | Host | `host.meera@hal.example.com` | Bengaluru |
 | Host | `host.arjun@hal.example.com` | Bengaluru |
 
-### Connect DBeaver to the local database
+### Connect DBeaver on your Mac
 
-1. Start the stack using the steps above. Run `docker compose port db 3306` and use the port it prints. The default is **33061**. The override example above uses **13306**.
-2. In DBeaver, select **New Database Connection → MySQL**. Set Host to `127.0.0.1`, Port to the value from step 1, Database to `hal_vms`, Username to `vms`, and Password to `vms`. These credentials are for local development. Accept the MySQL driver download if DBeaver prompts.
-3. Select **Test Connection**, then **Finish**. In the SQL editor, run:
+1. In the repository root, confirm Docker is pointed at the local engine and that the database is running. Run these from the same checkout and Docker context used to start the app.
 
-   ```sql
-   SELECT DATABASE();
-   SELECT id, vehicle_no, no_of_persons, group_companions
-   FROM visits
-   ORDER BY created_at DESC
-   LIMIT 10;
+   ```sh
+   docker context show
+   docker compose ps db
+   docker compose port db 3306
+   docker compose exec -T db mysql --protocol=TCP -h127.0.0.1 -uvms -pvms hal_vms -e 'SELECT DATABASE(), CURRENT_USER();'
    ```
 
-If the connection is refused, check `docker compose ps db` and confirm that DBeaver is using the published host port. The default local database connection is loopback-only.
+   Expect a healthy `db`, a binding such as `127.0.0.1:33061`, and a result containing `hal_vms` and `vms@%`. If the port command fails, start the app with `./scripts/start-local.sh` and rerun these commands. If startup used `VMS_DB_PORT=13306`, use the port from the binding.
+
+2. Test the published port on the Mac. Replace `33061` with the value you saw.
+
+   ```sh
+   nc -vz 127.0.0.1 33061
+   ```
+
+3. In DBeaver, choose **New Database Connection → MySQL**. Set host to `127.0.0.1`, port to the published port, database to `hal_vms`, and username and password to `vms`. Accept the driver download, select **Test Connection**, then **Finish**. For this local-only connection, clear **Use SSL** if the driver requires SSL and the server refuses it. These credentials are for the Compose database.
+
+If the in-container SQL succeeds but `nc` fails, check that Docker Desktop or Colima is running on the same Mac and that you used the published host port. A remote Docker context publishes the port on its own machine. If SQL returns **Access denied**, inspect `docker compose logs --tail=80 db` and check how that existing database volume was initialized. Rebuilding the container keeps its existing MySQL users and passwords.
+
+You can inspect the result after registering a group.
+
+```sql
+SELECT id, vehicle_no, no_of_persons, group_companions
+FROM visits ORDER BY created_at DESC LIMIT 10;
+```
 
 ## 8. URLs and services
 
@@ -155,7 +169,7 @@ If the connection is refused, check `docker compose ps db` and confirm that DBea
 | `localstack-init` | None | Creates four queues and the documents bucket. |
 | `migrate` | None | Applies TypeORM migrations, including division and report delivery history. |
 | `seed` | None | Loads local fixtures and exits. |
-| `mailpit` | [http://localhost:8025](http://localhost:8025) | Captures local weekly report email. |
+| `mailpit` | [http://localhost:8025](http://localhost:8025) | Captures local invitations, notifications, and daily reports. |
 
 ### Interactive API reference
 
@@ -197,12 +211,11 @@ Open `/docs` on the API host or web host. Use **Auth → Sign in** with a seeded
 | --- | --- | --- |
 | `VMS_SMTP_URL` | `smtp://mailpit:1025` | Docker SMTP transport for branch report delivery. |
 | `VMS_REPORTS_FROM` | `reports@hal.example.com` | Branch report sender address. |
-| `VMS_REPORT_CRON` | `0 9 * * 1` | Monday at 09:00. |
+| `VMS_REPORT_CRON` | `0 9 * * *` | Daily at 09:00. |
 | `VMS_REPORT_TIMEZONE` | `Asia/Kolkata` | IANA timezone for the schedule and report dates. |
-| `VMS_REPORT_RECIPIENTS` | Empty | Optional JSON map of branch ID to email addresses, for example `{"branch-blr":["admin.blr@hal.example.com"]}`. By default active branch admins receive their branch report. |
 | `VMS_*_PORT` | See quick start | Override local host bindings if another project is running. |
 
-For an API outside Compose, set `SMTP_URL`, `REPORTS_FROM`, `WEEKLY_REPORT_CRON`, `WEEKLY_REPORT_TIMEZONE`, and `WEEKLY_REPORT_RECIPIENTS` on the API service. Keep SMTP credentials in your deployment secret store. Use the dashboard or authenticated `POST /v1/reports/branches/:branchId/weekly/send` to send manually.
+For an API outside Compose, set `SMTP_URL`, `REPORTS_FROM`, `DAILY_REPORT_CRON`, and `WEEKLY_REPORT_TIMEZONE`. The daily report covers the previous calendar day in the configured timezone. Each active Branch Admin receives only their assigned branch report. Each active Super Admin receives one digest for all branches in their tenant. Recipient overrides have been removed so reports follow role assignments. The dashboard calls authenticated `POST /v1/reports/branches/:branchId/daily/send` for a manual run. Open Mailpit and check the envelope recipients and CSV attachments.
 
 Terraform declares `vpc_cidr` with default `10.20.0.0/16` and requires `container_image`. The frontend uses relative `/v1` requests and has no Vite environment variables.
 
@@ -247,9 +260,11 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 2. Choose **2 visitors** to add a companion, and optionally enter **Vehicle No**. Select **Me + approver** and declare a gadget. Select **Register visit**. Confirm the review dialog shows the host, schedule, vehicle, companion and gadget. Use **Back to edit** to make a correction, then choose **Confirm and register**. Copy the QR token from the pending pass.
 3. Sign in as **Security** (`security.blr@hal.example.com`) and paste the token into **Gate operations**. Check the group roster and vehicle. **Confirm check-in** should be disabled while the visit is pending. Select **Trigger approval reminder**. In [Mailpit](http://localhost:8025), confirm Ravi received **HAL visitor approval reminder**.
 4. As **Host**, open **Visit approvals** and find the highlighted visitor card. Approve the host step. As **Security**, review the pass again and trigger a reminder for the next step. Check that Mailpit has an email for `approver.blr@hal.example.com`. Sign in as **Approver**, confirm the highlighted card, review the gadget, and approve the visit.
-5. Review the pass again as **Security**, by pasting the token or scanning the QR from another display. Compare visitor details and check in. Verify the host’s arrival email in Mailpit and the lead’s presence in **Emergency roll-call**. Check out and confirm that the presence row disappears.
-6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, then review and confirm the booking. Use **Gate operations** to check it in and out.
-7. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Activity and presence count each group as one visit.
+5. Review the pass again as **Security**, by pasting the token or scanning the QR from another display. Compare visitor details and check in. Verify the host’s arrival email in Mailpit and the lead’s presence in **Emergency roll-call**. Mark the lead or entire booking accounted for and reload to confirm the mark persists. Print or export the muster sheet, then check out and confirm that the presence row disappears.
+6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, then review and confirm the booking. Try the pass in **Gate operations** and confirm entry is blocked. Sign in as **Approver** and approve the pending visit, then check it in and out. Use **Approvals history** to filter by date and decision, then open the record. Try a second walk-in and reject it to verify the rejected pass stays blocked.
+7. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Reports count bookings. The roll-call summary counts everyone in the booking. Switch to **Super Admin** and send the daily digest to compare recipients and attachments.
+
+Use the sun or moon button on sign-in or in the workspace to change the theme. If **Start QR scan** cannot open your camera, use `http://localhost:<web port>` or HTTPS, allow camera access in Chrome and macOS settings, and close other apps using it. A pasted QR token uses the same review path.
 
 All seeded accounts use `Dev@12345`. The Employee ID check confirms the selected host identity within the current tenant and branch. Staff sign-in still controls access. Visit registration, approvals, and gate actions give toast feedback and inline errors where needed. Pass and page transitions respect the operating system’s reduced-motion preference.
 
@@ -270,6 +285,7 @@ token() {
 HOST_TOKEN=$(token host.ravi@hal.example.com)
 RECEPTION_TOKEN=$(token reception.blr@hal.example.com)
 SECURITY_TOKEN=$(token security.blr@hal.example.com)
+APPROVER_TOKEN=$(token approver.blr@hal.example.com)
 START=$(python3 -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')
 END=$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datetime.now(timezone.utc)+timedelta(hours=2)).isoformat())')
 
@@ -280,7 +296,7 @@ create() {
 }
 
 lifecycle() {
-  visit_id=$(printf '%s' "$1" | jq -er '.visit | select(.status=="INVITED") | .id')
+  visit_id=$(printf '%s' "$1" | jq -er '.visit.id')
   qr=$(printf '%s' "$1" | jq -er .qrToken)
   jq -nc --arg qr "$qr" '{qrToken:$qr,gateId:"gate-blr-main"}' |
     curl -fsS "$API/checkin/qr" -H "Authorization: Bearer $SECURITY_TOKEN" \
@@ -294,7 +310,13 @@ lifecycle() {
 }
 
 lifecycle "$(create PRE_REG 'Demo pre-registration' '+919880000091' "$HOST_TOKEN")"
-lifecycle "$(create WALK_IN 'Demo walk-in' '+919880000092' "$RECEPTION_TOKEN")"
+walkin=$(create WALK_IN 'Demo walk-in' '+919880000092' "$RECEPTION_TOKEN")
+walkin_id=$(printf '%s' "$walkin" | jq -er '.visit | select(.status=="PENDING_APPROVAL") | .id')
+step=$(curl -fsS "$API/approvals/pending?branchId=branch-blr" -H "Authorization: Bearer $APPROVER_TOKEN" |
+  jq -er --arg id "$walkin_id" '.[] | select(.visitId==$id) | .id')
+curl -fsS "$API/approvals/$step/decide" -H "Authorization: Bearer $APPROVER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"decision":"APPROVED"}' | jq -e '.visitApproved'
+lifecycle "$walkin"
 ```
 
 ## 12. Troubleshooting

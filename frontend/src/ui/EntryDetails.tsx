@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IdcardOutlined } from '@ant-design/icons';
+import { PictureOutlined, IdcardOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
 export type Gadget = { name: string; serialNumber: string; picture?: string };
@@ -77,7 +77,11 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
           <div className="form-grid">
             <Field id={`gadget-name-${index}`} label="Gadget name"><input id={`gadget-name-${index}`} required maxLength={120} value={gadget.name} onChange={event => update(index, { name: event.target.value })} /></Field>
             <Field id={`gadget-serial-${index}`} label="Serial number"><input id={`gadget-serial-${index}`} required maxLength={80} value={gadget.serialNumber} onChange={event => update(index, { serialNumber: event.target.value })} /></Field>
-            <Field id={`gadget-picture-${index}`} label="Picture (optional)"><input id={`gadget-picture-${index}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void selectPicture(index, event.target.files?.[0])} /></Field>
+            <Field id={`gadget-picture-${index}`} label="Picture (optional)"><div className="file-control">
+              <input id={`gadget-picture-${index}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void selectPicture(index, event.target.files?.[0])} />
+              <span aria-hidden="true"><PictureOutlined /> {gadget.picture ? 'Replace photo' : 'Upload photo'}</span>
+              <small aria-hidden="true">{gadget.picture ? 'Photo attached' : 'JPEG, PNG or WebP'}</small>
+            </div></Field>
           </div>
           <button type="button" className="button button--secondary button--small" onClick={() => onChange({ ...value, gadgets: value.gadgets.filter((_, position) => position !== index) })}>Remove item {index + 1}</button>
         </li>)}

@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ThemeProvider } from './ui/Theme';
 import { ToastRegion, toast } from './ui/Toast';
 import { Login } from './screens/Login';
 import { Home, Workspace } from './ui/Workspace';
@@ -8,6 +9,7 @@ import { Home, Workspace } from './ui/Workspace';
 const WalkInRegistration = lazy(() => import('./screens/reception/WalkInRegistration').then(module => ({ default: module.WalkInRegistration })));
 const HostPreRegistration = lazy(() => import('./screens/host/HostPreRegistration').then(module => ({ default: module.HostPreRegistration })));
 const EmergencyRollCall = lazy(() => import('./screens/emergency/EmergencyRollCall').then(module => ({ default: module.EmergencyRollCall })));
+const ApprovalHistory = lazy(() => import('./screens/approvals/ApprovalHistory').then(module => ({ default: module.ApprovalHistory })));
 const Approvals = lazy(() => import('./screens/approvals/Approvals').then(module => ({ default: module.Approvals })));
 const SecurityCheckInOut = lazy(() => import('./screens/security/SecurityCheckInOut').then(module => ({ default: module.SecurityCheckInOut })));
 const AdminDashboard = lazy(() => import('./screens/admin/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
@@ -26,7 +28,7 @@ const qc = new QueryClient({
 
 export default function App() {
   return (
-    <QueryClientProvider client={qc}>
+    <ThemeProvider><QueryClientProvider client={qc}>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -37,11 +39,12 @@ export default function App() {
             <Route path="/security/checkin" element={<SecurityCheckInOut />} />
             <Route path="/emergency/rollcall" element={<EmergencyRollCall />} />
             <Route path="/approvals" element={<Approvals />} />
+            <Route path="/approvals/history" element={<ApprovalHistory />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
           </Route>
         </Routes>
       </BrowserRouter>
       <ToastRegion />
-    </QueryClientProvider>
+    </QueryClientProvider></ThemeProvider>
   );
 }

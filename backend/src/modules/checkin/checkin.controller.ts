@@ -1,9 +1,12 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { IsBoolean } from 'class-validator';
 import { Request } from 'express';
 import { AuthedUser } from '../../common/auth.types';
 import { CheckinService } from './checkin.service';
 import { RequirePermissions } from '../../common/guards/permissions.guard';
+
+class MusterInput { @IsBoolean() accounted!: boolean; }
 
 @ApiTags('CheckIn')
 @ApiBearerAuth()
@@ -37,6 +40,14 @@ export class CheckinController {
   @RequirePermissions('checkout.execute')
   checkout(@Req() req: Request & { user: AuthedUser }, @Param('visitId') visitId: string) {
     return this.checkin.checkOut(visitId, req.user);
+  }
+
+  @Post('emergency/:branchId/presence/:visitId/accounted')
+  @HttpCode(200)
+  @RequirePermissions('branch.emergency.set')
+  markAccounted(@Req() req: Request & { user: AuthedUser }, @Param('branchId') branchId: string,
+    @Param('visitId') visitId: string, @Body() input: MusterInput) {
+    return this.checkin.markAccounted(branchId, visitId, req.user, input.accounted);
   }
 
   @Get('emergency/:branchId/presence')

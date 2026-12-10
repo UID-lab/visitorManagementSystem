@@ -79,7 +79,8 @@ export class CheckinService {
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
     const checkedIn = await this.ds.transaction(async (em) => {
       const rows = await em.query(
-        `SELECT v.id, v.status, v.scheduled_end, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
+        `SELECT v.id, v.status, v.source, v.scheduled_end,
+                EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode
          FROM visits v
          JOIN visitors vi ON vi.id = v.visitor_id
@@ -96,7 +97,7 @@ export class CheckinService {
         if (!gates.length) throw new ForbiddenException('Gate is outside the visit branch or inactive');
       }
       if (v.is_blacklisted && (!v.blacklist_until || new Date(v.blacklist_until) > new Date())) throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
-      if (!['APPROVED', 'INVITED'].includes(v.status))
+      if (!['APPROVED', 'INVITED'].includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)))
         throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
       if (new Date(v.scheduled_end).getTime() + 6 * 3600e3 < Date.now())
         throw new GoneException({ code: 'VISIT_EXPIRED', message: 'Scheduled window has passed' });
@@ -141,13 +142,28 @@ export class CheckinService {
 
   /** Emergency roll-call (D9): single indexed read on the primary. */
   async rollCall(branchId: string, tenantId: string, division?: string) {
-    return this.ds.query(
+    const rows = await this.ds.query(
       `SELECT p.visit_id, p.visitor_name, p.host_name, p.badge_no, p.since,
-              v.visitor_division AS division, 0 AS accounted
+              v.visitor_division AS division, p.accounted_at IS NOT NULL AS accounted,
+              v.no_of_persons AS persons, vi.company
        FROM presence p JOIN branches b ON b.id = p.branch_id JOIN visits v ON v.id=p.visit_id
+       JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
        WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since`,
       division ? [branchId, tenantId, division] : [branchId, tenantId],
     );
+    return rows.map((row: { accounted: string | number }) => ({ ...row, accounted: Number(row.accounted) }));
+  }
+
+  async markAccounted(branchId: string, visitId: string, user: AuthedUser, accounted: boolean) {
+    assertResourcePermission(user, user.tenantId, branchId, 'branch.emergency.set');
+    const result = await this.ds.query(
+      `UPDATE presence p JOIN visits v ON v.id=p.visit_id
+       SET p.accounted_at=IF(?, COALESCE(p.accounted_at, NOW(6)), NULL)
+       WHERE p.branch_id=? AND p.visit_id=? AND v.tenant_id=?`,
+      [accounted, branchId, visitId, user.tenantId],
+    );
+    if (!result.affectedRows) throw new ConflictException('This visit is no longer inside the branch');
+    return { accounted };
   }
 
   private renderBadge(name: string, company: string | null, host: string, badgeNo: string, until: Date): string {

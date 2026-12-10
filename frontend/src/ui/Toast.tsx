@@ -1,3 +1,4 @@
+import { CheckCircleOutlined, CloseCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 
 type Tone = 'success' | 'error' | 'status';
@@ -28,6 +29,8 @@ export function ToastRegion() {
   }, []);
   return <div className="toast-region" aria-label="Notifications">
     {items.map(item => <div key={item.id} className={`vms-toast vms-toast--${item.tone}`}>
+      {item.tone === 'success' ? <CheckCircleOutlined aria-hidden="true" /> : item.tone === 'error'
+        ? <CloseCircleOutlined aria-hidden="true" /> : <WarningOutlined aria-hidden="true" />}
       <span role={item.tone === 'error' ? 'alert' : 'status'}>{item.text}</span>
       <button type="button" aria-label="Dismiss notification" onClick={() => setItems(current => current.filter(value => value.id !== item.id))}>×</button>
     </div>)}

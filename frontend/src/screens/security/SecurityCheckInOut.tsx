@@ -79,33 +79,66 @@ export function SecurityCheckInOut() {
   }, []);
 
   const startScanner = async () => {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setError('Camera requires HTTPS or localhost. You can paste a QR token here.');
+      return;
+    }
+    if (scannerRef.current) return;
     const scanner = new Html5Qrcode('scanner');
     scannerRef.current = scanner;
     setCamera('starting');
+    setError('');
+    let decodedToken: string | undefined;
+    let running = false;
+    const reviewDecoded = async () => {
+      if (scannerRef.current !== scanner || !decodedToken) return;
+      scannerRef.current = null;
+      try { await scanner.stop(); } catch { /* Review the pass even if cleanup fails. */ }
+      setCamera('idle');
+      preview.mutate(decodedToken);
+    };
+    const start = (camera: string | MediaTrackConstraints) => scanner.start(camera, {
+      fps: 10, qrbox: (width, height) => {
+        const size = Math.floor(Math.min(width, height) * 0.68);
+        return { width: size, height: size };
+      },
+    }, (decoded) => {
+      if (scannerRef.current !== scanner || decodedToken) return;
+      // Some cameras can decode the initial frame before start() has resolved.
+      decodedToken = decoded;
+      if (running) void reviewDecoded();
+    }, () => {});
     try {
-      await scanner.start({
-        facingMode: 'environment',
-      }, {
-        fps: 10,
-        qrbox: (width, height) => {
-          const size = Math.floor(Math.min(width, height) * 0.68);
-          return { width: size, height: size };
-        },
-      }, async (decoded) => {
+      try {
+        await start({ facingMode: 'environment' });
+      } catch (error) {
         if (scannerRef.current !== scanner) return;
-        scannerRef.current = null;
-        await scanner.stop();
-        setCamera('idle');
-        preview.mutate(decoded);
-      }, () => {});
-      if (scannerRef.current === scanner) setCamera('active');
-      else await scanner.stop();
-    } catch {
+        if (/NotAllowed|Permission|SecurityError/i.test(String(error))) throw error;
+        const [fallback] = await Html5Qrcode.getCameras();
+        if (!fallback || scannerRef.current !== scanner) throw error;
+        await start(fallback.id);
+      }
+      running = true;
+      if (scannerRef.current === scanner) {
+        if (decodedToken) await reviewDecoded();
+        else setCamera('active');
+      } else if (scanner.getState() === Html5QrcodeScannerState.SCANNING) await scanner.stop();
+    } catch (error) {
       if (scannerRef.current !== scanner) return;
       scannerRef.current = null;
       setCamera('idle');
-      setError('Camera unavailable. Paste the QR token instead.');
+      setError(/NotAllowed|Permission|SecurityError/i.test(String(error))
+        ? 'Camera access was denied. Allow camera access in your browser, then try again.'
+        : 'Could not open a camera. Close other apps using it or paste the QR token.');
     }
+  };
+
+  const stopScanner = async () => {
+    const scanner = scannerRef.current;
+    if (!scanner) return;
+    scannerRef.current = null;
+    await scanner.stop().catch(() => undefined);
+    setCamera('idle');
   };
 
   return (
@@ -127,6 +160,7 @@ export function SecurityCheckInOut() {
               </div>
             )}
           </div>
+          {camera === 'active' && <button type="button" className="button button--secondary camera-stop" onClick={() => void stopScanner()}>Stop camera</button>}
           <form className="token-form" aria-busy={preview.isPending || doCheckIn.isPending} onSubmit={(event) => { event.preventDefault(); preview.mutate(token.trim()); }}>
             <Field id="gate-token" label="QR token">
               <input id="gate-token" placeholder="Paste token" value={token} onChange={(event) => setToken(event.target.value)} required />

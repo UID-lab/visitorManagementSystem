@@ -26,3 +26,15 @@ The pending card shows a **Gate reminder · Pending** label and briefly pulses w
 The user interface uses inline validation and dismissible toasts. Registration animates the pass into view. Page and feedback animations respect reduced-motion preferences.
 
 Source [registration](../backend/src/modules/visitors/visits.service.ts), [approval](../backend/src/modules/approvals/approvals.service.ts), [worker email](../backend/src/modules/queue/visitor-mail.ts), and [entry form](../frontend/src/ui/EntryDetails.tsx).
+
+## Walk-in entry and approval history
+
+New walk-ins require a branch approver. A two-step policy also requires the host to decide first. Gate QR and manual check-in both require an approved branch step. Existing unentered walk-ins with no decision are moved to the approval queue by migration 0005. Already completed visits retain their records.
+
+`GET /v1/approvals/history` lists recorded approval steps for one branch, with a date range of up to 93 days in India Standard Time. Hosts and approvers can see their own decisions and assigned historical decisions. Admins can see branch results within their scope. Older decisions can lack a recorded reviewer. CSV export downloads the visible results page.
+
+## Roll-call and morning reports
+
+The roll-call marks a complete presence booking accounted for or unaccounted. Marks are shared across sessions, and checkout clears the row. Counts include companions. The print view and CSV support offline roll-call. The list polls MySQL via the API every ten seconds.
+
+Daily email covers the previous day and follows administrator roles. A Branch Admin receives the branch report. A Super Admin receives a single tenant digest with one branch attachment per branch. The manual send endpoint uses the same scope and reads the same period.

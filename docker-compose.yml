@@ -113,9 +113,8 @@ services:
       SQS_JOBS_URL: http://localstack:4566/000000000000/hal-vms-jobs
       SMTP_URL: ${VMS_SMTP_URL:-smtp://mailpit:1025}
       REPORTS_FROM: ${VMS_REPORTS_FROM:-reports@hal.example.com}
-      WEEKLY_REPORT_CRON: ${VMS_REPORT_CRON:-0 9 * * 1}
+      DAILY_REPORT_CRON: ${VMS_REPORT_CRON:-0 9 * * *}
       WEEKLY_REPORT_TIMEZONE: ${VMS_REPORT_TIMEZONE:-Asia/Kolkata}
-      WEEKLY_REPORT_RECIPIENTS: ${VMS_REPORT_RECIPIENTS:-}
     ports: ["127.0.0.1:${VMS_API_PORT:-3000}:3000"]
     depends_on:
       db: { condition: service_healthy }
