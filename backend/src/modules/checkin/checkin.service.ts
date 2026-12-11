@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { Injectable, ConflictException, ForbiddenException, GoneException } from '@nestjs/common';
 import { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
@@ -44,7 +45,7 @@ export class CheckinService {
       `SELECT v.id AS visitId, v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
               v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted, v.meeting_details AS meeting, v.declared_gadgets AS gadgets,
               v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons,
-              vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division,
+              vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division, vi.nationality,
               u.full_name AS host, b.name AS branch
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
        JOIN users u ON u.id=v.host_user_id JOIN branches b ON b.id=v.branch_id WHERE v.id=?`,
@@ -53,7 +54,7 @@ export class CheckinService {
     if (!record) throw new GoneException('Visit no longer exists');
     assertResourcePermission(user, record.tenant_id, record.branch_id, 'checkin.execute');
     const submitted = typeof record.submitted === 'string' ? JSON.parse(record.submitted) : record.submitted;
-    const fields = ['fullName', 'phone', 'email', 'company', 'division'].map(key => {
+    const fields = ['fullName', 'phone', 'email', 'company', 'division', 'nationality'].map(key => {
       const current: string | null = record[key] ?? null;
       const provided: string | null = submitted?.[key] ?? null;
       const normalize = (value: string | null) => value?.trim().toLocaleLowerCase() || '';
@@ -67,7 +68,7 @@ export class CheckinService {
               v.checked_out_at AS checkedOutAt, v.visitor_division AS division, u.full_name AS host
        FROM visits v JOIN users u ON u.id=v.host_user_id
        WHERE v.visitor_id=? AND v.tenant_id=? AND v.branch_id=? AND v.id<>?
-       ORDER BY v.scheduled_start DESC LIMIT 50`,
+       ORDER BY v.created_at DESC, v.id DESC LIMIT 50`,
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
     return { visitId: record.visitId, status: record.status, host: record.host, branch: record.branch,
@@ -148,10 +149,25 @@ export class CheckinService {
               v.no_of_persons AS persons, vi.company
        FROM presence p JOIN branches b ON b.id = p.branch_id JOIN visits v ON v.id=p.visit_id
        JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
-       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since`,
+       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since DESC, p.visit_id DESC`,
       division ? [branchId, tenantId, division] : [branchId, tenantId],
     );
     return rows.map((row: { accounted: string | number }) => ({ ...row, accounted: Number(row.accounted) }));
+  }
+
+  async departures(branchId: string, tenantId: string) {
+    const start = DateTime.now().setZone('Asia/Kolkata').startOf('day');
+    return this.ds.query(
+      `SELECT v.id AS visit_id, vi.full_name AS visitor_name, h.full_name AS host_name,
+       v.badge_no, v.checked_in_at AS since, v.checked_out_at AS checkedOutAt, v.visitor_division AS division,
+       v.no_of_persons AS persons, vi.company
+       FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
+       JOIN users h ON h.id=v.host_user_id AND h.tenant_id=v.tenant_id
+       WHERE v.tenant_id=? AND v.branch_id=? AND v.status='CHECKED_OUT'
+         AND v.checked_out_at>=? AND v.checked_out_at<?
+       ORDER BY v.checked_out_at DESC, v.id DESC LIMIT 50`,
+      [tenantId, branchId, start.toJSDate(), start.plus({ days: 1 }).toJSDate()],
+    );
   }
 
   async markAccounted(branchId: string, visitId: string, user: AuthedUser, accounted: boolean) {

@@ -199,9 +199,9 @@ export function SecurityCheckInOut() {
         pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} />
         {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
           subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
-          <button type="button" className="button button--secondary" disabled={reminder.isPending || reminder.isSuccess}
+          <button type="button" className="button button--secondary" disabled={reminder.isPending}
             onClick={() => reminder.mutate(reviewed.review.visitId)}>
-            {reminder.isPending ? 'Queueing reminder…' : 'Trigger approval reminder'}
+            {reminder.isPending ? 'Queueing reminder…' : reminder.isSuccess ? 'Re-trigger approval reminder' : 'Trigger approval reminder'}
           </button>
           {reminder.isSuccess && <p role="status">Reminder queued. Review the pass again after the approval is recorded.</p>}
           {reminder.isError && <Callout tone="error">{axios.isAxiosError(reminder.error)

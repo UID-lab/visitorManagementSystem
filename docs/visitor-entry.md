@@ -21,7 +21,7 @@ The SQS worker sends approved invitations to provided visitor emails and gate ac
 
 At the gate, **Trigger approval reminder** is available while a reviewed pass is pending. `POST /v1/approvals/visits/{visitId}/remind` requires gate access in the visit branch and returns `202` when the message is queued. A named reviewer receives their own reminder. A role-assigned step emails the active users in the assigned role at the visit branch. The worker checks that the step is still actionable before sending. Repeats within one minute for the same step return `409`. A queue error returns `503` without setting the reminder marker.
 
-The pending card shows a **Gate reminder · Pending** label and briefly pulses when it is highlighted. The approvals page refreshes every ten seconds. Reduced-motion settings keep the highlight static.
+The pending card shows a **Gate reminder · Pending** label and briefly pulses when it is highlighted. The approvals page refreshes every ten seconds and orders entries by the latest registration or reminder. Reduced-motion settings keep the highlight static.
 
 The user interface uses inline validation and dismissible toasts. Registration animates the pass into view. Page and feedback animations respect reduced-motion preferences.
 
@@ -35,6 +35,8 @@ New walk-ins require a branch approver. A two-step policy also requires the host
 
 ## Roll-call and morning reports
 
-The roll-call marks a complete presence booking accounted for or unaccounted. Marks are shared across sessions, and checkout clears the row. Counts include companions. The print view and CSV support offline roll-call. The list polls MySQL via the API every ten seconds.
+The roll-call marks a complete presence booking accounted for or unaccounted. Marks are shared across sessions, and checkout clears the row. Counts include companions. Today’s latest 50 checkouts appear in the checklist with checkout times in IST. Departures stay out of all inside counts. The print view and CSV support offline roll-call. The list polls MySQL via the API every ten seconds.
 
 Daily email covers the previous day and follows administrator roles. A Branch Admin receives the branch report. A Super Admin receives a single tenant digest with one branch attachment per branch. The manual send endpoint uses the same scope and reads the same period.
+
+Both visit forms store nationality as a two-letter region code and normalize the lead and any companion phone numbers to international format. Indian National starts with +91. Foreign National uses the country’s calling code. Existing visits may have no stored nationality. [Latest end-to-end flow](VMS_08_WORKFLOW.md)

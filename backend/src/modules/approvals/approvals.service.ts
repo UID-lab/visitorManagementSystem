@@ -31,7 +31,7 @@ export class ApprovalsService {
        JOIN users u ON u.id=v.host_user_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
          AND NOT (${priorUnresolved})
-       ORDER BY v.scheduled_start, s.id`, [user.tenantId, branchId],
+       ORDER BY GREATEST(v.created_at, COALESCE(s.reminded_at, v.created_at)) DESC, v.id DESC, s.id`, [user.tenantId, branchId],
     );
     return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, source, approver_user_id, approver_role, ...details }) => {
       const gadgets = typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets;

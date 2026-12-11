@@ -87,6 +87,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .send({ visitId: created.visit.id, gateId: qr.gateId }).expect(403);
     const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
     const step = pending.body.find((row: any) => row.visitId === created.visit.id);
+    expect(pending.body[0].visitId).toBe(created.visit.id);
     const decide = (token: string) => routes.post(`/v1/approvals/${step.id}/decide`)
       .set('Authorization', 'Bearer '+token).send({ decision: 'APPROVED' });
     await decide(admin).expect(403);
@@ -146,6 +147,11 @@ describe('Visitor lifecycle (e2e)', () => {
       .expect(200);
     expect(presence.body).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ visitor_name: visitorName })]));
+    const departures = await request(app.getHttpServer()).get('/v1/checkin/emergency/branch-blr/departures')
+      .set('Authorization', 'Bearer '+guard).expect(200);
+    expect(departures.body[0]).toMatchObject({ visit_id: created.visit.id, checkedOutAt: expect.any(String) });
+    await request(app.getHttpServer()).get('/v1/checkin/emergency/branch-nsk/departures')
+      .set('Authorization', 'Bearer '+guard).expect(403);
   });
 
   it('returns only the authorized workspace and rejects other role workflows', async () => {
@@ -220,7 +226,8 @@ describe('Visitor lifecycle (e2e)', () => {
     });
     expect(enqueueApprovalReminder).toHaveBeenCalledTimes(1);
     expect(enqueueApprovalReminder).toHaveBeenCalledWith(pass.visit.id, step.id);
-    expect((await pending(host)).body.find((item: any) => item.id === step.id).remindedAt).toBeTruthy();
+    const reminderQueue = (await pending(host)).body;
+    expect(reminderQueue[0]).toMatchObject({ id: step.id, remindedAt: expect.any(String) });
     await decide(step.id,approver).expect(403);
     await decide(step.id,host).expect(200);
     const next = (await pending(approver)).body.find((item: any) => item.visitId === pass.visit.id);
@@ -241,12 +248,19 @@ describe('Visitor lifecycle (e2e)', () => {
 
   it('denies a rejected walk-in and records the rejection', async () => {
     const routes = request(app.getHttpServer());
-    const visitor = { fullName: 'Rejected ' + visitorName, phone: '+9192' + Date.now().toString().slice(-8) };
+    const visitor = { fullName: 'Rejected ' + visitorName, phone: '+12015550123', nationality: 'US', email: `foreign-${checkinKey}@example.com` };
     const response = await routes.post('/v1/visits').set('Authorization', 'Bearer '+at).send({
       branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'WALK_IN',
       meeting, visitor, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
     }).expect(201);
     const { visit, qrToken } = response.body;
+    const review = await routes.post('/v1/checkin/qr/review').set('Authorization', 'Bearer '+guard).send({ qrToken }).expect(200);
+    expect(review.body.fields).toContainEqual({ key: 'nationality', submitted: 'US', stored: 'US', match: true });
+    await routes.post('/v1/visits').set('Authorization', 'Bearer '+at).send({
+      branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'WALK_IN',
+      meeting, visitor: { ...visitor, nationality: 'GB' }, scheduledStart: new Date().toISOString(),
+      scheduledEnd: new Date(Date.now()+3600000).toISOString(),
+    }).expect(422);
     const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
     const step = pending.body.find((row: any) => row.visitId === visit.id);
     await routes.post(`/v1/approvals/${step.id}/decide`).set('Authorization', 'Bearer '+approver)

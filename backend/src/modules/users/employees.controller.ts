@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AuthedUser } from '../../common/auth.types';
 import { RequirePermissions } from '../../common/guards/permissions.guard';
-import { CreateEmployeeInput, EmployeeInput } from './employee.dto';
+import { CreateEmployeeInput, EmployeeImportInput, EmployeeInput } from './employee.dto';
 import { EmployeesService } from './employees.service';
 
 type StaffRequest = Request & { user: AuthedUser };
@@ -24,6 +24,11 @@ export class EmployeesController {
   @Post()
   create(@Req() request: StaffRequest, @Body() input: CreateEmployeeInput) {
     return this.employees.create(request.user, input);
+  }
+
+  @Post('bulk')
+  bulk(@Req() request: StaffRequest, @Body() input: EmployeeImportInput) {
+    return this.employees.bulk(request.user, input);
   }
 
   @Patch(':id')

@@ -19,7 +19,7 @@ export interface Review extends Booking {
     checkedOutAt: string | null; division: string | null; host: string }[];
 }
 
-const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', email: 'Email', company: 'Company', division: 'Division' };
+const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', email: 'Email', company: 'Company', division: 'Division', nationality: 'Nationality' };
 const pretty = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('en-IN') : '—';
 

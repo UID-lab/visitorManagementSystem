@@ -1,3 +1,4 @@
+import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { useState } from 'react';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
@@ -14,13 +15,14 @@ import { api } from '../../lib/api';
 
 const schema = z.object({
   fullName: z.string().min(2),
-  phone: z.string().regex(/^\+91[0-9]{10}$/),
+  phone: z.string(),
+  nationality: z.string(),
   company: z.string().max(120).optional(),
   division: z.string().trim().max(120).optional(),
   hostUserId: z.string().min(1, 'Select a host'),
   branchId: z.string().min(1),
   purpose: z.enum(['MEETING', 'INTERVIEW', 'VENDOR_DELIVERY']),
-});
+}).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
 
 export function WalkInRegistration() {
   const booking = useBooking();
@@ -30,16 +32,16 @@ export function WalkInRegistration() {
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.walk_in');
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {
-    branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING',
+    nationality: 'IN', phone: '', branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING',
   } });
   const hosts = branches.find(branch => branch.id === form.watch('branchId'))?.hosts ?? [];
   const host = hosts.find(option => option.value === form.watch('hostUserId'));
   const assignedEntry = { ...entry, hostEmployeeId: host?.employeeCode ?? '' };
   const registration = useMutation({
     meta: { successToast: 'Walk-in registered.', errorToast: 'Could not register this walk-in.' },
-    mutationFn: ({ fullName, phone, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
+    mutationFn: ({ fullName, phone, nationality, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
       api.post<CreatedPass>('/visits', {
-        ...visit, ...booking.payload(), ...entryPayload(assignedEntry, purpose), visitor: { fullName, phone, company, division: division || undefined }, source: 'WALK_IN',
+        ...visit, ...booking.payload(), ...entryPayload(assignedEntry, purpose), visitor: { fullName, phone: toVisitorPhone(phone, nationality), nationality, company, division: division || undefined }, source: 'WALK_IN',
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 4 * 3600e3).toISOString(),
       }).then(({ data }) => data),
@@ -62,9 +64,10 @@ export function WalkInRegistration() {
             <Field id="walk-in-name" label="Visitor name" error={errors.fullName?.message}>
               <input id="walk-in-name" placeholder="Full name" autoComplete="name" {...fieldError('walk-in-name', errors.fullName?.message)} {...form.register('fullName')} />
             </Field>
-            <Field id="walk-in-phone" label="Phone (+91)" error={errors.phone?.message}>
-              <input id="walk-in-phone" type="tel" placeholder="+919876543210" autoComplete="tel" {...fieldError('walk-in-phone', errors.phone?.message)} {...form.register('phone')} />
-            </Field>
+            <VisitorPhoneFields id="walk-in-phone" nationality={form.watch('nationality')} phone={form.watch('phone')}
+              setNationality={value => form.setValue('nationality', value)}
+              setPhone={value => form.setValue('phone', value, { shouldValidate: Boolean(errors.phone) })}
+              error={errors.phone?.message} />
             <Field id="walk-in-division" label="Division" error={errors.division?.message}>
               <input id="walk-in-division" placeholder="e.g. Aerostructures" {...fieldError('walk-in-division', errors.division?.message)} {...form.register('division')} />
             </Field>
@@ -103,7 +106,7 @@ export function WalkInRegistration() {
       {review && <ReviewBooking booking={booking.payload()} entry={assignedEntry} pending={registration.isPending}
         onClose={() => { if (!registration.isPending) setReview(null); }} onConfirm={() => registration.mutate(review)}
         summary={[
-          ['Visitor', review.fullName], ['Phone', review.phone], ['Company', review.company], ['Division', review.division],
+          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Company', review.company], ['Division', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name], ['Host', host?.label],
           ['Host employee ID', assignedEntry.hostEmployeeId], ['Arrival', 'Walk-in · valid for four hours'],
           ['Meeting category', purposes.find(purpose => purpose.value === review.purpose)?.label],

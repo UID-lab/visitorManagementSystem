@@ -1,3 +1,4 @@
+import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
 import { useMutation } from '@tanstack/react-query';
@@ -16,7 +17,8 @@ import { api } from '../../lib/api';
 const schema = z.object({
   hostUserId: z.string().max(36).optional(),
   fullName: z.string().min(2),
-  phone: z.string().regex(/^\+91[0-9]{10}$/),
+  phone: z.string(),
+  nationality: z.string(),
   email: z.string().email().optional().or(z.literal('')),
   company: z.string().max(120).optional(),
   division: z.string().trim().max(120).optional(),
@@ -28,7 +30,7 @@ const schema = z.object({
   approvalPolicy: z.enum(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']).default('HOST_ONLY'),
   meetingRoomId: z.string().uuid().optional().or(z.literal('')),
   recurring: z.string().optional(),
-}).refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] });
+}).refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] }).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
 
 const approvalLabels = { AUTO: 'Automatic rules', HOST_ONLY: 'Host approval', HOST_THEN_APPROVER: 'Host and approver', APPROVER_ONLY: 'Approver only' };
 
@@ -39,14 +41,14 @@ export function HostPreRegistration() {
   const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
-  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY' } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { nationality: 'IN', phone: '', branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY' } });
   const [invite, setInvite] = useState<CreatedPass | null>(null);
 
   const create = useMutation({
     meta: { successToast: 'Visit registered.', errorToast: 'Could not register the visit.' },
     mutationFn: (d: z.infer<typeof schema>) => api.post<CreatedPass>('/visits', {
       branchId: d.branchId, hostUserId: data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
-      visitor: { fullName: d.fullName, phone: d.phone, email: d.email || undefined, company: d.company, division: d.division || undefined },
+      visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email || undefined, company: d.company, division: d.division || undefined },
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
       scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
       scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
@@ -76,9 +78,10 @@ export function HostPreRegistration() {
             <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
               <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />
             </Field>
-            <Field id="pre-phone" label="Phone (+91)" error={errors.phone?.message}>
-              <input id="pre-phone" placeholder="+919876543210" type="tel" autoComplete="tel" {...fieldError('pre-phone', errors.phone?.message)} {...form.register('phone')} />
-            </Field>
+            <VisitorPhoneFields id="pre-phone" nationality={form.watch('nationality')} phone={form.watch('phone')}
+              setNationality={value => form.setValue('nationality', value)}
+              setPhone={value => form.setValue('phone', value, { shouldValidate: Boolean(errors.phone) })}
+              error={errors.phone?.message} />
             <Field id="pre-email" label="Email (optional)" error={errors.email?.message}>
               <input id="pre-email" placeholder="Email" inputMode="email" autoComplete="email" {...fieldError('pre-email', errors.email?.message)} {...form.register('email')} />
             </Field>
@@ -152,7 +155,7 @@ export function HostPreRegistration() {
       {review && <ReviewBooking booking={booking.payload()} entry={entry} pending={create.isPending}
         onClose={() => { if (!create.isPending) setReview(null); }} onConfirm={() => create.mutate(review)}
         summary={[
-          ['Visitor', review.fullName], ['Phone', review.phone], ['Email', review.email], ['Company', review.company], ['Division', review.division],
+          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name],
           ['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'],
           ['Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],

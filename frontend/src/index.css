@@ -673,3 +673,18 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 @media (min-width: 1200px) {
   .employee-layout { grid-template-columns: minmax(230px, .7fr) minmax(0, 1.7fr); }
 }
+
+.employee-mode { margin-bottom: 14px; }
+.roster-drop { min-height: 96px; display: grid; place-content: center; gap: 4px; text-align: center; }
+.roster-preview { padding: 12px; border-radius: 10px; background: var(--raise); overflow-wrap: anywhere; }
+.roster-preview ul { margin: 8px 0; padding-inline-start: 20px; list-style: disc; color: var(--muted); }
+.nationality-controls { grid-column: 1 / -1; display: flex; align-items: start; flex-wrap: wrap; gap: 10px; }
+.nationality-controls .field { flex: 1 1 170px; }
+.nationality-controls .booking-segments button { padding-inline: 10px; font-size: .81rem; }
+.phone-with-prefix { display: flex; align-items: stretch; min-width: 0; }
+.phone-with-prefix > span { display: grid; place-items: center; flex: 0 0 52px; background: var(--raise); color: var(--ink);
+  border: 1px solid var(--control-line); border-inline-end: 0; border-radius: 9px 0 0 9px; font-size: .8rem; font-weight: 800; }
+.field .phone-with-prefix input { border-start-start-radius: 0; border-end-start-radius: 0; }
+.muster-progress { position: relative; height: 12px; border-radius: 999px; overflow: hidden; background: var(--raise); border: 1px solid var(--line); }
+.muster-progress > span { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, var(--chart-secondary), var(--chart-accent)); }
+.muster-departed { background: var(--raise); color: var(--muted); }

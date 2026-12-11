@@ -1,3 +1,4 @@
+import { getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 import { Injectable, UnprocessableEntityException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { EntityManager, DataSource } from 'typeorm';
@@ -47,6 +48,7 @@ export class VisitsService {
     v.identityHash = hash;
     v.fullName = input.fullName;
     v.phone = input.phone;
+    v.nationality = input.nationality;
     v.email = input.email;
     v.company = input.company;
     v.division = input.division;
@@ -54,7 +56,18 @@ export class VisitsService {
     return manager.save(v);
   }
 
+  private assertPhone(phone: string, nationality?: CountryCode) {
+    const parsed = parsePhoneNumberFromString(phone);
+    if (!parsed?.isPossible() || (nationality && parsed.countryCallingCode !== getCountryCallingCode(nationality))) {
+      throw new UnprocessableEntityException('Enter a phone number with the calling code for the selected country');
+    }
+  }
+
   async createVisit(tenantId: string, input: CreateVisitInput): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string }> {
+    this.assertPhone(input.visitor.phone, input.visitor.nationality);
+    for (const person of input.companions ?? []) {
+      if (person.phone) this.assertPhone(person.phone, person.nationality);
+    }
     const scheduledStart = new Date(input.scheduledStart);
     const scheduledEnd = new Date(input.scheduledEnd);
     if (!(scheduledEnd > scheduledStart))
