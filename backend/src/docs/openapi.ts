@@ -50,6 +50,9 @@ function operation(tag: string, summary: string, success: number, schema?: Schem
 }
 
 const vehicleNo = { ...str, maxLength: 24, description: 'Optional shared vehicle registration. Stored in uppercase.' };
+const identityImage = { ...str, maxLength: 87500, writeOnly: true, description: 'JPEG data URL, up to 64,000 decoded bytes.' };
+const identityEvidence = { ...arr(obj({ face: identityImage, governmentId: identityImage })), maxItems: 50,
+  description: 'Required for walk-ins. One object per person in roster order, lead first. Omit for pre-registered visits.' };
 const companions = { ...arr(ref('Companion')), maxItems: 49, description: 'Additional group members. The primary visitor is the lead.' };
 const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companions), noOfPersons: { ...int, minimum: 1, maximum: 50 } };
 const employeeRole = enums('HOST', 'APPROVER', 'SECURITY', 'RECEPTION', 'BRANCH_ADMIN', 'SUPER_ADMIN');
@@ -86,7 +89,7 @@ const schemas: Record<string, SchemaObject> = {
     picture: { ...str, maxLength: 48000, description: 'Optional JPEG, PNG or WebP data URL.' } }, ['name', 'serialNumber']),
   VisitInput: obj({ branchId: str, hostUserId: str, hostEmployeeId: { ...str, maxLength: 32 },
     source: enums('PRE_REG', 'WALK_IN'), approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
-    visitor: ref('Visitor'), meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
+    visitor: ref('Visitor'), identityEvidence, meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
     scheduledStart: date, scheduledEnd: date, vehicleNo, companions,
     noOfPersons: { ...booking.noOfPersons, description: 'Legacy count, used only when companions is omitted.' },
     meetingRoomId: str, notes: str, recurrenceRule: str,
@@ -98,11 +101,18 @@ const schemas: Record<string, SchemaObject> = {
     reviewer: nullable(str), visitor: str, company: nullable(str), host: str, division: nullable(str),
     persons: int, vehicleNo: nullable(str), gadgets: arr(ref('Gadget')),
   })) }),
+  VisitorDirectory: obj({ total: int, page: int, pageSize: int, inside: int, approved: int, invited: int,
+    rows: arr(obj({ id: str, visitor: str, source: enums('PRE_REG', 'WALK_IN'), status: state, company: nullable(str),
+      phone: nullable(str), nationality: nullable(str), host: str, division: nullable(str), badgeNo: nullable(str),
+      starts: date, checkedInAt: nullable(date), checkedOutAt: nullable(date), vehicleNo: nullable(vehicleNo),
+      companions: nullable(companions), meeting: nullable({ type: 'object' }), gadgetCount: nullable(int), evidenceCount: int })) }),
   ApprovalStep: obj({ ...booking, remindedAt: nullable(date), id: str, visitId: str, visitor: str, host: str, category,
+    starts: date, ends: date, nationality: nullable(str), company: nullable(str), division: nullable(str),
+    email: nullable(str), phone: nullable(str), evidenceCount: int, approvalStage: enums('HOST', 'APPROVER'),
     meeting: { type: 'object', nullable: true }, gadgets: nullable(arr(ref('Gadget'))), requiresGadgetReview: bool }),
   ApprovalReminder: obj({ status: enums('QUEUED') }, ['status']),
   ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
-  PassReview: obj({ ...booking, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
+  PassReview: obj({ ...booking, evidenceCount: int, identityMissing: bool, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
     fields: arr(obj({ key: str, submitted: nullable(str), stored: nullable(str), match: nullable(bool) })),
     history: arr(obj({ id: str, status: state, purpose: category, scheduledStart: date, checkedInAt: nullable(date),
       checkedOutAt: nullable(date), division: nullable(str), host: str })),
@@ -124,7 +134,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
     parameter('to', 'query', visitEnd.slice(0, 10), true, { ...str, format: 'date' }), division];
   const tokenInput = body(obj({ refreshToken: str }), { refreshToken: 'paste-refresh-token' });
   const pass = 'paste-signed-qr-token';
-  const metadata = new DocumentBuilder().setTitle('HAL Visitor Management API').setVersion('1.0.0')
+  const metadata = new DocumentBuilder().setTitle('Hatsoff Visitor Management API').setVersion('1.0.0')
     .setDescription([
       'Branch-scoped visitor registration, approval, gate operations, and reporting.',
       '### Local walkthrough',
@@ -184,7 +194,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         }, [401, 403, 404, 409, 429]),
       },
       '/v1/visits': { post: operation('Visits', 'Register a pre-booked visit or walk-in', 201, 'CreatedVisit', {
-        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval.',
+        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in also requires a face photo and government ID image for every visitor in the booking.',
         parameters: [idempotency], requestBody: body(ref('VisitInput'), {
           branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'PRE_REG',
           visitor: { fullName: 'Sample Visitor', phone: '+919000000111', email: 'visitor@example.com', division: 'Flight Test' },
@@ -194,6 +204,17 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           companions: [{ fullName: 'Sample Companion', phone: '+919000000112' }],
         }),
       }, [400, 401, 403, 409, 422, 429]) },
+      '/v1/visits/directory': { get: operation('Visits', 'List branch visits newest first', 200, 'VisitorDirectory', {
+        description: 'Requires visitor.directory for the selected branch. Results and summary counts use the same filters.',
+        parameters: [parameter('branchId', 'query', 'branch-blr'), parameter('search', 'query', 'Sample visitor', false),
+          parameter('page', 'query', '1', false), parameter('status', 'query', 'CHECKED_IN', false, state)],
+      }) },
+      '/v1/visits/{id}/identity/{index}/{kind}': { get: operation('Visits', 'Read an authorized visitor identity image', 200, undefined, {
+        description: 'Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful reads are audited and responses are not cached.',
+        parameters: [parameter('id', 'path', 'visit-id'), parameter('index', 'path', '0', true, int),
+          parameter('kind', 'path', 'face', true, enums('face', 'government-id'))],
+        responses: { 200: reply('Private identity image', { type: 'string', format: 'binary' }, 'image/jpeg') },
+      }, [400, 401, 403, 404, 429]) },
       '/v1/approvals/history': { get: operation('Approvals', 'List recorded approval decisions', 200, 'ApprovalHistory', {
         description: 'Requires visit.approve in the branch. Hosts and approvers see their own decisions, while administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and limited to 93 days.',
         parameters: [{ ...branch, in: 'query' }, parameter('from', 'query', '2026-12-01'), parameter('to', 'query', '2026-12-10'),

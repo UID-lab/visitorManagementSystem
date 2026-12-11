@@ -136,7 +136,7 @@ export class ReportsService {
       await createTransport({ url: smtp, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }).sendMail({
         from: process.env.REPORTS_FROM || 'reports@hal.example.com',
         bcc: recipients.map(item => item.email),
-        subject: `HAL VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
+        subject: `Hatsoff VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
         text: [`${period} (${zone})`, ...reports.map(report =>
           `${report.branch.name} — Visits: ${report.total} · Check-ins: ${report.checkIns} · Checkouts: ${report.checkOuts} · Pending: ${report.pending} · Overstays: ${report.overstays}`)].join('\n'),
         attachments: reports.map(report => ({

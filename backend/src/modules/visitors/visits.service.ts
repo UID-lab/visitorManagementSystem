@@ -7,6 +7,7 @@ import { signPass } from '../checkin/pass-token';
 import { CreateVisitInput } from './visit.dto';
 import { QueueProducer } from '../queue/queue.producer';
 import { ApprovalPlanService } from '../approvals/approval-plan.service';
+import { decodeIdentityEvidence } from './identity-evidence';
 import { ScreeningService } from './screening.service';
 
 /**
@@ -68,6 +69,7 @@ export class VisitsService {
     for (const person of input.companions ?? []) {
       if (person.phone) this.assertPhone(person.phone, person.nationality);
     }
+    const evidence = decodeIdentityEvidence(input);
     const scheduledStart = new Date(input.scheduledStart);
     const scheduledEnd = new Date(input.scheduledEnd);
     if (!(scheduledEnd > scheduledStart))
@@ -110,6 +112,12 @@ export class VisitsService {
         vehicleNo: input.vehicleNo, companions: input.companions,
         noOfPersons: input.companions ? input.companions.length + 1 : input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
+
+      if (evidence.length) {
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
+          evidence.map(() => '(?,?,?,?)').join(','), evidence.flatMap(({ face, governmentId }, index) =>
+            [visit.id, index, face, governmentId]));
+      }
 
       // Resolve approval plan; AUTO rules can approve immediately.
       const plan = await this.approvalPlan.build(visit, visitor, screen, em);

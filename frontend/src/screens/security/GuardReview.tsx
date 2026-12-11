@@ -1,3 +1,4 @@
+import { IdentityImage, IdentityThumbnails } from '../../ui/IdentityThumbnails';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { useState } from 'react';
@@ -7,6 +8,8 @@ import { Panel, StatusMessage } from '../../ui/components';
 export interface Review extends Booking {
   visitId: string;
   status: string;
+  evidenceCount: number;
+  identityMissing: boolean;
   branch: string;
   branchId: string;
   host: string;
@@ -25,9 +28,11 @@ const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('
 
 export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: () => void; pending: boolean }) {
   const [showProfile, setShowProfile] = useState(false);
-  const ready = ['INVITED', 'APPROVED'].includes(review.status);
+  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing;
   return <>
     <Panel title="Compare visitor details" subtitle={`${review.branch} · Host: ${review.host}`} icon={<IdcardOutlined />}>
+      <IdentityThumbnails visitId={review.visitId} count={review.evidenceCount} />
+      {review.identityMissing && <StatusMessage kind="error">Entry blocked. Reception must register this walk-in with all required identity images.</StatusMessage>}
       <div className="comparison-grid" role="table" aria-label="Visitor details comparison">
         <div role="row" className="comparison-row comparison-head">
           <span role="columnheader">Field</span><span role="columnheader">Submitted</span>
@@ -59,6 +64,11 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
         <dl className="profile-details">
           {review.fields.map(field => <div key={field.key}><dt>{labels[field.key]}</dt><dd>{field.stored ?? '—'}</dd></div>)}
         </dl>
+        {Array.from({ length: review.evidenceCount }, (_, index) => <section key={index}>
+          <h3>{index === 0 ? 'Group lead identity evidence' : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}</h3>
+          <div className="identity-full-grid"><IdentityImage visitId={review.visitId} person={index} kind="face" />
+            <IdentityImage visitId={review.visitId} person={index} kind="government-id" /></div>
+        </section>)}
         <h3>Visit history</h3>
         {review.history.length === 0 ? <StatusMessage>No other visits recorded at this branch.</StatusMessage>
           : <ul className="visit-history">{review.history.map(visit => <li key={visit.id}>

@@ -29,7 +29,7 @@ Source [registration](../backend/src/modules/visitors/visits.service.ts), [appro
 
 ## Walk-in entry and approval history
 
-New walk-ins require a branch approver. A two-step policy also requires the host to decide first. Gate QR and manual check-in both require an approved branch step. Existing unentered walk-ins with no decision are moved to the approval queue by migration 0005. Already completed visits retain their records.
+New walk-ins require a branch approver. A two-step policy also requires the host to decide first. Gate QR and manual check-in both require an approved branch step and complete face and government ID evidence for each person. Existing unentered walk-ins with no decision are moved to the approval queue by migration 0005. Already completed visits retain their records.
 
 `GET /v1/approvals/history` lists recorded approval steps for one branch, with a date range of up to 93 days in India Standard Time. Hosts and approvers can see their own decisions and assigned historical decisions. Admins can see branch results within their scope. Older decisions can lack a recorded reviewer. CSV export downloads the visible results page.
 
@@ -40,3 +40,15 @@ The roll-call marks a complete presence booking accounted for or unaccounted. Ma
 Daily email covers the previous day and follows administrator roles. A Branch Admin receives the branch report. A Super Admin receives a single tenant digest with one branch attachment per branch. The manual send endpoint uses the same scope and reads the same period.
 
 Both visit forms store nationality as a two-letter region code and normalize the lead and any companion phone numbers to international format. Indian National starts with +91. Foreign National uses the country’s calling code. Existing visits may have no stored nationality. [Latest end-to-end flow](VMS_08_WORKFLOW.md)
+
+
+## Walk-in identity and voice input
+
+1. Reception takes a face photo using the browser camera or selects an image file. Upload a readable image of the government ID for the lead and each companion.
+2. Review the booking, then register it. The API validates the image format and exact group count before writing the visit and evidence together. Older walk-ins without evidence cannot be checked in and need to be registered again with evidence. Completed and pre-registered visits retain their existing lifecycle.
+3. The assigned reviewer sees nationality, contact, company, host, schedule, purpose, gadgets, and identity previews. At the gate, Security can compare stored and submitted details, open the visitor profile, and check in after the approval and evidence checks pass.
+4. Authorized staff can find the record in **Visitor directory**. Records sort by descending creation time, then descending visit ID. **View details** shows full face and document images.
+
+Voice mode uses strictly on-device English (India) speech recognition. The browser may need a language pack download before the first use. On unsupported browsers, the form remains usable through typing. Camera and microphone access require localhost or HTTPS and OS/browser permission.
+
+Use synthetic photos and IDs for verification. The private MySQL evidence table is keyed to the visit and group member. Image routes apply tenant and branch or current-assignee checks, audit successful reads, and send `Cache-Control: private, no-store`. Review retention, encryption and backup policy before collecting real IDs in production. Automated face matching and government ID authenticity checks remain outside this flow.

@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { redisClient } from '../src/common/redis.module';
 import { QueueProducer } from '../src/modules/queue/queue.producer';
+import { DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { IdempotencyInterceptor } from '../src/common/interceptors/idempotency.interceptor';
 
@@ -21,6 +22,8 @@ describe('Visitor lifecycle (e2e)', () => {
   let guard: string;
   let admin: string;
   let approver: string;
+  const sampleImage = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAMAAwDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAUH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AgigyIAAB/9k=';
+  const evidence = { face: sampleImage, governmentId: sampleImage };
   const meeting = { category: 'MEETING', subject: 'Verification meeting', agenda: 'Inspect the visitor flow', location: 'Lab' };
   const enqueueApprovalReminder = jest.fn(async (_visitId: string, _stepId: string) => undefined);
   const checkinKey = randomUUID();
@@ -67,7 +70,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({
         branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN',
-        vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', phone: '+919111111176' }],
+        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', phone: '+919111111176' }],
         visitor: { fullName: visitorName, phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
@@ -77,6 +80,34 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
     expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2 });
     created = res.body;
+  });
+
+  it('rejects missing or malformed identity images for walk-ins', async () => {
+    const body = {
+      branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'WALK_IN',
+      meeting, visitor: { fullName: 'Unverified visitor', phone: '+919000000111' },
+      scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString(),
+    };
+    const register = () => request(app.getHttpServer()).post('/v1/visits').set('Authorization', 'Bearer '+at);
+    await register().send(body).expect(422);
+    await register().send({ ...body, companions: [{ fullName: 'Missing companion evidence' }], identityEvidence: [evidence] }).expect(422);
+    await register().send({ ...body, identityEvidence: [{ ...evidence, face: 'data:image/jpeg;base64,AAAA' }] }).expect(422);
+  });
+
+  it('scopes the directory and authorizes identity images by branch or current assignment', async () => {
+    const routes = request(app.getHttpServer());
+    const directory = (token: string, branchId: string) => routes.get('/v1/visits/directory')
+      .query({ branchId, search: visitorName }).set('Authorization', 'Bearer '+token);
+    const result = await directory(guard, 'branch-blr').expect(200);
+    expect(result.body.rows[0]).toMatchObject({ id: created.visit.id, evidenceCount: 2 });
+    await directory(guard, 'branch-nsk').expect(403);
+    await directory(host, 'branch-blr').expect(403);
+    const path = '/v1/visits/' + created.visit.id + '/identity/1/government-id';
+    await routes.get(path).expect(401);
+    await routes.get(path).set('Authorization', 'Bearer '+host).expect(403);
+    await routes.get(path).set('Authorization', 'Bearer '+approver).expect(200)
+      .expect('Content-Type', /image\/jpeg/).expect('Cache-Control', 'private, no-store');
+    await routes.get(path).set('Authorization', 'Bearer '+guard).expect(200);
   });
 
   it('blocks both walk-in gate paths until the branch approver decides', async () => {
@@ -91,10 +122,24 @@ describe('Visitor lifecycle (e2e)', () => {
     const decide = (token: string) => routes.post(`/v1/approvals/${step.id}/decide`)
       .set('Authorization', 'Bearer '+token).send({ decision: 'APPROVED' });
     await decide(admin).expect(403);
+    expect(step).toMatchObject({ visitor: visitorName, evidenceCount: 2, starts: expect.any(String), ends: expect.any(String) });
     await decide(approver).expect(200);
+    await routes.get('/v1/visits/'+created.visit.id+'/identity/0/face')
+      .set('Authorization', 'Bearer '+approver).expect(403);
   });
 
-  it('checks in via QR and writes presence', async () => {
+  it('blocks approved legacy walk-ins with missing evidence, then checks in with complete evidence', async () => {
+    const db = app.get(DataSource);
+    const [companion] = await db.query('SELECT * FROM visit_identity_evidence WHERE visit_id=? AND person_index=1', [created.visit.id]);
+    await db.query('DELETE FROM visit_identity_evidence WHERE visit_id=? AND person_index=1', [created.visit.id]);
+    try {
+      const denied = await request(app.getHttpServer()).post('/v1/checkin/qr')
+        .set('Authorization', 'Bearer '+guard).send({ qrToken: created.qrToken, gateId: 'gate-blr-main' }).expect(403);
+      expect(denied.body.message).toBe('A face photo and government ID are required for every walk-in visitor');
+    } finally {
+      await db.query('INSERT INTO visit_identity_evidence VALUES (?,?,?,?)',
+        [created.visit.id, 1, companion.face, companion.government_id]);
+    }
     const res = await request(app.getHttpServer())
       .post('/v1/checkin/qr')
       .set('Authorization', `Bearer ${guard}`)
@@ -251,7 +296,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const visitor = { fullName: 'Rejected ' + visitorName, phone: '+12015550123', nationality: 'US', email: `foreign-${checkinKey}@example.com` };
     const response = await routes.post('/v1/visits').set('Authorization', 'Bearer '+at).send({
       branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'WALK_IN',
-      meeting, visitor, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
+      identityEvidence: [evidence], meeting, visitor, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
     }).expect(201);
     const { visit, qrToken } = response.body;
     const review = await routes.post('/v1/checkin/qr/review').set('Authorization', 'Bearer '+guard).send({ qrToken }).expect(200);

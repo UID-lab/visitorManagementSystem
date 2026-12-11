@@ -1,7 +1,8 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Header, ParseIntPipe, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CreateVisitInput } from './visit.dto';
+import { DirectoryService } from './directory.service';
 import { VisitsService } from './visits.service';
 import { assertResourcePermission, RequirePermissions } from '../../common/guards/permissions.guard';
 import { AuthedUser } from '../../common/auth.types';
@@ -10,7 +11,23 @@ import { AuthedUser } from '../../common/auth.types';
 @ApiBearerAuth()
 @Controller()
 export class VisitorsController {
-  constructor(private visits: VisitsService) {}
+  constructor(private visits: VisitsService, private directory: DirectoryService) {}
+
+  @Get('visits/directory')
+  @RequirePermissions('visitor.directory')
+  @Header('Cache-Control', 'private, no-store')
+  list(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string,
+    @Query('page') page?: string, @Query('search') search?: string, @Query('status') status?: string) {
+    return this.directory.list(req.user, branchId, page, search, status);
+  }
+
+  @Get('visits/:id/identity/:index/:kind')
+  @RequirePermissions('visitor.read')
+  @Header('Cache-Control', 'private, no-store')
+  async image(@Req() req: Request & { user: AuthedUser }, @Param('id') id: string,
+    @Param('index', ParseIntPipe) index: number, @Param('kind') kind: string) {
+    return new StreamableFile(await this.directory.image(req.user, id, index, kind), { type: 'image/jpeg' });
+  }
 
   @Post('visits')
   @RequirePermissions('visit.create')

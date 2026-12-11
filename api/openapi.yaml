@@ -1,7 +1,7 @@
 # Snapshot of the API served by /docs-json. The live document supplies current example dates.
 openapi: 3.0.3
 info:
-  title: HAL Visitor Management API
+  title: Hatsoff Visitor Management API
   description: 'Branch-scoped visitor registration, approval, gate operations, and reporting.
 
 
@@ -443,6 +443,27 @@ components:
           - APPROVER_ONLY
         visitor:
           $ref: '#/components/schemas/Visitor'
+        identityEvidence:
+          type: array
+          items:
+            type: object
+            properties:
+              face:
+                type: string
+                maxLength: 87500
+                writeOnly: true
+                description: JPEG data URL, up to 64,000 decoded bytes.
+              governmentId:
+                type: string
+                maxLength: 87500
+                writeOnly: true
+                description: JPEG data URL, up to 64,000 decoded bytes.
+            required:
+            - face
+            - governmentId
+          maxItems: 50
+          description: Required for walk-ins. One object per person in roster order,
+            lead first. Omit for pre-registered visits.
         meeting:
           $ref: '#/components/schemas/Meeting'
         gadgets:
@@ -641,6 +662,130 @@ components:
       - approved
       - rejected
       - rows
+    VisitorDirectory:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 0
+        pageSize:
+          type: integer
+          minimum: 0
+        inside:
+          type: integer
+          minimum: 0
+        approved:
+          type: integer
+          minimum: 0
+        invited:
+          type: integer
+          minimum: 0
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              visitor:
+                type: string
+              source:
+                type: string
+                enum:
+                - PRE_REG
+                - WALK_IN
+              status:
+                type: string
+                enum:
+                - INVITED
+                - PENDING_APPROVAL
+                - APPROVED
+                - REJECTED
+                - CHECKED_IN
+                - CHECKED_OUT
+                - EXPIRED
+                - CANCELLED
+              company:
+                type: string
+                nullable: true
+              phone:
+                type: string
+                nullable: true
+              nationality:
+                type: string
+                nullable: true
+              host:
+                type: string
+              division:
+                type: string
+                nullable: true
+              badgeNo:
+                type: string
+                nullable: true
+              starts:
+                type: string
+                format: date-time
+              checkedInAt:
+                type: string
+                format: date-time
+                nullable: true
+              checkedOutAt:
+                type: string
+                format: date-time
+                nullable: true
+              vehicleNo:
+                type: string
+                maxLength: 24
+                description: Optional shared vehicle registration. Stored in uppercase.
+                nullable: true
+              companions:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Companion'
+                maxItems: 49
+                description: Additional group members. The primary visitor is the
+                  lead.
+                nullable: true
+              meeting:
+                type: object
+                nullable: true
+              gadgetCount:
+                type: integer
+                minimum: 0
+                nullable: true
+              evidenceCount:
+                type: integer
+                minimum: 0
+            required:
+            - id
+            - visitor
+            - source
+            - status
+            - company
+            - phone
+            - nationality
+            - host
+            - division
+            - badgeNo
+            - starts
+            - checkedInAt
+            - checkedOutAt
+            - vehicleNo
+            - companions
+            - meeting
+            - gadgetCount
+            - evidenceCount
+      required:
+      - total
+      - page
+      - pageSize
+      - inside
+      - approved
+      - invited
+      - rows
     ApprovalStep:
       type: object
       properties:
@@ -681,6 +826,35 @@ components:
           - AUDIT
           - MAINTENANCE
           - OTHER
+        starts:
+          type: string
+          format: date-time
+        ends:
+          type: string
+          format: date-time
+        nationality:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+        division:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        evidenceCount:
+          type: integer
+          minimum: 0
+        approvalStage:
+          type: string
+          enum:
+          - HOST
+          - APPROVER
         meeting:
           type: object
           nullable: true
@@ -701,6 +875,15 @@ components:
       - visitor
       - host
       - category
+      - starts
+      - ends
+      - nationality
+      - company
+      - division
+      - email
+      - phone
+      - evidenceCount
+      - approvalStage
       - meeting
       - gadgets
       - requiresGadgetReview
@@ -747,6 +930,11 @@ components:
           type: integer
           minimum: 1
           maximum: 50
+        evidenceCount:
+          type: integer
+          minimum: 0
+        identityMissing:
+          type: boolean
         visitId:
           type: string
         status:
@@ -856,6 +1044,8 @@ components:
       - vehicleNo
       - companions
       - noOfPersons
+      - evidenceCount
+      - identityMissing
       - visitId
       - status
       - branch
@@ -1771,9 +1961,10 @@ paths:
       tags:
       - Visits
       summary: Register a pre-booked visit or walk-in
-      description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The
-        employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch
-        approval.
+      description: Requires visit.create and the matching visit.pre_register or visit.walk_in
+        permission. The employee ID must match the selected host. Walk-ins and visits
+        with declared gadgets require branch approval. A walk-in also requires a face
+        photo and government ID image for every visitor in the booking.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1804,8 +1995,8 @@ paths:
               gadgets:
               - name: Laptop
                 serialNumber: EX-1234
-              scheduledStart: '2026-12-09T10:00:00.000Z'
-              scheduledEnd: '2026-12-09T11:00:00.000Z'
+              scheduledStart: '2026-12-11T01:00:00.000Z'
+              scheduledEnd: '2026-12-11T02:00:00.000Z'
               approvalPolicy: HOST_THEN_APPROVER
               vehicleNo: KA 01 AB 1234
               companions:
@@ -1837,14 +2028,16 @@ paths:
                 code: UNAUTHENTICATED
                 message: Missing or invalid bearer token
         '403':
-          description: Permission, branch scope, host identity, or visit status denied the action
+          description: Permission, branch scope, host identity, or visit status denied
+            the action
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 code: FORBIDDEN
-                message: Permission, branch scope, host identity, or visit status denied the action
+                message: Permission, branch scope, host identity, or visit status
+                  denied the action
         '409':
           description: The visit or approval step is in a conflicting state
           content:
@@ -1863,6 +2056,177 @@ paths:
               example:
                 code: IDEMPOTENCY_KEY_REUSED
                 message: Invalid visit data or a key used with a different payload
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/visits/directory:
+    get:
+      tags:
+      - Visits
+      summary: List branch visits newest first
+      description: Requires visitor.directory for the selected branch. Results and
+        summary counts use the same filters.
+      parameters:
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        example: Sample visitor
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: string
+        example: '1'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - INVITED
+          - PENDING_APPROVAL
+          - APPROVED
+          - REJECTED
+          - CHECKED_IN
+          - CHECKED_OUT
+          - EXPIRED
+          - CANCELLED
+        example: CHECKED_IN
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitorDirectory'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied
+            the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status
+                  denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/visits/{id}/identity/{index}/{kind}:
+    get:
+      tags:
+      - Visits
+      summary: Read an authorized visitor identity image
+      description: Available to branch directory staff and the current assigned reviewer.
+        Lead index is 0. Successful reads are audited and responses are not cached.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        example: visit-id
+      - name: index
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+        example: '0'
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - face
+          - government-id
+        example: face
+      responses:
+        '200':
+          description: Private identity image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied
+            the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status
+                  denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
         '429':
           description: Too many requests
           content:

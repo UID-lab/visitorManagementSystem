@@ -191,9 +191,19 @@ CREATE TABLE visits (
   KEY ix_host (host_user_id, scheduled_start),                    -- host's visitor list
   KEY ix_visitor (visitor_id, scheduled_start DESC),              -- visit history
   KEY ix_group (group_id),
+  KEY ix_visit_directory (tenant_id, branch_id, created_at DESC, id DESC),
   CONSTRAINT fk_visit_branch FOREIGN KEY (branch_id) REFERENCES branches(id),
   CONSTRAINT fk_visit_visitor FOREIGN KEY (visitor_id) REFERENCES visitors(id),
   CONSTRAINT fk_visit_host FOREIGN KEY (host_user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE visit_identity_evidence (
+  visit_id CHAR(36) NOT NULL,
+  person_index TINYINT UNSIGNED NOT NULL,
+  face MEDIUMBLOB NOT NULL,
+  government_id MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (visit_id, person_index),
+  CONSTRAINT fk_identity_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Materialized presence: maintained by app code on check-in/out for O(1) roll-call

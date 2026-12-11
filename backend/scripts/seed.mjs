@@ -65,7 +65,7 @@ for (const [id, code, name, scope] of roles)
   await upsert(`INSERT INTO roles (id, code, name, scope_kind) VALUES (?,?,?,?)
     ON DUPLICATE KEY UPDATE name=VALUES(name), scope_kind=VALUES(scope_kind)`, [id, code, name, scope]);
 
-const perms = ['visit.create','visit.read','visit.update','visit.approve','visitor.read','visitor.create',
+const perms = ['visit.create','visit.read','visit.update','visit.approve','visitor.read','visitor.directory','visitor.create',
   'visitor.blacklist','checkin.execute','checkout.execute','branch.manage','branch.emergency.set',
   'role.assign','report.read','audit.read','screening.manage','report.send','visit.pre_register','visit.walk_in','presence.read','employee.manage'];
 for (const code of perms)
@@ -75,8 +75,8 @@ for (const code of perms)
 const map = {
   BRANCH_ADMIN: perms.filter(p => !['visit.pre_register','visit.walk_in'].includes(p)),
   APPROVER: ['visit.read', 'visit.approve', 'visitor.read'],
-  SECURITY: ['visit.read', 'visitor.read', 'checkin.execute', 'checkout.execute', 'branch.emergency.set', 'presence.read'],
-  RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.create', 'visit.walk_in'],
+  SECURITY: ['visit.read', 'visitor.read', 'visitor.directory', 'checkin.execute', 'checkout.execute', 'branch.emergency.set', 'presence.read'],
+  RECEPTION: ['visit.create', 'visit.read', 'visit.update', 'visitor.read', 'visitor.directory', 'visitor.create', 'visit.walk_in'],
   HOST: ['visit.create', 'visit.read', 'visit.update', 'visit.approve', 'visitor.read', 'visit.pre_register'],
 };
 for (const [role, plist] of Object.entries(map)) {

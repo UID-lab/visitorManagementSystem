@@ -2,6 +2,20 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    # Run inside WSL so Linux package installation and the Compose runner use the same environment.
+    if ! wsl.exe --exec sh -c 'exit 0' >/dev/null 2>&1; then
+      wsl.exe --install -d Ubuntu
+      printf '%s\n' 'Finish WSL setup, restart Windows if prompted, and run the script again.'
+      exit 1
+    fi
+    exec wsl.exe --cd "$(cygpath -w "$PWD")" --exec sh scripts/start-local.sh
+    ;;
+esac
+. ./scripts/local-container-runtime.sh
+ensure_host_tools
+
 branch=$(git symbolic-ref --quiet --short HEAD) || {
   printf '%s\n' 'Switch to a local branch before starting the app.' >&2
   exit 1
@@ -31,11 +45,15 @@ if [ ! -L frontend/node_modules ]; then
   rm -rf frontend/node_modules/.vite frontend/node_modules/.vite-temp
 fi
 
+# Load the helper after syncing so startup uses the selected branch’s runtime code.
+. ./scripts/local-container-runtime.sh
+ensure_container_runtime
+
 # An explicit COMPOSE_FILE still allows an intentional local override.
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 docker compose config --quiet
 startup_failed() {
-  printf '\nHAL VMS startup failed. Container status and recent service logs follow.\n' >&2
+  printf '\nHatsoff VMS startup failed. Container status and recent service logs follow.\n' >&2
   docker compose ps -a >&2 || true
   docker compose logs --tail=60 localstack mailpit db redis migrate seed api worker web >&2 || true
   exit 1
@@ -92,7 +110,7 @@ start_published redis 6379
 start_published localstack 4566
 start_published mailpit 8025
 
-printf '%s\n' 'Building and starting HAL VMS…'
+printf '%s\n' 'Building and starting Hatsoff VMS…'
 start_published api 3000 --build
 start_published web 80 --build --no-deps
 compose_up --no-deps worker
@@ -111,6 +129,11 @@ host_page=$(curl --noproxy '*' --max-time 12 -fsS "$url/login")
 if [ -z "$host_page" ] || [ "$host_page" != "$container_page" ]; then
   printf 'The response at %s does not match the web container. Check which local process serves that port.\n' "$url" >&2
   exit 1
+fi
+
+api_binding=$(docker compose port api 3000)
+if ! curl --noproxy '*' --max-time 12 -fsS "http://localhost:${api_binding##*:}/v1/health" >/dev/null; then
+  startup_failed
 fi
 
 printf '\nVerified %s (%s) at %s\n' "$branch" "$(git rev-parse --short HEAD)" "$url"

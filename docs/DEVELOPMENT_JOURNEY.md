@@ -1,4 +1,4 @@
-# How HAL VMS was built
+# How Hatsoff VMS was built
 
 This guide follows the development stages recorded in Git and explains how the current workflows fit together. [Commit history](https://github.com/UID-lab/visitorManagementSystem/commits/main/)
 
@@ -71,3 +71,7 @@ Roster files map to the same employee data as the single-entry form. The API che
 ## 7. Harden local startup and confirm visitor registration visually
 
 LocalStack now provisions VMS queues and storage in its own readiness hook. Compose starts the API and worker after that hook succeeds. Country flags identify calling codes, and a short paper burst marks a saved registration. [Startup and registration flow diagrams](VMS_09_WORKFLOW.md)
+
+## 8. Require walk-in evidence and make setup portable
+
+The Hatsoff release adds per-person face and government ID capture, on-device dictation, richer approval cards, and a branch-scoped visitor directory. The directory uses an index for newest-first ordering. Setup detects or installs a supported container runtime and still recovers from published port conflicts. The [walk-in and startup diagrams](VMS_10_WORKFLOW.md) show both paths.

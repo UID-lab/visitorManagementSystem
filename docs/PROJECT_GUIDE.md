@@ -216,7 +216,7 @@ sequenceDiagram
 
 **Purpose.** A visitor row identifies a person across repeated visits. **Screening** is checking for restrictions such as a blacklist or watchlist before allowing registration.
 
-**Files/data/endpoints.** [visitors.module.ts](../backend/src/modules/visitors/visitors.module.ts) wires [entities.ts](../backend/src/modules/visitors/entities.ts), [screening.service.ts](../backend/src/modules/visitors/screening.service.ts), and [visitors.controller.ts](../backend/src/modules/visitors/visitors.controller.ts). The identity fields are `tenant_id`, `identity_hash`, contact details, and blacklist flags. `watchlist` and `screening_results` exist in SQL. `POST /v1/visitors/:id/photo` requires `visitor.create` and returns success without saving the photo. Visitor search, ID upload, and blacklist management routes are absent. [Schema](../db/schema.sql) · [Controller](../backend/src/modules/visitors/visitors.controller.ts)
+**Files/data/endpoints.** [visitors.module.ts](../backend/src/modules/visitors/visitors.module.ts) wires [entities.ts](../backend/src/modules/visitors/entities.ts), [screening.service.ts](../backend/src/modules/visitors/screening.service.ts), and [visitors.controller.ts](../backend/src/modules/visitors/visitors.controller.ts). The identity fields are `tenant_id`, `identity_hash`, contact details, and blacklist flags. `watchlist` and `screening_results` exist in SQL. `POST /v1/visitors/:id/photo` requires `visitor.create` and returns success without saving the photo. The visitor directory supports branch-scoped search and paginated listing. The walk-in visit request is the entry point for identity evidence. Blacklist administration remains unwired. [Schema](../db/schema.sql) · [Controller](../backend/src/modules/visitors/visitors.controller.ts)
 
 1. `resolveVisitor()` calls `identityHash()` on the tenant, trimmed lowercased phone, and optional email.
 2. It finds the matching visitor or inserts one, then `screen()` checks the blacklist flag. Its repeat test counts records by the visitor's unique ID, so it does not count past visits. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Screening service](../backend/src/modules/visitors/screening.service.ts)
@@ -234,7 +234,7 @@ sequenceDiagram
   S-->>V: Blacklisted or proceed
 ```
 
-**Failures and security.** Concurrent first-time registration can hit the identity unique key. The identity and visit writes share a transaction. Watchlist matching and screening-result writes are unwired. **Status:** identity reuse and blacklist checks implemented; remaining screening and document capture scaffolded. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Schema](../db/schema.sql) · [Worker](../backend/src/modules/queue/worker.main.ts)
+**Failures and security.** Concurrent first-time registration can hit the identity unique key. The identity and visit writes share a transaction. Watchlist matching and screening-result writes are unwired. **Status:** identity reuse and blacklist checks implemented; walk-in capture is implemented alongside representative S3 storage. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Schema](../db/schema.sql) · [Worker](../backend/src/modules/queue/worker.main.ts)
 
 ### Visits
 
@@ -280,10 +280,10 @@ flowchart LR
   S --> A["Build approval plan"]
   A --> Q["Return QR after successful write"]
   Q --> G["Gate check-in and printable badge"]
-  R -.-> U["Photo, ID proof, and OTP outside current flow"]
+  R -.-> U["Photo and government ID required; phone OTP outside the flow"]
 ```
 
-**Failures and security.** Invalid dates return 422; blacklist matches return 409. Queue publication failures abort the visit transaction. There is no transactional outbox, meaning a database table of messages to publish after commit, so a message sent before a failed commit can remain in the queue. `INVITED` and `APPROVED` are gate-eligible. The form does not enforce document or OTP verification. **Status:** basic registration implemented; delivery and capture are incomplete. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Walk-in screen](../frontend/src/screens/reception/WalkInRegistration.tsx) · [Gate service](../backend/src/modules/checkin/checkin.service.ts)
+**Failures and security.** Invalid dates return 422; blacklist matches return 409. Queue publication failures abort the visit transaction. There is no transactional outbox, meaning a database table of messages to publish after commit, so a message sent before a failed commit can remain in the queue. `INVITED` and `APPROVED` are gate-eligible. The API enforces identity evidence for walk-ins at registration and check-in. Reception visually checks the document. Phone OTP is unavailable. **Status:** walk-in identity capture and gate checks are implemented. [Visit service](../backend/src/modules/visitors/visits.service.ts) · [Walk-in screen](../frontend/src/screens/reception/WalkInRegistration.tsx) · [Gate service](../backend/src/modules/checkin/checkin.service.ts)
 
 ### Approvals
 
@@ -443,7 +443,7 @@ sequenceDiagram
 
 **Purpose.** The storage service provides low-level operations for visitor files. A presigned URL is a short-lived link that lets a holder read one object without their own AWS credentials.
 
-**Files/data/endpoints.** [storage.module.ts](../backend/src/modules/storage/storage.module.ts) exports [storage.service.ts](../backend/src/modules/storage/storage.service.ts). SQL `documents` stores owner kind and ID, object key, checksum, and expiry. The storage methods do not write that table. The photo route is a stub. ID-proof and document-link routes are unavailable. [Schema](../db/schema.sql) · [Visit controller](../backend/src/modules/visitors/visitors.controller.ts) · [OpenAPI](../api/openapi.yaml)
+**Files/data/endpoints.** [storage.module.ts](../backend/src/modules/storage/storage.module.ts) exports [storage.service.ts](../backend/src/modules/storage/storage.service.ts). SQL `documents` stores owner kind and ID, object key, checksum, and expiry. The storage methods do not write that table. The legacy photo route is a stub. Per-visit walk-in evidence uses private image read routes and a separate MySQL table. [Schema](../db/schema.sql) · [Visit controller](../backend/src/modules/visitors/visitors.controller.ts) · [OpenAPI](../api/openapi.yaml)
 
 1. `uploadDocument()` checks bytes and the declared MIME type, which is the file type supplied by the caller.
 2. It uses `PutObject` with a generated key, a checksum, and KMS encryption. `signedReadUrl()` defaults to 300 seconds. `delete()` removes the object by key. [Storage service](../backend/src/modules/storage/storage.service.ts)
@@ -460,7 +460,7 @@ sequenceDiagram
   S-->>C: Key, hash and size
 ```
 
-**Failures and security.** SDK errors propagate. The advertised content sniffing, audit, ownership check, and document metadata persistence are absent. The S3 client uses the SDK's default endpoint. **Status:** representative helper methods, no end-to-end document flow. [Storage service](../backend/src/modules/storage/storage.service.ts)
+**Failures and security.** SDK errors propagate. The advertised content sniffing, audit, ownership check, and document metadata persistence are absent. The S3 client uses the SDK's default endpoint. **Status:** representative helper methods, the separate walk-in evidence flow stores images in MySQL. [Storage service](../backend/src/modules/storage/storage.service.ts)
 
 ### Health
 
@@ -596,7 +596,7 @@ Index purposes describe the SQL design. Several related readers, including repor
 
 ### Walk-in
 
-`WalkInRegistration → BookingPanel and EntryDetailsFields → ReviewBooking → PassSummary`. React Hook Form and Zod validate the lead fields. A branch-scoped host selection from `GET /v1/auth/me` supplies the read-only employee ID. Confirmation posts `WALK_IN` to `/v1/visits` with a four-hour window. Photo, ID proof and OTP are unavailable in this flow. [Walk-in screen](../frontend/src/screens/reception/WalkInRegistration.tsx)
+`WalkInRegistration → BookingPanel and EntryDetailsFields → ReviewBooking → PassSummary`. React Hook Form and Zod validate the lead fields. A branch-scoped host selection from `GET /v1/auth/me` supplies the read-only employee ID. Confirmation posts `WALK_IN` to `/v1/visits` with a four-hour window. The form requires a face and government ID image for each visitor. On-device voice input is optional. Phone OTP is unavailable. [Walk-in screen](../frontend/src/screens/reception/WalkInRegistration.tsx)
 
 ```mermaid
 flowchart LR
@@ -842,3 +842,7 @@ All Mermaid blocks rendered in Chromium with Mermaid 11.12.0. The backend and fr
 Physical QR scanning and badge printing, external SMTP and SMS delivery, AWS deployment and failover, the GitHub deployment pipeline, Colima startup, SSO with a real identity provider, and the 500-user load target remain unverified. Local Compose, browser and curl lifecycles, the role matrix, and test results are documented in the [README](../README.md#verification-notes). The AWS and CI diagrams describe checked-in configuration and placeholders. [Terraform](../infra/terraform/main.tf) · [Workflow](../.github/workflows/ci.yml)
 
 [Development journey with flow diagrams](DEVELOPMENT_JOURNEY.md)
+
+### Walk-in evidence and visitor directory
+
+`VisitsService.createVisit()` validates and stores JPEG evidence in `visit_identity_evidence` alongside each person’s visit. `CheckinService.performCheckIn()` checks the evidence count while holding the visit lock. The directory uses `ix_visit_directory (tenant_id, branch_id, created_at DESC, id DESC)` for scoped newest-first listings. MySQL does not promise a physical row order. The UI calls `GET /v1/visits/directory` and loads each image through `GET /v1/visits/:id/identity/:index/:kind`. Only authorized branch staff or actionable approval assignees can read the private images. [Migration](../backend/src/migrations/0008-walk-in-identity.ts) · [Directory service](../backend/src/modules/visitors/directory.service.ts) · [Walk-in guide](visitor-entry.md#walk-in-identity-and-voice-input)

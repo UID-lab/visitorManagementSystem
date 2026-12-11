@@ -25,7 +25,7 @@ export class AuditService {
        entry.entityKind, entry.entityId,
        entry.before ? JSON.stringify(entry.before) : null,
        entry.after ? JSON.stringify(entry.after) : null,
-       entry.ip, entry.userAgent, entry.requestId],
+       entry.ip ?? null, entry.userAgent ?? null, entry.requestId ?? null],
     );
   }
 

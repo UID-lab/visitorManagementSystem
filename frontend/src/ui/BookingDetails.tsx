@@ -37,7 +37,7 @@ export function useBooking() {
   };
 }
 
-export function BookingPanel({ booking, children }: { booking: ReturnType<typeof useBooking>; children: ReactNode }) {
+export function BookingPanel({ booking, children, companionDetails }: { booking: ReturnType<typeof useBooking>; children: ReactNode; companionDetails?: (id: number) => ReactNode }) {
   const count = booking.draft.companions.length + 1;
   return <Panel className="booking-panel" title="Group & visitor details" icon={<TeamOutlined />}
     subtitle="Register one visitor or add a roster for the group.">
@@ -77,6 +77,7 @@ export function BookingPanel({ booking, children }: { booking: ReturnType<typeof
           setNationality={value => booking.update(person.id, { nationality: value })}
           setPhone={value => booking.update(person.id, { phone: value })} />
       </div>
+      {companionDetails?.(person.id)}
     </article>)}
     <button type="button" className="button button--secondary booking-add" disabled={count >= 50} onClick={() => booking.setCount(count + 1)}>
       <PlusOutlined aria-hidden="true" /> Add visitor

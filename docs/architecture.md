@@ -118,3 +118,8 @@ SAML/OIDC via a corporate IdC (assumed Azure AD/Entra). Local auth retained for 
 ## Visitor entry implementation
 
 See the [visitor-entry guide](visitor-entry.md) for the active employee ID, meeting details, equipment approval, and SMTP delivery behavior. Gadget requests add a branch approval step even when the host selected the host-only policy.
+
+
+### Walk-in identity evidence
+
+Each walk-in roster member gets a row in `visit_identity_evidence`. Registration writes the face and government ID images in the same MySQL transaction as the visit. Gate check-in requires both a branch approval and a complete roster of evidence. `ix_visit_directory` supports tenant- and branch-scoped ordering by registration time. The private image routes audit each authorized read. The existing S3 document service remains separate from this flow.
