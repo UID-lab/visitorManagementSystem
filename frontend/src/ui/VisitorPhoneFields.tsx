@@ -1,6 +1,7 @@
 /// <reference lib="es2021.intl" />
 import { useEffect, useRef } from 'react';
 import { getCountries, getCountryCallingCode, isSupportedCountry, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
+import { CountryFlag } from './CountryFlag';
 import { WorkspaceSelect } from './Controls';
 import { Field, fieldError } from './components';
 
@@ -44,12 +45,13 @@ export function VisitorPhoneFields({ id, nationality, phone, setNationality, set
         <button type="button" aria-pressed={!indian} onClick={() => { if (indian) changeCountry(''); }}>Foreign National</button>
       </div>
       {!indian && <Field id={`${id}-country`} label="Country / Nationality">
-        <WorkspaceSelect id={`${id}-country`} searchable value={nationality} options={foreignCountries} onChange={changeCountry} />
+        <WorkspaceSelect id={`${id}-country`} searchable value={nationality} options={foreignCountries} onChange={changeCountry}
+          renderLabel={option => <span className="visitor-country-option"><CountryFlag country={option.value} />{option.label}</span>} />
       </Field>}
     </div>
     <Field id={id} label={optional ? 'Phone (optional)' : indian ? 'Phone (+91)' : 'Phone number'} error={error}>
       <div className="phone-with-prefix">
-        <span aria-label="Calling code">{prefix || '—'}</span>
+        <span aria-label="Calling code"><CountryFlag country={nationality} />{prefix || '—'}</span>
         <input id={id} ref={inputRef} type="tel" inputMode="tel" autoComplete="tel-national" maxLength={25}
           placeholder={indian ? '98765 43210' : 'National phone number'} value={phone} onChange={event => setPhone(event.target.value)}
           {...fieldError(id, error)} />

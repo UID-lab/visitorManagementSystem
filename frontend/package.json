@@ -16,6 +16,7 @@
     "antd": "^5.20.0",
     "axios": "^1.7.0",
     "dayjs": "^1.11.23",
+    "flag-icons": "^7.8.0",
     "html5-qrcode": "^2.3.8",
     "libphonenumber-js": "^1.13.18",
     "papaparse": "^5.7.1",

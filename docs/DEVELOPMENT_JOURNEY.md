@@ -67,3 +67,7 @@ The pipeline runs lint and type checks, unit tests, HTTP integration tests with 
 ## 6. Extend onboarding and make gate activity easier to find
 
 Roster files map to the same employee data as the single-entry form. The API checks the target branch and writes the batch as Hosts in one transaction. Nationality now sets a calling code for visitors and companions. The gate shows departures in the roll-call checklist, while approval reminders move the relevant pending visit to the top. [Import, visitor and gate flow diagrams](VMS_08_WORKFLOW.md)
+
+## 7. Harden local startup and confirm visitor registration visually
+
+LocalStack now provisions VMS queues and storage in its own readiness hook. Compose starts the API and worker after that hook succeeds. Country flags identify calling codes, and a short paper burst marks a saved registration. [Startup and registration flow diagrams](VMS_09_WORKFLOW.md)

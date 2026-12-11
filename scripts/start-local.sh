@@ -34,7 +34,68 @@ fi
 # An explicit COMPOSE_FILE still allows an intentional local override.
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 docker compose config --quiet
-docker compose up -d --build --wait
+startup_failed() {
+  printf '\nHAL VMS startup failed. Container status and recent service logs follow.\n' >&2
+  docker compose ps -a >&2 || true
+  docker compose logs --tail=60 localstack mailpit db redis migrate seed api worker web >&2 || true
+  exit 1
+}
+
+startup_log=$(mktemp "${TMPDIR:-/tmp}/hal-vms-start.XXXXXX")
+trap 'rm -f "$startup_log"' 0
+
+use_free_port() {
+  service=$(grep -Ei 'port is already allocated|address already in use' "$startup_log" |
+    sed -nE 's/.*endpoint [^[:space:]]+-(db|redis|localstack|mailpit|api|web)-[0-9]+[[:space:]:].*/\1/p' |
+    head -n 1)
+  case "$service" in
+    db) port_var=VMS_DB_PORT ;;
+    redis) port_var=VMS_REDIS_PORT ;;
+    localstack) port_var=VMS_AWS_PORT ;;
+    mailpit) port_var=VMS_MAIL_PORT ;;
+    api) port_var=VMS_API_PORT ;;
+    web) port_var=VMS_WEB_PORT ;;
+    *) return 1 ;;
+  esac
+  if [ "$(printenv "$port_var" || true)" = 0 ]; then
+    return 1
+  fi
+  printf '\n%s host port is occupied. Retrying with a free loopback port.\n' "$service" >&2
+  export "$port_var=0"
+}
+
+compose_up() {
+  until docker compose up -d --wait "$@" >"$startup_log" 2>&1; do
+    cat "$startup_log" >&2
+    use_free_port || startup_failed
+  done
+  cat "$startup_log"
+}
+
+start_published() {
+  service_name=$1
+  container_port=$2
+  shift 2
+  compose_up "$@" "$service_name"
+  if ! docker compose port "$service_name" "$container_port" >/dev/null 2>&1; then
+    printf '\n%s is missing its published port. Recreating its container.\n' "$service_name" >&2
+    compose_up --force-recreate --no-deps "$service_name"
+    docker compose port "$service_name" "$container_port" >/dev/null || startup_failed
+  fi
+}
+
+# Start published services one at a time so a bind error cannot leave
+# sibling containers running without their configured port mappings.
+printf '%s\n' 'Starting local dependencies…'
+start_published db 3306
+start_published redis 6379
+start_published localstack 4566
+start_published mailpit 8025
+
+printf '%s\n' 'Building and starting HAL VMS…'
+start_published api 3000 --build
+start_published web 80 --build --no-deps
+compose_up --no-deps worker
 
 binding=$(docker compose port web 80)
 port=${binding##*:}
@@ -54,3 +115,15 @@ fi
 
 printf '\nVerified %s (%s) at %s\n' "$branch" "$(git rev-parse --short HEAD)" "$url"
 printf 'Pre-registration: %s/host/pre-register\n' "$url"
+
+show_binding() {
+  if service_binding=$(docker compose port "$2" "$3"); then
+    printf '%s: %s%s%s\n' "$1" "$4" "${service_binding##*:}" "${5:-}"
+  fi
+}
+
+show_binding 'API health' api 3000 'http://localhost:' '/v1/health'
+show_binding Mailpit mailpit 8025 'http://localhost:'
+show_binding MySQL db 3306 '127.0.0.1:'
+show_binding LocalStack localstack 4566 'http://localhost:'
+show_binding Redis redis 6379 '127.0.0.1:'

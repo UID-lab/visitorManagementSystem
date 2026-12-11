@@ -1,3 +1,4 @@
+import { RegistrationConfetti } from './RegistrationConfetti';
 import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
@@ -128,6 +129,7 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
     <div className="pass-summary">
       <PageHeader title={title} description={instructions} />
       <div className="pass-stage">
+        <RegistrationConfetti />
         <article className="visitor-pass" aria-label="Visitor pass">
           <header><span className="pass-icon" aria-hidden="true"><IdcardOutlined /></span>
             <h2>Visitor pass</h2>

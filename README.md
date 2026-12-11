@@ -55,7 +55,7 @@ flowchart LR
   Q --> Worker["worker · queue polling"]
   Worker --> Redis
   Seed["seed · development fixtures"] --> DB
-  Init["localstack-init"] --> Q
+  Init["LocalStack readiness hook"] --> Q
   Init --> Bucket["localstack · documents bucket"]
 ```
 
@@ -84,7 +84,7 @@ README.md                Local setup and developer reference.
 ## 6. Prerequisites
 
 - Docker Engine **29.9.2** and Compose **2.40.3** were used in Cloud. Docker Desktop or Colima can supply the daemon on macOS. A Colima version was not verified.
-- Images use `node:20-alpine`, `nginx:1.27-alpine`, `mysql:8.0`, `redis:7-alpine`, `localstack/localstack:3.8`, and `amazon/aws-cli:2.17.0`. CI targets Node **20**. The Cloud containers reported Node **20.20.2**, npm **10.8.2**, MySQL **8.0.46**, Redis **7.4.12**, LocalStack **3.8.1**, and NGINX **1.27.5**. Host-side Node was **24.22.3** with npm **11.19.1**.
+- Images use `node:20-alpine`, `nginx:1.27-alpine`, `mysql:8.0`, `redis:7-alpine`, and `localstack/localstack:3.8`. CI targets Node **20**. The Cloud containers reported Node **20.20.2**, npm **10.8.2**, MySQL **8.0.46**, Redis **7.4.12**, LocalStack **3.8.1**, and NGINX **1.27.5**. Host-side Node was **24.22.3** with npm **11.19.1**.
 - Git **2.56.1**, curl **8.14.1**, jq **1.7**, and Python **3.12.14** were used for the walkthrough. The load-test draft was inspected with k6 **0.54.0**.
 - Free host ports **3000**, **5173**, **33061**, **6379**, and **4566**, plus **8025** for Mailpit. MySQL listens on **3306** inside Compose, not on host port 3306.
 
@@ -98,12 +98,12 @@ cd visitorManagementSystem
 ```
 
 1. From a checkout containing this change, open the repository root. Start Docker Desktop or Colima.
-2. Run **`./scripts/start-local.sh`**. The script validates the Compose configuration and runs `docker compose up -d --build --wait`. You can also run `docker compose up -d --build` directly. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and queue initialization before starting the API. The API also runs the daily reporting schedule.
-3. Check startup with `docker compose ps -a`. Expect `migrate`, `seed`, and `localstack-init` to exit with code 0. Open [HAL VMS](http://localhost:5173/login) and [Mailpit](http://localhost:8025).
+2. Run **`./scripts/start-local.sh`**. The script validates the Compose configuration and runs `docker compose up -d --build --wait`. You can also run `docker compose up -d --build` directly. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and LocalStack resource initialization before starting the API. The API also runs the daily reporting schedule.
+3. Check startup with `docker compose ps -a`. Expect `migrate` and `seed` to exit with code 0. LocalStack becomes healthy after the readiness script creates its queues and bucket. Open [HAL VMS](http://localhost:5173/login) and [Mailpit](http://localhost:8025).
 
    ```sh
    curl -fsS http://localhost:3000/v1/health
-   docker compose logs --tail=80 migrate seed localstack-init
+   docker compose logs --tail=80 migrate seed localstack
    ```
 
 The Docker ports are loopback-only. If another VMS project already owns the default ports, stop the old stack or use new ports in one command.
@@ -127,6 +127,19 @@ All eight local accounts use **`Dev@12345`**.
 | Host | `host.meera@hal.example.com` | Bengaluru |
 | Host | `host.arjun@hal.example.com` | Bengaluru |
 
+### Resolve a missing Buildx warning on macOS
+
+Docker Desktop bundles Buildx. For a Homebrew Docker CLI with Colima, run this once if `docker buildx version` fails:
+
+```sh
+brew install docker-buildx
+mkdir -p "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+ln -sfn "$(brew --prefix docker-buildx)/bin/docker-buildx" "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/docker-buildx"
+docker buildx version
+```
+
+Open Docker Desktop or start Colima before running the startup script. Use the same Docker context for the app and its follow-up checks.
+
 ### Update an existing Mac checkout
 
 From the repository root with Docker Desktop or Colima running:
@@ -140,7 +153,7 @@ docker compose ps -a
 curl -fsS http://localhost:13000/v1/health
 ```
 
-Open `http://localhost:15173/login` and `http://localhost:18025` for Mailpit. Use the same exported ports when restarting this Compose project. To run the curl visitor flow below on these ports, use `API=http://127.0.0.1:13000/v1`.
+Open `http://localhost:15173/login` and `http://localhost:18025` for Mailpit. Use the same exported ports when restarting this Compose project. If any published port is occupied, the startup script retries that service with a free loopback port. Use the addresses printed by the script or set the corresponding `VMS_*_PORT` variable to `0` in advance. To run the curl visitor flow below on these ports, use `API=http://127.0.0.1:13000/v1`.
 
 ### Connect DBeaver on your Mac
 
@@ -182,7 +195,6 @@ FROM visits ORDER BY created_at DESC LIMIT 10;
 | `db` | `127.0.0.1:33061` | MySQL 8. Containers use `db:3306`. |
 | `redis` | `127.0.0.1:6379` | Redis 7. Containers use `redis:6379`. |
 | `localstack` | `http://localhost:4566` | Emulates S3, SQS, and SNS. |
-| `localstack-init` | None | Creates four queues and the documents bucket. |
 | `migrate` | None | Applies TypeORM migrations, including division and report delivery history. |
 | `seed` | None | Loads local fixtures and exits. |
 | `mailpit` | [http://localhost:8025](http://localhost:8025) | Captures local invitations, notifications, and daily reports. |
@@ -240,7 +252,7 @@ Terraform declares `vpc_cidr` with default `10.20.0.0/16` and requires `containe
 ```sh
 docker compose run --rm seed
 docker compose up -d --build --no-deps api
-docker compose logs --tail 50 api worker db localstack-init
+docker compose logs --tail 50 api worker db localstack
 ```
 
 To reset a **disposable local database**, delete the project's Compose volumes and start fresh.
@@ -353,11 +365,11 @@ lifecycle "$walkin"
 
 2. Choose the file and review the mapped rows. Excel import reads the first worksheet. Keep employee IDs formatted as text if they contain leading zeros. The limit is 50 rows and 1 MB. A supplied Branch column must match the selected branch.
 3. Select **Import as Hosts**. A file’s Role column is ignored and the API always creates Hosts. If a row conflicts with an existing email or employee ID, the entire batch is rolled back. The new accounts appear at the top of the directory. Download and securely share the initial passwords before switching forms.
-4. In both registration forms choose **Indian National** to use **+91**, or **Foreign National** to search the country list and apply its calling code. Enter national digits or paste a complete matching international number. Repeat for companions if needed and inspect the review dialog before creating the visit.
+4. In both registration forms choose **Indian National** to use **+91**, or **Foreign National** to search the country list and apply its calling code. Enter national digits or paste a complete matching international number. The country options and phone prefix show the flag. Repeat for companions if needed. Confirm registration to see the pass and a brief paper-confetti burst. Reduced-motion settings skip the burst.
 5. In the approval queue, confirm the latest registration is first. Create another pending visit, then re-trigger the earlier visit’s reminder at the gate. **Visit approvals** moves the reminded step above later-created visits after its next refresh, subject to the one-minute reminder cooldown.
 6. At the gate, check out a visitor and reload **Emergency roll-call**. The checklist shows recent checkout times in IST and can filter to **Checked out today**. These rows stay out of the inside and accounted-for totals. The CSV includes both timestamps.
 
-See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for the full project history and the [VMS-08 workflow diagrams](docs/VMS_08_WORKFLOW.md) for the latest changes.
+See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for the full project history, [startup and registration diagrams](docs/VMS_09_WORKFLOW.md) for this stage, and the [VMS-08 workflow diagrams](docs/VMS_08_WORKFLOW.md) for roster import and checkout.
 
 ## 12. Troubleshooting
 
@@ -366,13 +378,32 @@ See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for the full project 
 | Port 3306 or 33061 already in use | A host MySQL instance may use 3306. This Compose file binds 33061, so only a listener on 33061 conflicts. | Use 33061 to connect from the host. Free 33061 or update the port mapping and host commands together. |
 | Docker cannot connect to daemon on macOS | Docker Desktop or the selected Colima VM is stopped, or Docker is using another context. | Start the selected Docker backend and check `docker version`. |
 | `caching_sha2_password` authentication fails | An older client or reused development volume may use different authentication settings. | Use the supplied MySQL 8 image and driver. Recreate disposable volumes to apply the local native-password initialization. |
-| SQS queue not found or init returns 403 from a proxy | LocalStack is unready, initialization failed, or an outbound proxy intercepted a request for the Compose-only hostname. | Check `docker compose logs localstack-init worker api`. Match queue URLs and `ap-south-1` to Compose and keep the initializer proxy bypass. |
+| LocalStack stays unhealthy or queues are missing | Its readiness hook failed before creating all resources. | Check `docker compose logs --tail=100 localstack`. Verify the bind-mounted `scripts/localstack-ready.sh` is executable and check the readiness status below. |
 | NGINX cannot resolve upstream `api` or returns 502 | API startup failed or the containers are in separate Compose networks. | Check `docker compose ps -a` and `docker compose logs api web`. The web container now waits for API health. |
 | Health or web returns a local 403 | A proxy intercepted loopback health traffic, or the NGINX user could not read an SPA file. | The image health commands bypass proxies. The frontend build sets readable output permissions. |
 | MySQL cannot read a mounted schema file | The MySQL container user cannot read the bind mount. | Make both SQL files readable through the mount. Reset a disposable volume if the first boot partially initialized it. |
 | npm stalls or build reports no disk space | The proxied Cloud builder needed its CA, and Docker exhausted its local disk during concurrent image work. | Supply the managed CA as a build secret in proxied environments and free disposable build caches. Keep TLS verification enabled. |
 
-The startup script exits if a dependent service fails. View `docker compose ps -a` and `docker compose logs --tail=80 migrate seed localstack localstack-init worker api`. If disk space is exhausted during an image build, run on a machine with enough Docker storage. If LocalStack prints Ready but times out, inspect its loopback health check and confirm you have the latest Compose file. Use the alternate ports from the quick start if another project already owns the defaults. Removing database volumes erases local data and is unnecessary for those checks.
+If Docker reports `port is already allocated`, the startup script retries the affected service with a Docker-assigned loopback port. To request automatic ports for Mailpit and LocalStack before starting, run:
+
+```sh
+VMS_MAIL_PORT=0 VMS_AWS_PORT=0 ./scripts/start-local.sh
+docker compose port mailpit 8025
+docker compose port localstack 4566
+```
+
+Use the published addresses shown by the script. Services inside Compose still reach Mailpit and LocalStack through their usual internal ports. The script starts published services one at a time, verifies their bindings, and waits for MySQL and the other dependencies before running migrations. An orphan warning for a stopped `localstack-init` container may appear during the upgrade.
+
+To inspect queue and bucket provisioning, query LocalStack's readiness endpoint from its container:
+
+```sh
+docker compose exec -T localstack curl -fsS http://127.0.0.1:4566/_localstack/init/ready
+docker compose logs --tail=80 localstack
+```
+
+Expect `hal-vms-ready.sh` to report `SUCCESSFUL`. A startup failure prints Compose status and recent service logs.
+
+The startup script exits if a dependent service fails. View `docker compose ps -a` and `docker compose logs --tail=80 migrate seed localstack worker api`. If disk space is exhausted during an image build, run on a machine with enough Docker storage. If LocalStack prints Ready but times out, inspect its loopback health check and confirm you have the latest Compose file. Use the alternate ports from the quick start if another project already owns the defaults. Removing database volumes erases local data and is unnecessary for those checks.
 
 ## 13. Testing
 
