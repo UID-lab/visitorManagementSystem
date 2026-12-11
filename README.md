@@ -153,7 +153,7 @@ docker compose ps -a
 curl -fsS http://localhost:13000/v1/health
 ```
 
-Open `http://localhost:15173/login` and `http://localhost:18025` for Mailpit. Use the same exported ports when restarting this Compose project. To run the curl visitor flow below on these ports, use `API=http://127.0.0.1:13000/v1`.
+Open `http://localhost:15173/login` and `http://localhost:18025` for Mailpit. Use the same exported ports when restarting this Compose project. If Mailpit’s port is occupied, the script retries with a free loopback port and prints the Mailpit URL. Set `VMS_MAIL_PORT=0` to let Docker choose the port on purpose. To run the curl visitor flow below on these ports, use `API=http://127.0.0.1:13000/v1`.
 
 ### Connect DBeaver on your Mac
 
@@ -383,6 +383,16 @@ See the [development journey](docs/DEVELOPMENT_JOURNEY.md) for the full project 
 | Health or web returns a local 403 | A proxy intercepted loopback health traffic, or the NGINX user could not read an SPA file. | The image health commands bypass proxies. The frontend build sets readable output permissions. |
 | MySQL cannot read a mounted schema file | The MySQL container user cannot read the bind mount. | Make both SQL files readable through the mount. Reset a disposable volume if the first boot partially initialized it. |
 | npm stalls or build reports no disk space | The proxied Cloud builder needed its CA, and Docker exhausted its local disk during concurrent image work. | Supply the managed CA as a build secret in proxied environments and free disposable build caches. Keep TLS verification enabled. |
+
+If Docker reports `Bind for 127.0.0.1:18025 failed: port is already allocated`, start on a different Mailpit port and confirm its binding:
+
+```sh
+export VMS_MAIL_PORT=0
+./scripts/start-local.sh
+docker compose port mailpit 8025
+```
+
+Mailpit still uses port 1025 for SMTP inside Compose. Only its web inbox port changes. An orphan warning for the old `localstack-init` container can appear during the upgrade. The startup script now waits for infrastructure before running migrations, so a port conflict can be resolved before MySQL DNS is needed.
 
 To inspect queue and bucket provisioning, query LocalStack's readiness endpoint from its container:
 
