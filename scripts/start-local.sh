@@ -34,7 +34,12 @@ fi
 # An explicit COMPOSE_FILE still allows an intentional local override.
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 docker compose config --quiet
-docker compose up -d --build --wait
+if ! docker compose up -d --build --wait; then
+  printf '\nHAL VMS startup failed. Container status and recent service logs follow.\n' >&2
+  docker compose ps -a >&2 || true
+  docker compose logs --tail=60 localstack migrate seed api worker >&2 || true
+  exit 1
+fi
 
 binding=$(docker compose port web 80)
 port=${binding##*:}

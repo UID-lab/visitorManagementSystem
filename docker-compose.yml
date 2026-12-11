@@ -30,8 +30,19 @@ services:
       SERVICES: s3,sqs,sns
       AWS_DEFAULT_REGION: ap-south-1
     ports: ["127.0.0.1:${VMS_AWS_PORT:-4566}:4566"]
+    volumes:
+      - ./scripts/localstack-ready.sh:/etc/localstack/init/ready.d/hal-vms-ready.sh:ro
     healthcheck:
-      test: ["CMD", "curl", "--noproxy", "127.0.0.1", "-fsS", "http://127.0.0.1:4566/_localstack/health"]
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, sys, urllib.request;
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}));
+          ready = json.load(opener.open('http://127.0.0.1:4566/_localstack/init/ready', timeout=2));
+          sys.exit(not (ready.get('completed') and any(
+          s['name'] == 'hal-vms-ready.sh' and s['state'] == 'SUCCESSFUL' for s in ready.get('scripts', []))))
       interval: 5s
       timeout: 3s
       retries: 20
@@ -40,28 +51,6 @@ services:
   mailpit:
     image: axllent/mailpit:v1.27.8
     ports: ["127.0.0.1:${VMS_MAIL_PORT:-8025}:8025"]
-
-  localstack-init:
-    image: amazon/aws-cli:2.17.0
-    depends_on:
-      localstack: { condition: service_healthy }
-    environment:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: ap-south-1
-      NO_PROXY: localstack,localhost,127.0.0.1
-      no_proxy: localstack,localhost,127.0.0.1
-    entrypoint: ["sh", "-c"]
-    command:
-      - >-
-        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-notifications &&
-        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-notifications-dlq &&
-        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-jobs &&
-        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name hal-vms-jobs-dlq &&
-        (aws --endpoint-url=http://localstack:4566 s3api head-bucket --bucket hal-vms-documents 2>/dev/null ||
-        aws --endpoint-url=http://localstack:4566 s3api create-bucket --bucket hal-vms-documents --create-bucket-configuration LocationConstraint=ap-south-1) &&
-        echo INIT-DONE
-    restart: "no"
 
   migrate:
     image: hal-vms-api:local
@@ -119,7 +108,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
-      localstack-init: { condition: service_completed_successfully }
+      localstack: { condition: service_healthy }
       seed: { condition: service_completed_successfully }
 
   worker:
@@ -149,7 +138,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
-      localstack-init: { condition: service_completed_successfully }
+      localstack: { condition: service_healthy }
       seed: { condition: service_completed_successfully }
 
   web:

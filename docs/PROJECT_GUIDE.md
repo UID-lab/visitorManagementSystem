@@ -668,12 +668,12 @@ The client attaches the access token and a new UUID idempotency key to each POST
 
 ### Compose startup
 
-The one-shot seed reads the initialized MySQL schema. The AWS initializer creates four queue names and a documents bucket. The API and worker wait for both initializers; the web waits for API health. Redis needs to start, while MySQL and LocalStack have health gates. [Compose](../docker-compose.yml) · [Backend Dockerfile](../backend/Dockerfile) · [Frontend Dockerfile](../frontend/Dockerfile) · [Local setup](../README.md#7-quick-start)
+The one-shot seed reads the initialized MySQL schema. LocalStack's readiness hook creates four queues and a documents bucket. The API and worker wait for LocalStack health and successful seeding. The web waits for API health. Redis needs to start, while MySQL and LocalStack have health gates. [Compose](../docker-compose.yml) · [Backend Dockerfile](../backend/Dockerfile) · [Frontend Dockerfile](../frontend/Dockerfile) · [Local setup](../README.md#7-run-it-locally)
 
 ```mermaid
 flowchart TD
   D["db healthy"] --> S["seed exits zero"]
-  L["localstack healthy"] --> I["localstack-init exits zero"]
+  L["LocalStack starts"] --> I["Resources created and health check passes"]
   S --> A["api starts"]
   I --> A
   R["redis starts"] --> A

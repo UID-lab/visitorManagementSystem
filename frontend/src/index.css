@@ -688,3 +688,24 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .muster-progress { position: relative; height: 12px; border-radius: 999px; overflow: hidden; background: var(--raise); border: 1px solid var(--line); }
 .muster-progress > span { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, var(--chart-secondary), var(--chart-accent)); }
 .muster-departed { background: var(--raise); color: var(--muted); }
+
+.visitor-country-flag { display: block; width: 20px; height: 15px; flex-shrink: 0; object-fit: cover; border-radius: 2px; }
+.visitor-country-option { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.phone-with-prefix > span { display: flex; justify-content: center; align-items: center; gap: 5px; flex-basis: 72px; }
+.pass-stage { position: relative; }
+.registration-confetti { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.registration-confetti i {
+  position: absolute; left: 50%; top: 48%; border-radius: 1px; opacity: 0;
+  animation: registration-paper 920ms cubic-bezier(.16,.78,.28,1) both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes registration-paper {
+    0% { opacity: 0; transform: translate(0, 0) rotate(0); }
+    12% { opacity: 1; }
+    66% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--paper-x), calc(var(--paper-y) + 32px)) rotate(var(--paper-turn)); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .registration-confetti { display: none; }
+}
