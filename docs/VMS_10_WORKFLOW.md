@@ -6,7 +6,7 @@ The project moved from recording a walk-in to checking that every walk-in guest 
 
 ```mermaid
 flowchart LR
-  A["Type or dictate locally"] --> B["Capture face and attach ID"]
+  A["Type or dictate locally"] --> B["Photograph face and ID"]
   B --> C["Review the full roster"]
   C --> D["Save visit and evidence"]
   D --> E["Assigned reviewer decides"]
@@ -15,7 +15,7 @@ flowchart LR
   F -->|No| H["Keep the gate closed"]
 ```
 
-- Registration requires JPEG evidence for each walk-in guest. The UI compresses image files and camera photos before sending them. [Capture component](../frontend/src/ui/IdentityCapture.tsx) · [Backend validation](../backend/src/modules/visitors/identity-evidence.ts)
+- Registration requires JPEG evidence for each walk-in guest. The UI compresses camera photos before sending them. [Capture component](../frontend/src/ui/IdentityCapture.tsx) · [Backend validation](../backend/src/modules/visitors/identity-evidence.ts)
 - The review screen shows submitted contact and meeting details, equipment and identity previews. Reception, Security and branch administrators can browse images within their branch. Super Admins can choose any branch in their tenant. Approval assignees can read evidence while their step is actionable. [Approvals](../backend/src/modules/approvals/approvals.service.ts) · [Directory](../backend/src/modules/visitors/directory.service.ts)
 - Scope is checked server-side on each image read. Successful reads are audited. Volume access and backups still require operational controls before using real documents. [Audit](../backend/src/modules/audit/audit.service.ts) · [Migration](../backend/src/migrations/0008-walk-in-identity.ts)
 

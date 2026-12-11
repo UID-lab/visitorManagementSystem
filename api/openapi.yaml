@@ -756,6 +756,10 @@ components:
                 type: integer
                 minimum: 0
                 nullable: true
+              gadgetNames:
+                type: array
+                items:
+                  type: string
               evidenceCount:
                 type: integer
                 minimum: 0
@@ -777,6 +781,7 @@ components:
             - companions
             - meeting
             - gadgetCount
+            - gadgetNames
             - evidenceCount
       required:
       - total
@@ -832,6 +837,11 @@ components:
         ends:
           type: string
           format: date-time
+        branchCode:
+          type: string
+        hostDepartment:
+          type: string
+          nullable: true
         nationality:
           type: string
           nullable: true
@@ -877,6 +887,8 @@ components:
       - category
       - starts
       - ends
+      - branchCode
+      - hostDepartment
       - nationality
       - company
       - division

@@ -15,12 +15,15 @@ as_root() {
 }
 
 ensure_host_tools() {
-  if command -v git >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then return; fi
+  set --
+  command -v git >/dev/null 2>&1 || set -- "$@" git
+  command -v curl >/dev/null 2>&1 || set -- "$@" curl
+  [ "$#" -ne 0 ] || return 0
   if [ "$(uname -s)" = Linux ] && command -v apt-get >/dev/null 2>&1; then
     as_root apt-get update
-    as_root apt-get install -y git curl
+    as_root apt-get install -y "$@"
   elif [ "$(uname -s)" = Linux ] && command -v dnf >/dev/null 2>&1; then
-    as_root dnf install -y git curl
+    as_root dnf install -y "$@"
   else
     runtime_error 'Git and curl are required. On macOS, install Apple Command Line Tools with xcode-select --install.'
   fi
@@ -59,12 +62,14 @@ bootstrap_macos() {
   fi
   command -v colima >/dev/null 2>&1 || brew install colima
   command -v docker >/dev/null 2>&1 || brew install docker
-  compose_ready || brew install docker-compose
-  # Compose v2 may be installed by brew without being registered as a plugin.
-  plugin_dir="$(brew --prefix)/lib/docker/cli-plugins"
-  if ! compose_ready && [ -x "$plugin_dir/docker-compose" ]; then
-    mkdir -p "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
-    ln -sfn "$plugin_dir/docker-compose" "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/docker-compose"
+  if ! compose_ready; then
+    # Homebrew packages can be installed even when Docker cannot see their plugin.
+    plugin="$(brew --prefix docker-compose)/bin/docker-compose"
+    [ -x "$plugin" ] || brew install docker-compose
+    if [ -x "$plugin" ]; then
+      mkdir -p "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+      ln -sfn "$plugin" "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/docker-compose"
+    fi
   fi
   colima start
   unset DOCKER_HOST
@@ -119,8 +124,8 @@ ensure_buildx() {
         done
         export PATH
         if command -v brew >/dev/null 2>&1; then
-          brew install docker-buildx || true
           plugin="$(brew --prefix docker-buildx)/bin/docker-buildx"
+          [ -x "$plugin" ] || brew install docker-buildx || true
         fi
       fi
       if [ -x "$plugin" ]; then

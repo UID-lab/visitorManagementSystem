@@ -249,6 +249,10 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body, companions:[{ fullName:'  ' }]}).expect(400);
     const pass = (await routes.post('/v1/visits').set('Authorization',auth(host)).send(body).expect(201)).body;
     expect(pass.visit.status).toBe('PENDING_APPROVAL');
+    const directory = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
+      .set('Authorization', auth(guard)).expect(200);
+    expect(directory.body.rows.find((row: { id: string }) => row.id === pass.visit.id))
+      .toMatchObject({ gadgetCount: 1, gadgetNames: ['Laptop'] });
     const scan = () => routes.post('/v1/checkin/qr').set('Authorization',auth(guard)).send({qrToken:pass.qrToken,gateId:'gate-blr-main'});
     await scan().expect(403);
     const pending = (token: string) => routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization',auth(token)).expect(200);

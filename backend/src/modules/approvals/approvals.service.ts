@@ -18,6 +18,7 @@ export class ApprovalsService {
       `SELECT s.id, s.visit_id AS visitId, s.approver_role, s.approver_user_id,
               v.branch_id, v.tenant_id, v.source, v.purpose AS category, v.meeting_details AS meeting,
               v.declared_gadgets AS gadgets, vi.full_name AS visitor, u.full_name AS host,
+              b.code AS branchCode, d.name AS hostDepartment,
               COALESCE(v.submitted_visitor->>'$.email', vi.email) AS email,
               COALESCE(v.submitted_visitor->>'$.phone', vi.phone) AS phone,
               COALESCE(v.submitted_visitor->>'$.nationality', vi.nationality) AS nationality,
@@ -27,6 +28,8 @@ export class ApprovalsService {
               s.reminded_at AS remindedAt, v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons
        FROM approval_steps s JOIN visits v ON v.id=s.visit_id JOIN visitors vi ON vi.id=v.visitor_id
        JOIN users u ON u.id=v.host_user_id
+       JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id
+       LEFT JOIN departments d ON d.id=u.department_id AND d.branch_id=v.branch_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
          AND NOT (${priorUnresolved})
        ORDER BY GREATEST(v.created_at, COALESCE(s.reminded_at, v.created_at)) DESC, v.id DESC, s.id`, [user.tenantId, branchId],

@@ -33,11 +33,15 @@ export class DirectoryService {
       v.scheduled_start AS starts, v.checked_in_at AS checkedInAt, v.checked_out_at AS checkedOutAt,
       v.meeting_details AS meeting, v.vehicle_no AS vehicleNo, v.group_companions AS companions,
       JSON_LENGTH(v.declared_gadgets) AS gadgetCount,
+      JSON_EXTRACT(v.declared_gadgets, '$[*].name') AS gadgetNames,
       (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount
       ${from} ORDER BY v.created_at DESC, v.id DESC LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]);
     return { page, pageSize, total: Number(counts.total), inside: Number(counts.inside), approved: Number(counts.approved),
-      invited: Number(counts.invited), rows: rows.map((row: { evidenceCount: number | string }) => ({
-        ...row, evidenceCount: Number(row.evidenceCount),
+      invited: Number(counts.invited), rows: rows.map(({ gadgetCount, gadgetNames, ...row }: {
+        evidenceCount: number | string; gadgetCount: number | string | null; gadgetNames: string[] | string | null;
+      }) => ({
+        ...row, evidenceCount: Number(row.evidenceCount), gadgetCount: gadgetCount == null ? null : Number(gadgetCount),
+        gadgetNames: typeof gadgetNames === 'string' ? JSON.parse(gadgetNames) : gadgetNames ?? [],
       })) };
   }
 

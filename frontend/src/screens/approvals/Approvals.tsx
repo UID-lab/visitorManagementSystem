@@ -5,16 +5,17 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { IdentityThumbnails } from '../../ui/IdentityThumbnails';
 import { nationalityName } from '../../ui/VisitorPhoneFields';
-import { SafetyCertificateOutlined } from '@ant-design/icons';
+import { MailOutlined, PhoneOutlined, PlusOutlined, SearchOutlined, TeamOutlined, LaptopOutlined } from '@ant-design/icons';
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { BranchField } from '../../ui/Controls';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
-import { Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
+import { Field, PageHeader, StatusMessage } from '../../ui/components';
 
 interface Step extends Booking {
   remindedAt?: string | null;
   visitId: string; starts: string; ends: string; approvalStage?: string; evidenceCount: number;
+  branchCode?: string; hostDepartment?: string;
   email?: string; phone?: string; nationality?: string; company?: string; division?: string;
   id: string; visitor: string; host: string; category: string; requiresGadgetReview: boolean;
   meeting?: { subject?: string; agenda?: string; location?: string };
@@ -25,6 +26,7 @@ export function Approvals() {
   const { data } = useWorkspace();
   const [branchId, setBranchId] = useState('');
   const [search, setSearch] = useState('');
+  const [upcoming, setUpcoming] = useState(false);
   const branches = eligibleBranches(data?.branches, 'visit.approve');
   const branch = branches.find(item => item.id === branchId) ?? branches[0];
   const pending = useQuery({
@@ -35,26 +37,33 @@ export function Approvals() {
   });
 
   const term = search.trim().toLowerCase();
-  const visible = pending.data?.filter(step => [step.visitor, step.host, step.company, step.division]
-    .some(value => value?.toLowerCase().includes(term)));
-  return <>
-    <PageHeader title="Visit approvals" description="Review visit requests assigned to you and confirm declared equipment before entry." />
-    <div className="form-grid directory-filters">
-      <Field id="approval-search" label="Search pending approvals">
-        <input id="approval-search" value={search} placeholder="Visitor, host, company or division"
-          onChange={event => setSearch(event.target.value)} />
-      </Field>
-      <BranchField id="approval-branch" branches={branches} value={branch?.id ?? ''} onChange={setBranchId} />
-      <Link className="button button--secondary" to="/approvals/history">Approval history</Link>
+  const visible = pending.data?.filter(step =>
+    (!upcoming || Date.parse(step.starts) > Date.now()) && (!term ||
+      [step.visitor, step.host, step.company, step.division].some(value => value?.toLowerCase().includes(term))));
+  return <div className="approval-screen">
+    <div className="approval-heading">
+      <PageHeader title="Visit approvals" description="Review visit requests assigned to you and confirm declared equipment before entry." />
+      <div className="approval-toolbar">
+        <Field id="approval-search" label="Search pending approvals">
+          <div className="registry-search"><SearchOutlined aria-hidden="true" /><input id="approval-search" value={search}
+            placeholder="Search by visitor or host…" onChange={event => setSearch(event.target.value)} /></div>
+        </Field>
+        <div className="approval-views" role="group" aria-label="Approval view">
+          <button type="button" aria-pressed={!upcoming} onClick={() => setUpcoming(false)}>All pending{pending.data ? ` (${pending.data.length})` : ''}</button>
+          <button type="button" aria-pressed={upcoming} onClick={() => setUpcoming(true)}>Upcoming</button>
+          <Link to="/approvals/history">History</Link>
+        </div>
+        {branches.length > 1 && <BranchField id="approval-branch" branches={branches} value={branch?.id ?? ''} onChange={setBranchId} />}
+      </div>
     </div>
     <div className="review-stack">
       {pending.isLoading && <StatusMessage kind="loading">Loading visit approvals…</StatusMessage>}
       {pending.isError && <StatusMessage kind="error">Could not load visit approvals.</StatusMessage>}
       {pending.data?.length === 0 && <StatusMessage>No visits are waiting for you.</StatusMessage>}
-      {term && pending.data?.length && !visible?.length ? <StatusMessage>No pending approvals match your search.</StatusMessage> : null}
+      {Boolean(pending.data?.length) && !visible?.length && <StatusMessage>No pending approvals match this view.</StatusMessage>}
       {visible?.map(step => <ApprovalCard key={step.id} step={step} refresh={() => pending.refetch()} />)}
     </div>
-  </>;
+  </div>;
 }
 
 function ApprovalCard({ step, refresh }: { step: Step; refresh: () => void }) {
@@ -71,43 +80,56 @@ function ApprovalCard({ step, refresh }: { step: Step; refresh: () => void }) {
     meta: { errorToast: 'Could not save the approval decision.' },
   });
 
-  const starts = new Date(step.starts).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-  const ends = new Date(step.ends).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-  return <Panel title={step.visitor} icon={<SafetyCertificateOutlined />}
-    className={step.remindedAt ? 'approval-card--reminded' : undefined}
-    actions={step.remindedAt && <span className="approval-reminder-label" role="status" title={new Date(step.remindedAt).toLocaleString('en-IN')}>
-      <i aria-hidden="true" /> Gate reminder · Pending
-    </span> || <span className="directory-status">{step.approvalStage === 'HOST' ? 'Pending host approval' : 'Pending branch approval'}</span>}>
-    <div className="approval-identity-grid">
+  const start = new Date(step.starts);
+  const end = new Date(step.ends);
+  const time = { hour: 'numeric', minute: '2-digit' } as const;
+  const scheduled = `${start.toLocaleDateString('en-IN', { dateStyle: 'medium' })} · ${start.toLocaleTimeString('en-IN', time)}–${end.toLocaleTimeString('en-IN', time)}`;
+  return <article className={`approval-record${step.remindedAt ? ' approval-card--reminded' : ''}`}>
+    <div className="approval-person">
+      <IdentityThumbnails visitId={step.visitId} count={step.evidenceCount} showPlaceholder />
       <div className="approval-contact">
-        <IdentityThumbnails visitId={step.visitId} count={step.evidenceCount} />
-        {step.nationality && <p>{nationalityName(step.nationality)}</p>}
-        {step.phone && <p>{step.phone}</p>}
-        {step.email && <p>{step.email}</p>}
-        {step.company && <p>{step.company}</p>}
+        <h2>{step.visitor}</h2>
+        {step.nationality && <span className="registry-chip registry-chip--info">{step.nationality === 'IN' ? 'Indian national' : `Foreign national · ${nationalityName(step.nationality)}`}</span>}
+        {step.phone && <p><PhoneOutlined aria-hidden="true" /> {step.phone}</p>}
+        {step.email && <p><MailOutlined aria-hidden="true" /> {step.email}</p>}
+        {step.company && <p><TeamOutlined aria-hidden="true" /> {step.company}</p>}
         {step.division && <p>{step.division}</p>}
       </div>
-      <div className="approval-contact">
-        <p><strong>Host</strong> · {step.host}</p>
-        <p><strong>Purpose</strong> · {step.category.replace(/_/g, ' ')}{step.meeting?.subject && <> · {step.meeting.subject}</>}</p>
-        <p><strong>Scheduled</strong> · {starts}–{ends}</p>
-        {step.meeting?.location && <p><strong>Location</strong> · {step.meeting.location}</p>}
-        {step.meeting?.agenda && <p><strong>Agenda</strong> · {step.meeting.agenda}</p>}
-        <BookingSummary {...step} />
-        <DeclaredGadgets gadgets={step.gadgets} />
+    </div>
+    <div className="approval-facts">
+      <dl>
+        <div><dt>Host</dt><dd className="approval-host">{step.host}
+          {step.branchCode && <span className="registry-chip">{[step.branchCode, step.hostDepartment].filter(Boolean).join(' · ')}</span>}
+        </dd></div>
+        <div><dt>Visit purpose</dt><dd>{step.category.replace(/_/g, ' ')}{step.meeting?.subject && <> · {step.meeting.subject}</>}</dd></div>
+        <div><dt>Scheduled date and time</dt><dd>{scheduled}</dd></div>
+        {step.meeting?.location && <div><dt>Location</dt><dd>{step.meeting.location}</dd></div>}
+        {step.meeting?.agenda && <div><dt>Agenda</dt><dd>{step.meeting.agenda}</dd></div>}
+      </dl>
+      <BookingSummary {...step} />
+      {Boolean(step.gadgets?.length) && <div className="approval-equipment">
+        <span>Declared equipment</span>
+        <ul>{step.gadgets?.map(gadget => <li key={gadget.serialNumber}><LaptopOutlined aria-hidden="true" /> {gadget.name} · {gadget.serialNumber}</li>)}</ul>
+        {step.gadgets?.some(gadget => gadget.picture) && <details><summary>View equipment photos</summary><DeclaredGadgets gadgets={step.gadgets} /></details>}
+      </div>}
+      {step.requiresGadgetReview && <fieldset className="gadget-review"><legend>Confirm each gadget reviewed</legend>
+        {step.gadgets?.map(gadget => <label key={gadget.serialNumber}>
+          <input type="checkbox" checked={checked.includes(gadget.serialNumber)} onChange={event => setChecked(
+            event.target.checked ? [...checked, gadget.serialNumber] : checked.filter(serial => serial !== gadget.serialNumber),
+          )} />
+          {gadget.name} · {gadget.serialNumber}
+        </label>)}
+      </fieldset>}
+    </div>
+    <div className="approval-actions">
+      <span className="registry-chip registry-chip--pending">{step.approvalStage === 'HOST' ? 'Pending host approval' : 'Pending branch approval'}</span>
+      {step.remindedAt && <span className="approval-reminder-label" role="status" title={new Date(step.remindedAt).toLocaleString('en-IN')}>
+        <i aria-hidden="true" /> Gate reminder
+      </span>}
+      <div className="button-group">
+        <button type="button" className="button button--primary" disabled={!reviewed || decision.isPending} onClick={() => decision.mutate('APPROVED')}><PlusOutlined aria-hidden="true" /> Approve visit</button>
+        <button type="button" className="button button--secondary" disabled={decision.isPending} onClick={() => decision.mutate('REJECTED')}>Reject visit</button>
       </div>
     </div>
-    {step.requiresGadgetReview && <fieldset className="gadget-review"><legend>Confirm each gadget reviewed</legend>
-      {step.gadgets?.map((gadget, index) => <label key={gadget.serialNumber}>
-        <input type="checkbox" checked={checked.includes(gadget.serialNumber)} onChange={event => setChecked(
-          event.target.checked ? [...checked, gadget.serialNumber] : checked.filter(serial => serial !== gadget.serialNumber),
-        )} />
-        {String(index + 1).padStart(2, '0')} - {gadget.name} · {gadget.serialNumber}
-      </label>)}
-    </fieldset>}
-    <div className="button-group">
-      <button type="button" className="button button--primary" disabled={!reviewed || decision.isPending} onClick={() => decision.mutate('APPROVED')}>Approve visit</button>
-      <button type="button" className="button button--secondary" disabled={decision.isPending} onClick={() => decision.mutate('REJECTED')}>Reject visit</button>
-    </div>
-  </Panel>;
+  </article>;
 }

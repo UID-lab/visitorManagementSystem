@@ -1,28 +1,40 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Modal } from 'antd';
+import { ConfigProvider, Modal, theme } from 'antd';
+import { LaptopOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { BranchField, WorkspaceSelect } from '../../ui/Controls';
 import { IdentityImage, IdentityThumbnails } from '../../ui/IdentityThumbnails';
-import { Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
+import { Field, PageHeader, StatusMessage } from '../../ui/components';
+import { CountryFlag } from '../../ui/CountryFlag';
+import { useTheme } from '../../ui/Theme';
 import { nationalityName } from '../../ui/VisitorPhoneFields';
 
 const statuses = ['INVITED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CHECKED_IN', 'CHECKED_OUT', 'EXPIRED', 'CANCELLED'];
 const label = (status: string) => ({
-  INVITED: 'Pre-registered', PENDING_APPROVAL: 'Awaiting approval', CHECKED_IN: 'Inside', CHECKED_OUT: 'Checked out',
+  INVITED: 'Pre-registered', PENDING_APPROVAL: 'Awaiting clearance', CHECKED_IN: 'Inside', CHECKED_OUT: 'Checked out',
 }[status] ?? status.charAt(0) + status.slice(1).toLowerCase());
 const timestamp = (date?: string) => date ? new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const clock = (date: string) => new Date(date).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+function timeInside(start: string, end?: string) {
+  const minutes = Math.max(0, Math.floor(((end ? Date.parse(end) : Date.now()) - Date.parse(start)) / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return [hours ? `${hours}h` : '', `${minutes % 60}m`].filter(Boolean).join(' ');
+}
+const tone = (status: string) => ['CHECKED_IN', 'APPROVED'].includes(status) ? 'success' :
+  status === 'PENDING_APPROVAL' ? 'pending' : status === 'REJECTED' ? 'danger' : 'neutral';
 interface Visit extends Booking {
   id: string; status: string; visitor: string; company?: string; phone?: string; nationality?: string;
   host: string; division?: string; badgeNo?: string; starts: string; checkedInAt?: string; checkedOutAt?: string;
-  gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
+  gadgetNames?: string[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
 }
 type Result = { rows: Visit[]; total: number; inside: number; approved: number; invited: number; pageSize: number };
 
 export function VisitorDirectory() {
+  const { dark } = useTheme();
   const { data: workspace } = useWorkspace();
   const branches = eligibleBranches(workspace?.branches, 'visitor.directory');
   const [branchId, setBranchId] = useState('');
@@ -37,12 +49,12 @@ export function VisitorDirectory() {
   });
   const result = directory.data;
   const lastPage = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? 12)));
-  return <>
-    <PageHeader title="Visitor directory" description="Review registration, identity evidence and entry status at your branch." />
+  return <div className="visitor-directory">
+    <PageHeader title="Visitor Directory" description="Review registration, identity evidence and entry status at your branch." />
     <div className="form-grid directory-filters">
       <Field id="directory-search" label="Search visitors">
-        <input id="directory-search" placeholder="Name, company, host or badge" value={search} maxLength={120}
-          onChange={event => { setSearch(event.target.value); setPage(1); }} />
+        <div className="registry-search"><SearchOutlined aria-hidden="true" /><input id="directory-search" placeholder="Name, company, host or badge" value={search} maxLength={120}
+          onChange={event => { setSearch(event.target.value); setPage(1); }} /></div>
       </Field>
       <BranchField id="directory-branch" branches={branches} value={branch?.id ?? ''}
         onChange={id => { setBranchId(id); setPage(1); }} />
@@ -59,19 +71,26 @@ export function VisitorDirectory() {
         {[['Matching visits', result.total], ['Currently inside', result.inside], ['Approved', result.approved], ['Pre-registered', result.invited]].map(([name, value]) =>
           <div className="directory-kpi" key={name}><span>{name}</span><strong>{value}</strong></div>)}
       </div>
-      <Panel title={branch?.name ?? 'Visits'} subtitle="Newest registrations first">
-        {result.rows.length ? <div className="table-scroll"><table className="ops-table directory-table">
+      <section className="directory-list" aria-label={`Visits at ${branch?.name ?? 'this branch'}`}>
+        {result.rows.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label="Visitor records"><table className="ops-table directory-table">
           <thead><tr><th>Identity evidence</th><th>Visitor & company</th><th>Contact & nationality</th><th>Host & division</th>
             <th>Check-in / out</th><th>Equipment & pass</th><th>Entry clearance</th></tr></thead>
           <tbody>{result.rows.map(visit => <tr key={visit.id}>
-            <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} /></td>
-            <td><strong>{visit.visitor}</strong><small>{visit.company ?? '—'}</small></td>
-            <td>{visit.phone ?? '—'}<small>{visit.nationality ? nationalityName(visit.nationality) : '—'}</small></td>
-            <td>{visit.host}<small>{visit.division ?? '—'}</small></td>
-            <td>{timestamp(visit.checkedInAt)}<small>{visit.checkedOutAt ? 'Out ' + timestamp(visit.checkedOutAt) : '—'}</small></td>
-            <td>{visit.gadgetCount ? `${visit.gadgetCount} declared` : 'No equipment'}<small>{visit.badgeNo ?? 'No badge'}</small></td>
-            <td><span className="directory-status">{label(visit.status)}</span>
-              <button type="button" className="button button--secondary" onClick={() => setSelected(visit)} aria-label={'View details for ' + visit.visitor}>View details</button></td>
+            <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} showPlaceholder /></td>
+            <td><strong>{visit.visitor}</strong>{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
+            <td>{visit.phone && <div className="directory-phone">{visit.nationality && <CountryFlag country={visit.nationality} />}<span>{visit.phone}</span></div>}
+              {visit.nationality && <span className="registry-chip">{nationalityName(visit.nationality)}</span>}
+              {!visit.nationality && !visit.phone && '—'}</td>
+            <td>{visit.host}{visit.division && <small>{visit.division}</small>}</td>
+            <td>{visit.checkedInAt ? <><time dateTime={visit.checkedInAt}>{clock(visit.checkedInAt)}</time>
+              <small>{visit.checkedOutAt ? `Out ${clock(visit.checkedOutAt)} · ${timeInside(visit.checkedInAt, visit.checkedOutAt)} inside` : `${timeInside(visit.checkedInAt)} ago`}</small></>
+              : <><span>{visit.status === 'INVITED' ? 'Pre-registered' : '—'}</span>{visit.status === 'INVITED' && <small>{timestamp(visit.starts)}</small>}</>}</td>
+            <td><div className="directory-equipment">
+              {visit.gadgetCount ? <><LaptopOutlined aria-hidden="true" /> {visit.gadgetNames?.length ? visit.gadgetNames.join(', ') : `${visit.gadgetCount} declared`}</>
+                : <><StopOutlined aria-hidden="true" /> No equipment</>}
+            </div>{visit.badgeNo && <small>{visit.badgeNo}</small>}</td>
+            <td><span className={`registry-chip registry-chip--${tone(visit.status)} directory-clearance`}>{label(visit.status)}</span>
+              <button type="button" className="button button--secondary directory-detail" onClick={() => setSelected(visit)} aria-label={'View details for ' + visit.visitor}>View details</button></td>
           </tr>)}</tbody>
         </table></div> : <StatusMessage>No visits match these filters.</StatusMessage>}
         <div className="directory-pagination">
@@ -81,9 +100,9 @@ export function VisitorDirectory() {
             <button type="button" className="button button--secondary" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</button>
           </div>
         </div>
-      </Panel>
+      </section>
     </>}
-    {selected && <Modal open title={selected.visitor} onCancel={() => setSelected(undefined)} footer={null} width={720}>
+    {selected && <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><Modal open title={selected.visitor} onCancel={() => setSelected(undefined)} footer={null} width={720}>
       <p>{label(selected.status)} · {selected.host} · {timestamp(selected.starts)}</p>
       <dl className="booking-review-grid">
         <div><dt>Meeting subject</dt><dd>{selected.meeting?.subject ?? '—'}</dd></div>
@@ -97,6 +116,6 @@ export function VisitorDirectory() {
           <IdentityImage visitId={selected.id} person={index} kind="government-id" /></div>
       </section>)}
       {selected.status === 'PENDING_APPROVAL' && branch?.permissions.includes('visit.approve') && <Link to="/approvals">Open visit approvals</Link>}
-    </Modal>}
-  </>;
+    </Modal></ConfigProvider>}
+  </div>;
 }

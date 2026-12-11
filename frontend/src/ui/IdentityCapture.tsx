@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { CameraOutlined, IdcardOutlined, UserOutlined } from '@ant-design/icons';
-import { Field } from './components';
 
 export type IdentityEvidence = { face: string; governmentId: string };
 
@@ -72,28 +71,7 @@ export function IdentityCapture({ id, value, onChange }: {
     }
   }
 
-  async function uploadFace(file: File | undefined) {
-    if (!file) return;
-    setError('');
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      setError('Choose a JPEG, PNG, or WebP image under 10 MB.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const image = await createImageBitmap(file);
-      try {
-        const data = jpeg(document.createElement('canvas'), image, image.width, image.height);
-        if (mounted.current) onChange({ face: data });
-      } finally { image.close(); }
-    } catch {
-      if (mounted.current) setError('This image could not be processed. Try a smaller, readable photo.');
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  }
-
-  return <div className="identity-capture">
+  return <div id={id} className="identity-capture">
     <div className="identity-capture__card">
       <h3><CameraOutlined aria-hidden="true" /> Face photo <small>Required</small></h3>
       <div className="identity-capture__preview">
@@ -106,10 +84,6 @@ export function IdentityCapture({ id, value, onChange }: {
         </button>
         {live === 'face' && <button type="button" className="button button--secondary" onClick={() => { stop(); setLive(undefined); setReady(false); }}>Close camera</button>}
       </div>
-      <Field id={id + '-face'} label="Or upload a face photo">
-        <input id={id + '-face'} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || Boolean(live)}
-          onChange={event => { void uploadFace(event.target.files?.[0]); event.target.value = ''; }} />
-      </Field>
     </div>
     <div className="identity-capture__card">
       <h3><IdcardOutlined aria-hidden="true" /> Government ID <small>Required</small></h3>
