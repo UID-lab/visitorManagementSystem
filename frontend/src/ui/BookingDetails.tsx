@@ -1,3 +1,4 @@
+import { LocalDictation } from './LocalDictation';
 import { useRef, useState, type ReactNode } from 'react';
 import { CheckCircleOutlined, DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { ConfigProvider, Modal } from 'antd';
@@ -67,6 +68,10 @@ export function BookingPanel({ booking, children, companionDetails }: { booking:
           <DeleteOutlined aria-hidden="true" />
         </button>
       </div>
+      <LocalDictation label={`Visitor ${index + 2} input mode`} targets={[
+        { label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
+        { label: 'Phone number (say the digits)', apply: text => booking.update(person.id, { phone: text.replace(/[^+0-9]/g, '') }) },
+      ]} />
       <div className="form-grid">
         <Field id={`companion-name-${person.id}`} label="Full name">
           <input id={`companion-name-${person.id}`} required maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}

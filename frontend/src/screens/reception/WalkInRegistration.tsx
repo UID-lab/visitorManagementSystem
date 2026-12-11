@@ -72,7 +72,8 @@ export function WalkInRegistration() {
       <PageHeader title="Register a walk-in" description="Capture visitor and host details to issue a gate pass." />
       <form className="form-stack booking-layout" aria-busy={registration.isPending} onSubmit={form.handleSubmit(startReview)}>
         <BookingPanel booking={booking} companionDetails={identity}>
-          <LocalDictation targets={[
+          <LocalDictation label="Group lead input mode" targets={[
+            { label: 'Phone number (say the digits)', apply: text => form.setValue('phone', text.replace(/[^+0-9]/g, ''), { shouldValidate: true }) },
             { label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
             { label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
             { label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
@@ -112,7 +113,7 @@ export function WalkInRegistration() {
             </Field>
           </div>
         </Panel>
-        <Panel title="Identity evidence" subtitle="Capture the group lead’s face photo and government ID. Add evidence for companions on their own cards.">{identity(0)}</Panel>
+        <Panel title="Identity evidence" subtitle="Photograph the group lead’s face and government ID. Add evidence for companions on their own cards.">{identity(0)}</Panel>
         {identityError && missingEvidence && <Callout tone="error">Add a face photo and government ID for every visitor before review.</Callout>}
         {registration.isError && <Callout tone="error">Registration failed. Check the branch, host, and account permissions.</Callout>}
         <EntryDetailsFields value={assignedEntry} onChange={setEntry} onBusy={setImageBusy} employeeIdReadOnly />

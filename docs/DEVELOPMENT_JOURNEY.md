@@ -75,3 +75,7 @@ LocalStack now provisions VMS queues and storage in its own readiness hook. Comp
 ## 8. Require walk-in evidence and make setup portable
 
 The Hatsoff release adds per-person face and government ID capture, on-device dictation, richer approval cards, and a branch-scoped visitor directory. The directory uses an index for newest-first ordering. Setup detects or installs a supported container runtime and still recovers from published port conflicts. The [walk-in and startup diagrams](VMS_10_WORKFLOW.md) show both paths.
+
+## 9. Extend dictation and verify the Mac workflow
+
+The follow-up gives every traveler their own voice controls, moves government ID evidence to live camera capture, and keeps reminded approvals visible until a decision. The startup script checks Buildx and separates image builds from retries on occupied ports. The [Mac verification guide](VMS_10_MAC_VERIFICATION.md) follows the journey from clean startup to the final gate decision.

@@ -20,7 +20,7 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Group bookings and vehicle number | Implemented | Both registration forms support one lead, up to 49 companions, and an optional vehicle number. Review and confirm the details before creating the visit. The group uses one pass and one presence record. |
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
-| Face photo and government ID | Implemented for walk-ins | Reception captures or uploads a face photo and attaches a government ID image for every visitor. The API enforces complete evidence at registration and at both gate check-in paths. |
+| Face photo and government ID | Implemented for walk-ins | Reception photographs the government ID and captures or uploads a face photo for each walk-in guest. The API enforces complete evidence at registration and at both gate check-in paths. |
 | Visitor directory and local dictation | Implemented with browser dependencies | Authorized branch staff can browse newest-first visit records and identity images. Walk-in users can dictate supported text fields with the browser’s on-device language pack or type on any supported browser. |
 | Phone OTP and S3 document storage | Scaffolded | The walk-in flow does not verify a phone. Its identity images are stored in MySQL. |
 | Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
@@ -189,6 +189,8 @@ SELECT id, vehicle_no, no_of_persons, group_companions
 FROM visits ORDER BY created_at DESC LIMIT 10;
 ```
 
+For an isolated Mac run, use the [clean startup and full verification checklist](docs/VMS_10_MAC_VERIFICATION.md).
+
 ## 8. URLs and services
 
 | Service | Host address | Role |
@@ -293,12 +295,12 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 3. Sign in as **Security** (`security.blr@hal.example.com`) and paste the token into **Gate operations**. Check the group roster and vehicle. **Confirm check-in** should be disabled while the visit is pending. Select **Trigger approval reminder**. In [Mailpit](http://localhost:8025), confirm Ravi received **Hatsoff visitor approval reminder**.
 4. As **Host**, open **Visit approvals** and find the highlighted visitor card. Approve the host step. As **Security**, review the pass again and trigger a reminder for the next step. Check that Mailpit has an email for `approver.blr@hal.example.com`. Sign in as **Approver**, confirm the highlighted card, review the gadget, and approve the visit.
 5. Review the pass again as **Security**, by pasting the token or scanning the QR from another display. Compare visitor details and check in. Verify the host’s arrival email in Mailpit and the lead’s presence in **Emergency roll-call**. Mark the lead or entire booking accounted for and reload to confirm the mark persists. Print or export the muster sheet, then check out and confirm that the presence row disappears.
-6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, and try submitting before capturing images. Capture a face photo and upload a government ID image for the lead and each companion. Then review and confirm the booking. Try the pass in **Gate operations** and confirm entry is blocked. Sign in as **Approver** and approve the pending visit, then check it in and out. Use **Approvals history** to filter by date and decision, then open the record. Try a second walk-in and reject it to verify the rejected pass stays blocked.
+6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, and try submitting before capturing images. Capture a face photo and photograph the government ID for the lead and each companion. Then review and confirm the booking. Try the pass in **Gate operations** and confirm entry is blocked. Sign in as **Approver** and approve the pending visit, then check it in and out. Use **Approvals history** to filter by date and decision, then open the record. Try a second walk-in and reject it to verify the rejected pass stays blocked.
 7. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Reports count bookings. The roll-call summary counts everyone in the booking. Switch to **Super Admin** and send the daily digest to compare recipients and attachments.
 
 Open **Visitor directory** as Reception, Security, or an administrator. Search for the new booking and check its two circular previews, company, host, clearance, and entry/exit times. Use **View details** to inspect the full images and group roster. Reviewers see images while their step is actionable. Use synthetic images when testing.
 
-On the walk-in form, **Voice mode** lets you choose a text field and start local dictation. If the browser offers the English (India) language pack, install it once with network access. Subsequent recognition runs on the device. On browsers that cannot perform local recognition, use **Type mode**.
+In walk-in and pre-registration, the group lead and every companion have their own **Voice mode**. It lets you choose a text field and start local dictation. If the browser offers the English (India) language pack, install it once with network access. Subsequent recognition runs on the device. On browsers that cannot perform local recognition, use **Type mode**.
 
 Use the sun or moon button on sign-in or in the workspace to change the theme. If **Start QR scan** cannot open your camera, use `http://localhost:<web port>` or HTTPS, allow camera access in Chrome and macOS settings, and close other apps using it. A pasted QR token uses the same review path.
 

@@ -1,3 +1,4 @@
+import { LocalDictation } from '../../ui/LocalDictation';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
@@ -74,6 +75,15 @@ export function HostPreRegistration() {
       <PageHeader title="Pre-register a visitor" description="Schedule a visit and generate a QR pass for your guest." />
       <form onSubmit={form.handleSubmit(setReview)} className="form-stack booking-layout" aria-busy={create.isPending}>
         <BookingPanel booking={booking}>
+          <LocalDictation label="Group lead input mode" targets={[
+            { label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
+            { label: 'Phone number (say the digits)', apply: text => form.setValue('phone', text.replace(/[^+0-9]/g, ''), { shouldValidate: true }) },
+            { label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
+            { label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+            { label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
+            { label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
+            { label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
+          ]} />
           <div className="form-grid">
             <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
               <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />

@@ -80,6 +80,7 @@ CREATE TABLE users (
   UNIQUE KEY uq_tenant_employee_code (tenant_id, employee_code),
   CONSTRAINT fk_user_department FOREIGN KEY (department_id) REFERENCES departments(id),
   KEY ix_sso (sso_subject),
+  KEY ix_user_tenant_created (tenant_id, created_at DESC, id DESC),
   KEY ix_active_name (is_active, full_name)
 ) ENGINE=InnoDB;
 
@@ -149,6 +150,7 @@ CREATE TABLE visitors (
   updated_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
   UNIQUE KEY uq_tenant_identity (tenant_id, identity_hash),  -- repeat-visitor lookup
+  KEY ix_visitor_tenant_created (tenant_id, created_at DESC, id DESC),
   KEY ix_blacklist (tenant_id, is_blacklisted),
   KEY ix_name (full_name)
 ) ENGINE=InnoDB;
@@ -191,6 +193,7 @@ CREATE TABLE visits (
   KEY ix_host (host_user_id, scheduled_start),                    -- host's visitor list
   KEY ix_visitor (visitor_id, scheduled_start DESC),              -- visit history
   KEY ix_group (group_id),
+  KEY ix_visitor_branch_created (visitor_id, tenant_id, branch_id, created_at DESC, id DESC),
   KEY ix_visit_directory (tenant_id, branch_id, created_at DESC, id DESC),
   CONSTRAINT fk_visit_branch FOREIGN KEY (branch_id) REFERENCES branches(id),
   CONSTRAINT fk_visit_visitor FOREIGN KEY (visitor_id) REFERENCES visitors(id),
@@ -248,6 +251,7 @@ CREATE TABLE approval_steps (
   escalated_to CHAR(36)    NULL,              -- user id after escalation
   comment       VARCHAR(500) NULL,
   PRIMARY KEY (id),
+  KEY ix_approval_visit_decided (visit_id, decided_at DESC, id DESC),
   KEY ix_visit_seq (visit_id, seq),
   KEY ix_pending_escalation (status, approver_role),  -- cron: find pending steps past SLA
   CONSTRAINT fk_step_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
@@ -398,7 +402,7 @@ CREATE TABLE audit_log (
   request_id   CHAR(36)   NULL,            -- correlates with structured logs
   created_at   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
-  KEY ix_audit_entity (entity_kind, entity_id, created_at),
+  KEY ix_audit_entity_created_id (entity_kind, entity_id, created_at DESC, id DESC),
   KEY ix_audit_actor (actor_user_id, created_at),
   KEY ix_audit_branch_day (branch_id, created_at)
 ) ENGINE=InnoDB;

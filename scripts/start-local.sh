@@ -83,7 +83,7 @@ use_free_port() {
 }
 
 compose_up() {
-  until docker compose up -d --wait "$@" >"$startup_log" 2>&1; do
+  until docker compose up -d --wait --no-build "$@" >"$startup_log" 2>&1; do
     cat "$startup_log" >&2
     use_free_port || startup_failed
   done
@@ -110,9 +110,10 @@ start_published redis 6379
 start_published localstack 4566
 start_published mailpit 8025
 
-printf '%s\n' 'Building and starting Hatsoff VMS…'
-start_published api 3000 --build
-start_published web 80 --build --no-deps
+printf '%s\n' 'Building Hatsoff VMS images…'
+docker compose build api web || startup_failed
+start_published api 3000
+start_published web 80 --no-deps
 compose_up --no-deps worker
 
 binding=$(docker compose port web 80)

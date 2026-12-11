@@ -86,7 +86,7 @@ export class ReportsService {
   @Cron(cron, { timeZone: zone, name: 'daily-branch-reports' })
   async deliverScheduled() {
     if (!process.env.SMTP_URL) return;
-    const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name');
+    const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name, id');
     const deliver = async (scope: string, group: Branch[], tenantWide: boolean) => {
       try { await this.deliver(scope, group, tenantWide, false); }
       catch (error) { this.logger.error(`Daily report failed for ${scope}`, (error as Error).message); }
@@ -103,7 +103,7 @@ export class ReportsService {
 
   async sendDaily(branch: Branch, tenantWide: boolean) {
     const branches: Branch[] = tenantWide
-      ? await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches WHERE tenant_id=? ORDER BY name', [branch.tenantId])
+      ? await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches WHERE tenant_id=? ORDER BY name, id', [branch.tenantId])
       : [branch];
     const scope = tenantWide ? `tenant:${branch.tenantId}` : `branch:${branch.id}`;
     return this.deliver(scope, branches, tenantWide, true);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AudioOutlined, EditOutlined } from '@ant-design/icons';
 
 const language = 'en-IN';
@@ -17,7 +17,8 @@ type LocalEngine = {
 const options = { langs: [language], processLocally: true as const };
 type Target = { label: string; apply: (text: string) => void };
 
-export function LocalDictation({ targets }: { targets: Target[] }) {
+export function LocalDictation({ targets, label }: { targets: Target[]; label: string }) {
+  const fieldId = useId();
   const engine = (window as Window & { SpeechRecognition?: LocalEngine }).SpeechRecognition;
   const [voice, setVoice] = useState(false);
   const [target, setTarget] = useState(0);
@@ -97,14 +98,14 @@ export function LocalDictation({ targets }: { targets: Target[] }) {
   }
 
   return <div className="local-dictation">
-    <div className="booking-segments" role="group" aria-label="Registration input mode">
+    <div className="booking-segments" role="group" aria-label={label}>
       <button type="button" aria-pressed={!voice} onClick={() => { stop(); setVoice(false); setActive(false); setMessage(''); }}><EditOutlined /> Type mode</button>
       <button type="button" aria-pressed={voice} onClick={() => setVoice(true)}><AudioOutlined /> Voice mode</button>
     </div>
     {voice && (!supported ? <p role="status">This browser does not support on-device dictation. Type in the same fields to continue.</p> :
       <div className="local-dictation__controls">
-        <label htmlFor="dictation-field">Dictate into</label>
-        <select id="dictation-field" value={target} onChange={event => setTarget(Number(event.target.value))} disabled={active}>
+        <label htmlFor={fieldId}>Dictate into</label>
+        <select id={fieldId} value={target} onChange={event => setTarget(Number(event.target.value))} disabled={active}>
           {targets.map((field, index) => <option key={field.label} value={index}>{field.label}</option>)}
         </select>
         <button type="button" className="button button--secondary" onClick={active

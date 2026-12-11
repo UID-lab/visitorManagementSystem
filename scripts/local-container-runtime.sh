@@ -108,6 +108,44 @@ bootstrap_linux() {
   fi
 }
 
+ensure_buildx() {
+  if docker buildx version >/dev/null 2>&1; then return; fi
+  case "$(uname -s)" in
+    Darwin)
+      plugin=/Applications/Docker.app/Contents/Resources/cli-plugins/docker-buildx
+      if [ ! -x "$plugin" ]; then
+        for bin in /opt/homebrew/bin /usr/local/bin; do
+          [ ! -x "$bin/brew" ] || PATH="$bin:$PATH"
+        done
+        export PATH
+        if command -v brew >/dev/null 2>&1; then
+          brew install docker-buildx || true
+          plugin="$(brew --prefix docker-buildx)/bin/docker-buildx"
+        fi
+      fi
+      if [ -x "$plugin" ]; then
+        plugin_dir="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+        mkdir -p "$plugin_dir"
+        ln -sfn "$plugin" "$plugin_dir/docker-buildx"
+      fi
+      ;;
+    Linux)
+      if command -v apt-get >/dev/null 2>&1; then
+        for package in docker-buildx docker-buildx-plugin; do
+          if apt-cache show "$package" 2>/dev/null | grep -q '^Package:'; then
+            as_root apt-get install -y "$package" || true
+            break
+          fi
+        done
+      elif command -v dnf >/dev/null 2>&1; then
+        as_root dnf install -y docker-buildx || true
+      fi
+      ;;
+  esac
+  docker buildx version >/dev/null 2>&1 ||
+    printf '%s\n' 'Buildx is unavailable. Compose may use its classic builder. Install the Docker Buildx plugin if image builds fail.' >&2
+}
+
 ensure_container_runtime() {
   if ! docker_ready || ! compose_ready; then
     case "$(uname -s)" in
@@ -118,4 +156,5 @@ ensure_container_runtime() {
   fi
   docker info >/dev/null || runtime_error 'Docker is unavailable. Check the daemon, Docker context, and account permissions.'
   docker compose up --help | grep -q -- '--wait' || runtime_error 'Docker Compose v2 with --wait support is required.'
+  ensure_buildx
 }

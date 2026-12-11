@@ -574,7 +574,7 @@ erDiagram
 | `assets`, `vehicles` | `ix_asset_visit` finds a visit's assets. `uq_plate_visit` prevents duplicate vehicles on one visit. `ix_vehicle_plate` supports plate history by entry date. |
 | `otp_codes` | `ix_otp_target` finds codes by purpose, target, and expiry. The current auth service uses Redis. |
 | `notifications` | `ix_notif_status_retry` finds due notices. `ix_notif_visit` finds a visit's notices. `ix_notif_tenant_created` orders a tenant feed. |
-| `audit_log` | `ix_audit_entity`, `ix_audit_actor`, and `ix_audit_branch_day` support entity, actor, and branch history ordered by time. |
+| `audit_log` | `ix_audit_entity_created_id`, `ix_audit_actor`, and `ix_audit_branch_day` support entity, actor, and branch history ordered by time. |
 
 Index purposes describe the SQL design. Several related readers, including reports, watchlist matching, and retention jobs, are incomplete. [Schema and index notes](../db/schema.sql) · [Worker](../backend/src/modules/queue/worker.main.ts)
 

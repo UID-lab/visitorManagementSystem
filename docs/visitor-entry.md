@@ -44,11 +44,11 @@ Both visit forms store nationality as a two-letter region code and normalize the
 
 ## Walk-in identity and voice input
 
-1. Reception takes a face photo using the browser camera or selects an image file. Upload a readable image of the government ID for the lead and each companion.
+1. Reception takes a face photo using the browser camera or selects an image file. Use **Open ID camera**, frame the government ID, and select **Capture government ID** for the lead and each companion.
 2. Review the booking, then register it. The API validates the image format and exact group count before writing the visit and evidence together. Older walk-ins without evidence cannot be checked in and need to be registered again with evidence. Completed and pre-registered visits retain their existing lifecycle.
 3. The assigned reviewer sees nationality, contact, company, host, schedule, purpose, gadgets, and identity previews. At the gate, Security can compare stored and submitted details, open the visitor profile, and check in after the approval and evidence checks pass.
 4. Authorized staff can find the record in **Visitor directory**. Records sort by descending creation time, then descending visit ID. **View details** shows full face and document images.
 
-Voice mode uses strictly on-device English (India) speech recognition. The browser may need a language pack download before the first use. On unsupported browsers, the form remains usable through typing. Camera and microphone access require localhost or HTTPS and OS/browser permission.
+Both registration forms offer voice or type mode for the lead and each companion. Voice mode uses strictly on-device English (India) speech recognition. The browser may need a language pack download before the first use. On unsupported browsers, the form remains usable through typing. Camera and microphone access require localhost or HTTPS and OS/browser permission.
 
 Use synthetic photos and IDs for verification. The private MySQL evidence table is keyed to the visit and group member. Image routes apply tenant and branch or current-assignee checks, audit successful reads, and send `Cache-Control: private, no-store`. Review retention, encryption and backup policy before collecting real IDs in production. Automated face matching and government ID authenticity checks remain outside this flow.
