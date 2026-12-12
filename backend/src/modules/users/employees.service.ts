@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { DataSource, EntityManager } from 'typeorm';
+import { WelcomeMailer } from './welcome-mailer';
 import type { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { CreateEmployeeInput, EmployeeImportInput, EmployeeInput, employeeRoles, staffRoles } from './employee.dto';
@@ -12,12 +13,12 @@ const isSuperAdmin = (user: AuthedUser) => user.roles.some(role => role.roleCode
 const isEmployeeRole = (role: string) => staffRoles.some(code => code === role);
 const pageSize = 6;
 const displayBranch = 'COALESCE(ur.branch_id, d.branch_id)';
-const directory = `FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+const directory = `FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id
   LEFT JOIN departments d ON d.id=u.department_id LEFT JOIN branches b ON b.id=${displayBranch} AND b.tenant_id=u.tenant_id`;
 
 @Injectable()
 export class EmployeesService {
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource, private readonly welcome: WelcomeMailer) {}
 
   async list(user: AuthedUser, filters: Filters) {
     const page = Number(filters.page ?? 1);
@@ -61,7 +62,9 @@ export class EmployeesService {
   async create(user: AuthedUser, input: CreateEmployeeInput) {
     this.assertAssignment(user, input);
     const passwordHash = await argon2.hash(input.password);
-    return this.write(user, async em => ({ id: await this.insert(em, user, input, passwordHash) }));
+    const id = await this.write(user, em => this.insert(em, user, input, passwordHash));
+    const welcomeEmailSent = await this.welcome.send(id, input.fullName, input.email.toLowerCase(), input.password);
+    return { id, welcomeEmailSent };
   }
 
   async bulk(user: AuthedUser, input: EmployeeImportInput) {

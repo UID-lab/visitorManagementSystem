@@ -101,6 +101,7 @@ services:
       SQS_NOTIFICATIONS_URL: http://localstack:4566/000000000000/hal-vms-notifications
       SQS_JOBS_URL: http://localstack:4566/000000000000/hal-vms-jobs
       SMTP_URL: ${VMS_SMTP_URL:-smtp://mailpit:1025}
+      VISITOR_MAIL_FROM: ${VMS_VISITOR_MAIL_FROM:-visitors@hal.example.com}
       REPORTS_FROM: ${VMS_REPORTS_FROM:-reports@hal.example.com}
       DAILY_REPORT_CRON: ${VMS_REPORT_CRON:-0 9 * * *}
       WEEKLY_REPORT_TIMEZONE: ${VMS_REPORT_TIMEZONE:-Asia/Kolkata}

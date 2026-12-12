@@ -70,7 +70,7 @@ export function BookingPanel({ booking, children, companionDetails }: { booking:
       </div>
       <LocalDictation label={`Visitor ${index + 2} input mode`} targets={[
         { label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
-        { label: 'Phone number (say the digits)', apply: text => booking.update(person.id, { phone: text.replace(/[^+0-9]/g, '') }) },
+        { label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN')), apply: text => booking.update(person.id, { phone: text }) },
       ]} />
       <div className="form-grid">
         <Field id={`companion-name-${person.id}`} label="Full name">

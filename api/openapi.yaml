@@ -303,6 +303,7 @@ components:
                 nullable: true
               role:
                 type: string
+                nullable: true
                 enum:
                 - HOST
                 - APPROVER
@@ -1629,8 +1630,7 @@ paths:
       tags:
       - Employees
       summary: Create an employee or administrator
-      description: Branch Admins may create non-admin employees in their branches. Super Admins may create
-        administrator accounts.
+      description: Commits the account before attempting SMTP. welcomeEmailSent shows whether the mail server accepted the message.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1661,8 +1661,11 @@ paths:
                 properties:
                   id:
                     type: string
+                  welcomeEmailSent:
+                    type: boolean
                 required:
                 - id
+                - welcomeEmailSent
         '400':
           description: Invalid request fields
           content:

@@ -200,6 +200,13 @@ CREATE TABLE visits (
   CONSTRAINT fk_visit_host FOREIGN KEY (host_user_id) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE visit_create_requests (
+  request_key CHAR(64) PRIMARY KEY,
+  body_hash CHAR(64) NOT NULL,
+  visit_id CHAR(36) NULL,
+  CONSTRAINT fk_create_request_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE visit_identity_evidence (
   visit_id CHAR(36) NOT NULL,
   person_index TINYINT UNSIGNED NOT NULL,

@@ -4,7 +4,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { redisClient } from '../src/common/redis.module';
 import { QueueProducer } from '../src/modules/queue/queue.producer';
 import { DataSource } from 'typeorm';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { IdempotencyInterceptor } from '../src/common/interceptors/idempotency.interceptor';
 
 /**
@@ -231,6 +231,32 @@ describe('Visitor lifecycle (e2e)', () => {
       .query({from:today,to:today,division:currentDivision}).set('Authorization','Bearer '+admin).expect(200);
     expect(activity.body.byDivision).toEqual([{division:currentDivision,total:1,checkIns:1,checkOuts:0,inside:1,pending:0,overstays:0}]);
     await request(app.getHttpServer()).post('/v1/checkin/'+current.visit.id+'/checkout').set('Authorization','Bearer '+guard).expect(200);
+  });
+
+  it('replays a committed visit after its Redis receipt disappears and serializes parallel requests', async () => {
+    const key = randomUUID();
+    const input = {
+      branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'PRE_REG',
+      visitor: { fullName: 'Visit receipt regression ' + key, phone: '+919876543210', email: key + '@example.test' },
+      meeting, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString(),
+    };
+    const create = (body = input) => request(app.getHttpServer()).post('/v1/visits')
+      .set('Authorization', 'Bearer '+host).set('Idempotency-Key', key).send(body);
+    const first = await Promise.all([create(), create()]);
+    const committed = first.find(response => response.status === 201);
+    expect(committed).toBeDefined();
+    expect(first.every(response => [201, 409].includes(response.status))).toBe(true);
+
+    const db = app.get(DataSource);
+    const [count] = await db.query('SELECT COUNT(*) AS total FROM visitors WHERE email=?', [input.visitor.email]);
+    expect(Number(count.total)).toBe(1);
+    const scope = ['tenant-hal', 'user-host-ravi', 'POST', '/v1/visits', key];
+    await redisClient.del('idem:' + createHash('sha256').update(JSON.stringify(scope)).digest('hex'));
+    const cached = await create().expect(201);
+    expect(cached.body.visit.id).toBe(committed!.body.visit.id);
+    await create({ ...input, scheduledEnd: new Date(Date.now() + 7200000).toISOString() }).expect(422);
+    const [visits] = await db.query('SELECT COUNT(*) AS total FROM visits WHERE visitor_id=?', [committed!.body.visit.visitorId]);
+    expect(Number(visits.total)).toBe(1);
   });
 
   it('blocks entry until the correct reviewers approve every declared gadget', async () => {

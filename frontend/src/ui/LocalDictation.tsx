@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AudioOutlined, EditOutlined } from '@ant-design/icons';
+import { spokenPhone } from '../lib/phoneSpeech';
 import { WorkspaceSelect } from './Controls';
 import { Field } from './components';
 
 const language = 'en-IN';
 type Recognition = {
   lang: string; processLocally: boolean;
+  continuous?: boolean; stop?: () => void;
   start: () => void; abort: () => void;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
@@ -28,7 +30,7 @@ async function prepare(engine: LocalEngine) {
   return installing;
 }
 
-type Target = { label: string; apply: (text: string) => void };
+type Target = { label: string; apply: (text: string) => void; acceptsPhone?: (number: string) => boolean };
 
 export function LocalDictation({ targets, label }: { targets: Target[]; label: string }) {
   const fieldId = useId();
@@ -39,9 +41,11 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
   const [message, setMessage] = useState('');
   const session = useRef<Recognition>();
   const generation = useRef(0);
+  const phoneTimer = useRef<number>();
 
   function stop() {
     generation.current++;
+    window.clearTimeout(phoneTimer.current);
     const current = session.current;
     session.current = undefined;
     if (current) {
@@ -78,7 +82,19 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
       recognition.processLocally = true;
       if (!recognition.processLocally) throw new Error('Local recognition unavailable');
       session.current = recognition;
+      let phone = '';
+      if (field.acceptsPhone) recognition.continuous = true;
       recognition.onresult = event => {
+        if (attempt !== generation.current) return;
+        if (field.acceptsPhone) {
+          window.clearTimeout(phoneTimer.current);
+          phone = spokenPhone(Array.from(event.results).filter(result => result.isFinal !== false)
+            .map(result => result[0]?.transcript ?? ''));
+          if (field.acceptsPhone(phone) && recognition.stop) {
+            phoneTimer.current = window.setTimeout(() => recognition.stop?.(), 650);
+          }
+          return;
+        }
         const transcript = event.results[0]?.[0]?.transcript.trim();
         if (transcript && attempt === generation.current) {
           field.apply(transcript);
@@ -89,6 +105,13 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
         ? 'Allow microphone access in your browser or continue typing.'
         : 'Speech could not be recognized. Select the field to try again.');
       recognition.onend = () => {
+        window.clearTimeout(phoneTimer.current);
+        if (field.acceptsPhone && field.acceptsPhone(phone)) {
+          field.apply(phone);
+          setMessage('');
+        } else if (field.acceptsPhone && phone) {
+          setMessage('The full phone number was not heard. Select the phone field to try again.');
+        }
         setMessage(previous => previous === 'Listening…' ? '' : previous);
         finish();
       };

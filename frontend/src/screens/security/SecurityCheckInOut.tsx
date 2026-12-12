@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { refreshVisitLists } from '../../lib/visitQueries';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from '@ant-design/icons';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
@@ -19,6 +20,7 @@ interface CheckInResult {
 }
 
 export function SecurityCheckInOut() {
+  const client = useQueryClient();
   const access = useWorkspace();
   const branches = eligibleBranches(access.data?.branches, 'checkin.execute');
   const [selectedBranch, setSelectedBranch] = useState('');
@@ -55,19 +57,20 @@ export function SecurityCheckInOut() {
   const doCheckIn = useMutation({
     meta: { successToast: 'Visitor checked in.', errorToast: 'Check-in failed.' },
     mutationFn: (qrToken: string) => api.post<CheckInResult>('/checkin/qr', { qrToken, gateId: branch?.gateId }).then((r) => r.data),
-    onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); today.refetch(); },
+    onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); void refreshVisitLists(client); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.code ?? 'SCAN_FAILED' : 'SCAN_FAILED'),
   });
 
   const reminder = useMutation({
     mutationFn: (visitId: string) => api.post(`/approvals/visits/${visitId}/remind`),
+    onSuccess: () => refreshVisitLists(client),
     meta: { successToast: 'Approval reminder queued.', errorToast: 'Could not queue the approval reminder.' },
   });
 
   const checkout = useMutation({
     meta: { successToast: 'Visitor checked out.', errorToast: 'Checkout failed.' },
     mutationFn: (visitId: string) => api.post(`/checkin/${visitId}/checkout`),
-    onSuccess: () => today.refetch(),
+    onSuccess: () => refreshVisitLists(client),
   });
 
   useEffect(() => () => {

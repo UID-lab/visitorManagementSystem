@@ -1,10 +1,11 @@
+import { refreshVisitLists } from '../../lib/visitQueries';
 import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
 import { LocalDictation } from '../../ui/LocalDictation';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { useState } from 'react';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -12,8 +13,7 @@ import { EnvironmentOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
 import { BranchField, purposes, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
-import type { CreatedPass } from '../../ui/components';
-import { api } from '../../lib/api';
+import { useVisitSubmission } from '../../lib/visitSubmission';
 
 const schema = z.object({
   fullName: z.string().min(2),
@@ -27,6 +27,8 @@ const schema = z.object({
 }).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
 
 export function WalkInRegistration() {
+  const client = useQueryClient();
+  const submitVisit = useVisitSubmission();
   const booking = useBooking();
   const [photos, setPhotos] = useState<Record<number, Partial<IdentityEvidence>>>({});
   const [identityError, setIdentityError] = useState(false);
@@ -52,11 +54,10 @@ export function WalkInRegistration() {
   const registration = useMutation({
     meta: { successToast: 'Walk-in registered.', errorToast: 'Could not register this walk-in.' },
     mutationFn: ({ fullName, phone, nationality, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
-      api.post<CreatedPass>('/visits', {
+      submitVisit({
         ...visit, ...booking.payload(), identityEvidence: evidence, ...entryPayload(assignedEntry, purpose), visitor: { fullName, phone: toVisitorPhone(phone, nationality), nationality, company, division: division || undefined }, source: 'WALK_IN',
-        scheduledStart: new Date().toISOString(),
-        scheduledEnd: new Date(Date.now() + 4 * 3600e3).toISOString(),
-      }).then(({ data }) => data),
+      }, true),
+    onSuccess: () => refreshVisitLists(client),
     onSettled: () => setReview(null),
   });
 
@@ -73,7 +74,7 @@ export function WalkInRegistration() {
       <form className="form-stack booking-layout" aria-busy={registration.isPending} onSubmit={form.handleSubmit(startReview)}>
         <BookingPanel booking={booking} companionDetails={identity}>
           <LocalDictation label="Group lead input mode" targets={[
-            { label: 'Phone number (say the digits)', apply: text => form.setValue('phone', text.replace(/[^+0-9]/g, ''), { shouldValidate: true }) },
+            { label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
             { label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
             { label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },

@@ -77,7 +77,7 @@ const schemas: Record<string, SchemaObject> = {
     department: employeeInput.department, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true },
   })), minItems: 1, maxItems: 50 } }),
   EmployeeDirectory: obj({ page: int, pageSize: int, total: int, rows: arr(obj({
-    id: str, fullName: str, email: str, employeeCode: nullable(str), department: nullable(str), role: employeeRole,
+    id: str, fullName: str, email: str, employeeCode: nullable(str), department: nullable(str), role: nullable(employeeRole),
     branchId: nullable(str), branchName: nullable(str), active: bool, editable: bool,
   })) }),
   Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code, e.g. IN or GB.' },
@@ -170,8 +170,8 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
             parameter('status', 'query', 'active', false, enums('active', 'inactive', 'all')),
             parameter('search', 'query', 'Example Employee', false), parameter('page', 'query', '1', false)],
         }),
-        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str }), {
-          description: 'Branch Admins may create non-admin employees in their branches. Super Admins may create administrator accounts.',
+        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str, welcomeEmailSent: bool }), {
+          description: 'Creates the account before attempting SMTP. welcomeEmailSent reports whether the configured mail server accepted the message. Branch Admins create non-admin employees in their branches. Super Admins may create administrator accounts.',
           parameters: [idempotency], requestBody: body(ref('CreateEmployee'), { ...employeeExample, password: 'use-a-long-random-initial-password' }),
         }, [400, 401, 403, 404, 409, 429]),
       },

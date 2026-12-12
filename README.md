@@ -434,6 +434,8 @@ GitHub Actions defines lint/typecheck, unit and integration tests, security scan
 
 ## 15. Known limitations and next steps
 
+The full persistence walkthrough, startup timings, and release checks are in the [development journey](docs/VMS_10_PERSISTENCE_JOURNEY.md). Review the [bug register](bugs/README.md) before release. Single employee creation sends the welcome email after commit using `SMTP_URL` and `VISITOR_MAIL_FROM`. The response indicates whether SMTP accepted it. Visit entry uses live gadget capture, and phone dictation fills only a complete number.
+
 Finish SMS delivery, S3-backed document storage, phone OTP, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval escalation, and retention enforcement. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
 
 ### Historical verification notes

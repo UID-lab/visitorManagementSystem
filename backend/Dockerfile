@@ -1,8 +1,10 @@
 # Multi-stage; runtime is non-root. Same image runs API or worker (IS_WORKER).
 FROM node:20-alpine AS build
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
-RUN npm ci && npm run build && npm prune --omit=dev && npm cache clean --force
+RUN npm run build && npm prune --omit=dev && npm cache clean --force
 
 FROM node:20-alpine
 RUN addgroup -S app && adduser -S app -G app

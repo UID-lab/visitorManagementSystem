@@ -1,8 +1,9 @@
+import { refreshVisitLists } from '../../lib/visitQueries';
 import { LocalDictation } from '../../ui/LocalDictation';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,7 +14,7 @@ import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../.
 import { CalendarField, purposes, TimeField, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import type { CreatedPass } from '../../ui/components';
-import { api } from '../../lib/api';
+import { useVisitSubmission } from '../../lib/visitSubmission';
 
 const schema = z.object({
   hostUserId: z.string().max(36).optional(),
@@ -36,6 +37,8 @@ const schema = z.object({
 const approvalLabels = { AUTO: 'Automatic rules', HOST_ONLY: 'Host approval', HOST_THEN_APPROVER: 'Host and approver', APPROVER_ONLY: 'Approver only' };
 
 export function HostPreRegistration() {
+  const client = useQueryClient();
+  const submitVisit = useVisitSubmission();
   const booking = useBooking();
   const [review, setReview] = useState<z.output<typeof schema> | null>(null);
   const [entry, setEntry] = useState(emptyEntry);
@@ -47,7 +50,7 @@ export function HostPreRegistration() {
 
   const create = useMutation({
     meta: { successToast: 'Visit registered.', errorToast: 'Could not register the visit.' },
-    mutationFn: (d: z.infer<typeof schema>) => api.post<CreatedPass>('/visits', {
+    mutationFn: (d: z.infer<typeof schema>) => submitVisit({
       branchId: d.branchId, hostUserId: data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
       visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email || undefined, company: d.company, division: d.division || undefined },
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
@@ -55,8 +58,8 @@ export function HostPreRegistration() {
       scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
       approvalPolicy: d.approvalPolicy, meetingRoomId: d.meetingRoomId || undefined,
       ...booking.payload(), recurrenceRule: d.recurring || undefined,
-    }).then((r) => r.data),
-    onSuccess: setInvite,
+    }),
+    onSuccess: result => { setInvite(result); return refreshVisitLists(client); },
     onSettled: () => setReview(null),
   });
 
@@ -77,7 +80,7 @@ export function HostPreRegistration() {
         <BookingPanel booking={booking}>
           <LocalDictation label="Group lead input mode" targets={[
             { label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
-            { label: 'Phone number (say the digits)', apply: text => form.setValue('phone', text.replace(/[^+0-9]/g, ''), { shouldValidate: true }) },
+            { label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
             { label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
             { label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },

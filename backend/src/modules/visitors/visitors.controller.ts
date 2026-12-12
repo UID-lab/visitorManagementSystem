@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Header, ParseIntPipe, StreamableFile } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Header, NotImplementedException, ParseIntPipe, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CreateVisitInput } from './visit.dto';
@@ -38,26 +38,27 @@ export class VisitorsController {
         !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN')) {
       throw new ForbiddenException('Pre-registration must be submitted by its host');
     }
-    return this.visits.createVisit(req.user.tenantId, input);
+    const key = req.get('Idempotency-Key');
+    return this.visits.createVisit(req.user.tenantId, input, key ? { actor: req.user.userId, key } : undefined);
   }
 
   @Post('visitors/:id/photo')
   @RequirePermissions('visitor.create')
-  uploadPhoto(@Req() req: Request, @Param('id') id: string, @Body() b: { base64: string }) { /* storage + documents row */ return { ok: true }; }
+  uploadPhoto(@Req() req: Request, @Param('id') id: string, @Body() b: { base64: string }) { throw new NotImplementedException('Use walk-in registration to capture identity evidence'); }
 
   @Get('visits/:id/invite/resend')
   @RequirePermissions('visit.update')
-  resend(@Param('id') id: string) { return { queued: true }; }
+  resend(@Param('id') id: string) { throw new NotImplementedException('Invite resend is unavailable'); }
 
   @Post('visits/:id/nda')
   @RequirePermissions('checkin.execute')
-  nda(@Param('id') id: string, @Body() b: { signatureDataUrl: string; agreedAt: string; ipAddress: string }) { return { ok: true }; }
+  nda(@Param('id') id: string, @Body() b: { signatureDataUrl: string; agreedAt: string; ipAddress: string }) { throw new NotImplementedException('This entry operation is unavailable'); }
 
   @Post('visits/:id/assets')
   @RequirePermissions('checkin.execute')
-  asset(@Param('id') id: string, @Body() b: { kind: string; description: string; serialNo?: string }) { return { ok: true }; }
+  asset(@Param('id') id: string, @Body() b: { kind: string; description: string; serialNo?: string }) { throw new NotImplementedException('This entry operation is unavailable'); }
 
   @Post('visits/:id/vehicle')
   @RequirePermissions('checkin.execute')
-  vehicle(@Param('id') id: string, @Body() b: { plateNo: string; makeModel?: string; driverName?: string }) { return { ok: true }; }
+  vehicle(@Param('id') id: string, @Body() b: { plateNo: string; makeModel?: string; driverName?: string }) { throw new NotImplementedException('This entry operation is unavailable'); }
 }

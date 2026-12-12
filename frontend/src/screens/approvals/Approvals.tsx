@@ -1,7 +1,8 @@
+import { refreshVisitLists } from '../../lib/visitQueries';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { toast } from '../../ui/Toast';
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { IdentityThumbnails } from '../../ui/IdentityThumbnails';
 import { nationalityName } from '../../ui/VisitorPhoneFields';
@@ -61,12 +62,13 @@ export function Approvals() {
       {pending.isError && <StatusMessage kind="error">Could not load visit approvals.</StatusMessage>}
       {pending.data?.length === 0 && <StatusMessage>No visits are waiting for you.</StatusMessage>}
       {Boolean(pending.data?.length) && !visible?.length && <StatusMessage>No pending approvals match this view.</StatusMessage>}
-      {visible?.map(step => <ApprovalCard key={step.id} step={step} refresh={() => pending.refetch()} />)}
+      {visible?.map(step => <ApprovalCard key={step.id} step={step} />)}
     </div>
   </div>;
 }
 
-function ApprovalCard({ step, refresh }: { step: Step; refresh: () => void }) {
+function ApprovalCard({ step }: { step: Step }) {
+  const client = useQueryClient();
   const [checked, setChecked] = useState<string[]>([]);
   const reviewed = !step.requiresGadgetReview || checked.length === (step.gadgets?.length ?? 0);
   const decision = useMutation({
@@ -74,7 +76,7 @@ function ApprovalCard({ step, refresh }: { step: Step; refresh: () => void }) {
       decision: action, gadgetsReviewed: step.requiresGadgetReview && reviewed,
     }),
     onSuccess: (_response, action) => {
-      refresh();
+      void refreshVisitLists(client);
       toast(action === 'APPROVED' ? 'Visit approved.' : 'Visit rejected.', action === 'APPROVED' ? 'success' : 'error');
     },
     meta: { errorToast: 'Could not save the approval decision.' },
