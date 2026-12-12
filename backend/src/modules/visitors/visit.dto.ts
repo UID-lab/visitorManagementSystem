@@ -30,6 +30,11 @@ export class GadgetInput {
   @Matches(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/) picture?: string;
 }
 
+export class IdentityEvidenceInput {
+  @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) face!: string;
+  @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) governmentId!: string;
+}
+
 export class CompanionInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
   @IsOptional() @Transform(trim) @Matches(e164) phone?: string;
@@ -40,6 +45,8 @@ export class CreateVisitInput {
   @IsString() @Length(1, 36) branchId!: string;
   @IsString() @Length(1, 36) hostUserId!: string;
   @IsDefined() @ValidateNested() @Type(() => VisitorInput) visitor!: VisitorInput;
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => IdentityEvidenceInput)
+  identityEvidence?: IdentityEvidenceInput[];
   @Transform(trim) @IsString() @Length(1, 32) hostEmployeeId!: string;
   @IsDefined() @ValidateNested() @Type(() => MeetingInput) meeting!: MeetingInput;
   @IsOptional() @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => GadgetInput) gadgets?: GadgetInput[];

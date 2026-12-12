@@ -7,6 +7,7 @@ import { signPass } from '../checkin/pass-token';
 import { CreateVisitInput } from './visit.dto';
 import { QueueProducer } from '../queue/queue.producer';
 import { ApprovalPlanService } from '../approvals/approval-plan.service';
+import { decodeIdentityEvidence } from './identity-evidence';
 import { ScreeningService } from './screening.service';
 
 /**
@@ -36,24 +37,18 @@ export class VisitsService {
 
   async resolveVisitor(tenantId: string, input: CreateVisitInput['visitor'], manager: EntityManager): Promise<Visitor> {
     const hash = VisitsService.identityHash(tenantId, input.phone, input.email);
-    const existing = await manager.getRepository(Visitor).findOne({ where: { tenantId, identityHash: hash } });
-    if (existing) {
-      if (existing.isBlacklisted && (!existing.blacklistUntil || existing.blacklistUntil > new Date()))
-        throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: 'This visitor is blacklisted and cannot be registered.' });
-      return existing;
-    }
-    const v = new Visitor();
-    v.id = randomUUID();
-    v.tenantId = tenantId;
-    v.identityHash = hash;
-    v.fullName = input.fullName;
-    v.phone = input.phone;
-    v.nationality = input.nationality;
-    v.email = input.email;
-    v.company = input.company;
-    v.division = input.division;
-    v.consentAt = new Date(); // DPDP consent captured at registration
-    return manager.save(v);
+    await manager.query(
+      `INSERT INTO visitors (id, tenant_id, identity_hash, full_name, phone, nationality, email, company, division, consent_at)
+       VALUES (?,?,?,?,?,?,?,?,?,NOW(6)) ON DUPLICATE KEY UPDATE id=id`,
+      [randomUUID(), tenantId, hash, input.fullName, input.phone, input.nationality ?? null,
+        input.email ?? null, input.company ?? null, input.division ?? null],
+    );
+    const visitor = await manager.getRepository(Visitor).findOneOrFail({
+      where: { tenantId, identityHash: hash }, lock: { mode: 'pessimistic_write' },
+    });
+    if (visitor.isBlacklisted && (!visitor.blacklistUntil || visitor.blacklistUntil > new Date()))
+      throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: 'This visitor is blacklisted and cannot be registered.' });
+    return visitor;
   }
 
   private assertPhone(phone: string, nationality?: CountryCode) {
@@ -63,11 +58,12 @@ export class VisitsService {
     }
   }
 
-  async createVisit(tenantId: string, input: CreateVisitInput): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string }> {
+  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string }> {
     this.assertPhone(input.visitor.phone, input.visitor.nationality);
     for (const person of input.companions ?? []) {
       if (person.phone) this.assertPhone(person.phone, person.nationality);
     }
+    const evidence = decodeIdentityEvidence(input);
     const scheduledStart = new Date(input.scheduledStart);
     const scheduledEnd = new Date(input.scheduledEnd);
     if (!(scheduledEnd > scheduledStart))
@@ -85,7 +81,9 @@ export class VisitsService {
         : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
       if (!valid || bytes.length > 36_000) throw new UnprocessableEntityException('Invalid gadget image');
     }
-    const result = await this.ds.transaction(async (em) => {
+    const requestKey = request && createHash('sha256').update(JSON.stringify([tenantId, request.actor, request.key])).digest('hex');
+    const bodyHash = requestKey && createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const { result, replay } = await this.ds.transaction(async (em) => {
       const host = await em.query(
         `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
          JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
@@ -94,6 +92,18 @@ export class VisitsService {
         [input.hostUserId, tenantId, input.branchId, tenantId, input.hostEmployeeId],
       );
       if (!host.length) throw new ForbiddenException('Host employee ID does not match an active host at this branch');
+      const response = (visit: Visit) => ({
+        visit, qrToken: signPass(visit.id, visit.scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName,
+      });
+      if (requestKey) {
+        await em.query('INSERT INTO visit_create_requests (request_key, body_hash) VALUES (?,?) ON DUPLICATE KEY UPDATE request_key=request_key', [requestKey, bodyHash]);
+        const [previous] = await em.query('SELECT body_hash, visit_id FROM visit_create_requests WHERE request_key=? FOR UPDATE', [requestKey]);
+        if (previous.body_hash !== bodyHash) throw new UnprocessableEntityException({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'Key reused with different payload' });
+        if (previous.visit_id) {
+          const visit = await em.findOneOrFail(Visit, { where: { id: previous.visit_id, tenantId }, lock: { mode: 'pessimistic_read' } });
+          return { result: response(visit), replay: true };
+        }
+      }
       const visitor = await this.resolveVisitor(tenantId, input.visitor, em);
       const screen = await this.screening.screen(tenantId, visitor);
       if (screen.matchType === 'BLACKLIST') throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: screen.detail });
@@ -111,6 +121,12 @@ export class VisitsService {
         noOfPersons: input.companions ? input.companions.length + 1 : input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
 
+      if (evidence.length) {
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
+          evidence.map(() => '(?,?,?,?)').join(','), evidence.flatMap(({ face, governmentId }, index) =>
+            [visit.id, index, face, governmentId]));
+      }
+
       // Resolve approval plan; AUTO rules can approve immediately.
       const plan = await this.approvalPlan.build(visit, visitor, screen, em);
       // HOST_ONLY: host creating the visit implicitly approves it → INVITED.
@@ -125,8 +141,10 @@ export class VisitsService {
       }
 
       await em.update(Visit, visit.id, { status: visit.status });
-      return { visit, qrToken: signPass(visit.id, scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName };
+      if (requestKey) await em.query('UPDATE visit_create_requests SET visit_id=? WHERE request_key=?', [visit.id, requestKey]);
+      return { result: response(visit), replay: false };
     });
+    if (replay) return result;
     const jobs = [this.queue.enqueueScreening(result.visit.id)];
     if (result.visit.source === 'PRE_REG' && result.visit.status !== 'PENDING_APPROVAL') jobs.push(this.queue.enqueueInvite(result.visit.id, result.qrToken));
     await Promise.allSettled(jobs);

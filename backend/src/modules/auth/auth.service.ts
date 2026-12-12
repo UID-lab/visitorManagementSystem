@@ -98,8 +98,8 @@ export class AuthService {
     const heldBranches = user.roles.flatMap(role => role.branchId ? [role.branchId] : []);
     const branches: { id: string; name: string; gateId: string | null }[] = await this.ds.query(
       `SELECT b.id, b.name,
-          (SELECT g.id FROM gates g WHERE g.branch_id=b.id AND g.is_active ORDER BY g.name='Main Gate' DESC, g.name LIMIT 1) AS gateId
-       FROM branches b WHERE b.tenant_id=? ORDER BY b.name`, [user.tenantId],
+          (SELECT g.id FROM gates g WHERE g.branch_id=b.id AND g.is_active ORDER BY g.name='Main Gate' DESC, g.name, g.id LIMIT 1) AS gateId
+       FROM branches b WHERE b.tenant_id=? ORDER BY b.name, b.id`, [user.tenantId],
     );
     const hostBranches = all ? branches.map(branch => branch.id) : user.roles
       .filter(role => ROLE_PERMISSIONS[role.roleCode]?.includes('visit.walk_in'))
@@ -108,7 +108,7 @@ export class AuthService {
       `SELECT DISTINCT u.id, u.full_name AS name, ur.branch_id AS branchId, u.employee_code AS employeeCode
        FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
        WHERE u.tenant_id=? AND u.is_active AND r.code='HOST' AND ur.branch_id IN (?)
-       ORDER BY u.full_name`, [user.tenantId, hostBranches],
+       ORDER BY u.full_name, u.id`, [user.tenantId, hostBranches],
     ) : [];
     return {
       userId: user.userId,

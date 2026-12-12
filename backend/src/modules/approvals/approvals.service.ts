@@ -6,15 +6,7 @@ import { assertResourcePermission } from '../../common/guards/permissions.guard'
 import { signPass } from '../checkin/pass-token';
 import { QueueProducer } from '../queue/queue.producer';
 
-import { priorUnresolved, reminderRecipients } from './pending-step';
-
-type StepScope = { source: string; tenant_id: string; branch_id: string; approver_user_id: string | null; approver_role: string | null };
-
-function isAssignee(step: StepScope, user: AuthedUser) {
-  return step.approver_user_id ? step.approver_user_id === user.userId
-    : user.roles.some(role => role.branchId === step.branch_id
-      && (role.roleCode === step.approver_role || (step.source !== 'WALK_IN' && role.roleCode === 'BRANCH_ADMIN')));
-}
+import { isAssignee, priorUnresolved, reminderRecipients, type StepScope } from './pending-step';
 
 @Injectable()
 export class ApprovalsService {
@@ -22,13 +14,22 @@ export class ApprovalsService {
 
   async pending(user: AuthedUser, branchId: string) {
     assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
-    const steps: (StepScope & { id: string; gadgets: unknown[] | string | null; companions: unknown[] | string | null })[] = await this.ds.query(
+    const steps: (StepScope & { id: string; evidenceCount: string | number; gadgets: unknown[] | string | null; companions: unknown[] | string | null })[] = await this.ds.query(
       `SELECT s.id, s.visit_id AS visitId, s.approver_role, s.approver_user_id,
               v.branch_id, v.tenant_id, v.source, v.purpose AS category, v.meeting_details AS meeting,
               v.declared_gadgets AS gadgets, vi.full_name AS visitor, u.full_name AS host,
+              b.code AS branchCode, d.name AS hostDepartment,
+              COALESCE(v.submitted_visitor->>'$.email', vi.email) AS email,
+              COALESCE(v.submitted_visitor->>'$.phone', vi.phone) AS phone,
+              COALESCE(v.submitted_visitor->>'$.nationality', vi.nationality) AS nationality,
+              COALESCE(v.submitted_visitor->>'$.company', vi.company) AS company, v.visitor_division AS division,
+              v.scheduled_start AS starts, v.scheduled_end AS ends,
+              (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount,
               s.reminded_at AS remindedAt, v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons
        FROM approval_steps s JOIN visits v ON v.id=s.visit_id JOIN visitors vi ON vi.id=v.visitor_id
        JOIN users u ON u.id=v.host_user_id
+       JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id
+       LEFT JOIN departments d ON d.id=u.department_id AND d.branch_id=v.branch_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
          AND NOT (${priorUnresolved})
        ORDER BY GREATEST(v.created_at, COALESCE(s.reminded_at, v.created_at)) DESC, v.id DESC, s.id`, [user.tenantId, branchId],
@@ -36,7 +37,7 @@ export class ApprovalsService {
     return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, source, approver_user_id, approver_role, ...details }) => {
       const gadgets = typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets;
       const companions = typeof details.companions === 'string' ? JSON.parse(details.companions) : details.companions;
-      return { ...details, gadgets, companions: companions ?? [], requiresGadgetReview: Boolean(approver_role && gadgets?.length) };
+      return { ...details, evidenceCount: Number(details.evidenceCount), source, approvalStage: approver_user_id ? 'HOST' : approver_role, gadgets, companions: companions ?? [], requiresGadgetReview: Boolean(approver_role && gadgets?.length) };
     });
   }
 

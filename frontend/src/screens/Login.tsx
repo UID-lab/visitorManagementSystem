@@ -51,7 +51,7 @@ export function Login() {
         <ThemeToggle />
         <div className="sign-in-mobile-brand"><Brand /></div>
         <div className="sign-in-content">
-          <h1>Sign in to HAL Visitor Management</h1>
+          <h1>Sign in to Hatsoff Visitor Management</h1>
           <p className="sign-in-description">Use your staff account to continue.</p>
           <form className="form-stack" onSubmit={submit} aria-busy={submitting}>
             <div className="field">

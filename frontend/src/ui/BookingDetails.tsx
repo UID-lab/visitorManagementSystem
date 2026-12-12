@@ -1,3 +1,4 @@
+import { LocalDictation } from './LocalDictation';
 import { useRef, useState, type ReactNode } from 'react';
 import { CheckCircleOutlined, DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { ConfigProvider, Modal } from 'antd';
@@ -37,7 +38,7 @@ export function useBooking() {
   };
 }
 
-export function BookingPanel({ booking, children }: { booking: ReturnType<typeof useBooking>; children: ReactNode }) {
+export function BookingPanel({ booking, children, companionDetails }: { booking: ReturnType<typeof useBooking>; children: ReactNode; companionDetails?: (id: number) => ReactNode }) {
   const count = booking.draft.companions.length + 1;
   return <Panel className="booking-panel" title="Group & visitor details" icon={<TeamOutlined />}
     subtitle="Register one visitor or add a roster for the group.">
@@ -67,6 +68,10 @@ export function BookingPanel({ booking, children }: { booking: ReturnType<typeof
           <DeleteOutlined aria-hidden="true" />
         </button>
       </div>
+      <LocalDictation label={`Visitor ${index + 2} input mode`} targets={[
+        { label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
+        { label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN')), apply: text => booking.update(person.id, { phone: text }) },
+      ]} />
       <div className="form-grid">
         <Field id={`companion-name-${person.id}`} label="Full name">
           <input id={`companion-name-${person.id}`} required maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
@@ -77,6 +82,7 @@ export function BookingPanel({ booking, children }: { booking: ReturnType<typeof
           setNationality={value => booking.update(person.id, { nationality: value })}
           setPhone={value => booking.update(person.id, { phone: value })} />
       </div>
+      {companionDetails?.(person.id)}
     </article>)}
     <button type="button" className="button button--secondary booking-add" disabled={count >= 50} onClick={() => booking.setCount(count + 1)}>
       <PlusOutlined aria-hidden="true" /> Add visitor

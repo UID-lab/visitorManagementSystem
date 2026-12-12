@@ -25,16 +25,16 @@ export class AuditService {
        entry.entityKind, entry.entityId,
        entry.before ? JSON.stringify(entry.before) : null,
        entry.after ? JSON.stringify(entry.after) : null,
-       entry.ip, entry.userAgent, entry.requestId],
+       entry.ip ?? null, entry.userAgent ?? null, entry.requestId ?? null],
     );
   }
 
   async tail(entityKind: string, entityId: string, cursor?: string, limit = 50) {
-    // Keyset pagination on (entity_kind, entity_id, created_at) → ix_audit_entity
+    // Keyset pagination on (entity_kind, entity_id, created_at, id) → ix_audit_entity_created_id
     return this.ds.query(
       `SELECT * FROM audit_log WHERE entity_kind=? AND entity_id=?
        ${cursor ? 'AND (created_at, id) < (SELECT created_at, id FROM audit_log WHERE id=?)' : ''}
-       ORDER BY created_at DESC LIMIT ?`,
+       ORDER BY created_at DESC, id DESC LIMIT ?`,
       [entityKind, entityId, cursor, limit],
     );
   }

@@ -66,6 +66,36 @@ jobs:
       - run: npm run build
         working-directory: frontend
 
+  compose-startup:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VMS_DB_PORT: "0"
+      VMS_REDIS_PORT: "0"
+      VMS_AWS_PORT: "0"
+      VMS_MAIL_PORT: "0"
+      VMS_API_PORT: "0"
+      VMS_WEB_PORT: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/${{ github.head_ref }}
+      - name: Verify fresh and repeat one-command startup
+        shell: bash
+        run: |
+          branch=$(git branch --show-current)
+          git branch --set-upstream-to="origin/$branch" "$branch"
+          ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-fresh.log"
+          ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-repeat.log"
+          grep -F 'Reusing images for this source and Compose configuration.' "$RUNNER_TEMP/start-repeat.log"
+          curl --fail --silent --show-error "http://$(docker compose port web 80)/v1/health" | jq -e '.status == "ok"'
+      - name: Collect startup diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=60 migrate seed db localstack api web worker
+
   security:
     runs-on: ubuntu-latest
     needs: lint-typecheck
