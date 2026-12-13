@@ -1,16 +1,19 @@
+import { defaultHero, useBranding } from '../lib/branding';
 import { startSession } from '../lib/session';
 import axios from 'axios';
 import { FormEvent, useState } from 'react';
 import { ArrowRightOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from '../ui/Toast';
 import { ThemeToggle } from '../ui/Theme';
 import { Brand, Callout } from '../ui/components';
 
 export function Login() {
+  const { settings } = useBranding();
   const navigate = useNavigate();
   const client = useQueryClient();
+  const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -18,6 +21,7 @@ export function Login() {
     event.preventDefault();
     setSubmitting(true);
     setError('');
+    setRecovery(false);
     const form = new FormData(event.currentTarget);
     try {
       const { data } = await axios.post('/v1/auth/login', {
@@ -34,6 +38,7 @@ export function Login() {
       toast('Signed in.', 'success');
       navigate('/', { replace: true });
     } catch (err) {
+      setRecovery(axios.isAxiosError(err) && err.response?.data?.code === 'PASSWORD_HELP');
       toast('Could not sign in.', 'error');
       setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Could not sign in' : 'Could not sign in');
     } finally {
@@ -44,14 +49,15 @@ export function Login() {
   return (
     <main className="sign-in">
       <div className="sign-in-art aviation-art">
+        <img className="aviation-media" src={settings.hero || defaultHero} alt="" style={{ objectPosition: settings.position }} />
         <Brand />
-        <p>Visitor operations</p>
+        <p>{settings.headline}</p>
       </div>
       <div className="sign-in-main">
         <ThemeToggle />
         <div className="sign-in-mobile-brand"><Brand /></div>
         <div className="sign-in-content">
-          <h1>Sign in to HAL Visitor Management</h1>
+          <h1>Sign in to HATSOFF Visitor Management</h1>
           <p className="sign-in-description">Use your staff account to continue.</p>
           <form className="form-stack" onSubmit={submit} aria-busy={submitting}>
             <div className="field">
@@ -69,6 +75,8 @@ export function Login() {
               </div>
             </div>
             {error && <Callout tone="error">{error}</Callout>}
+            {recovery && <Callout tone="warning">Need help signing in? Submit a password reset request.</Callout>}
+            <Link to="/forgot-password">Forgot password?</Link>
             <button className="button button--primary sign-in-submit" disabled={submitting}>
               {submitting ? 'Signing in…' : 'Sign in'} <ArrowRightOutlined aria-hidden="true" />
             </button>

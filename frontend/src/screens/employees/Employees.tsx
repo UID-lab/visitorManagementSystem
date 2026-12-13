@@ -18,13 +18,14 @@ const roles = [
 ];
 
 type Draft = { fullName: string; email: string; employeeCode: string; department: string; branchId: string; role: string };
-type Employee = Omit<Draft, 'branchId' | 'department' | 'employeeCode'> & {
+type Employee = Omit<Draft, 'branchId' | 'department' | 'employeeCode' | 'role'> & {
   id: string; active: boolean; editable: boolean; branchId: string | null; branchName: string | null;
-  department: string | null; employeeCode: string | null;
+  department: string | null; employeeCode: string | null; role: string | null;
 };
 type Directory = { page: number; pageSize: number; total: number; rows: Employee[] };
+const defaultFilters = { branchId: '', role: '', status: 'active', search: '' };
 const emptyDraft: Draft = { fullName: '', email: '', employeeCode: '', department: '', branchId: '', role: 'HOST' };
-const label = (role: string) => roles.find(option => option.value === role)?.label ?? role;
+const label = (role: string | null) => roles.find(option => option.value === role)?.label ?? role ?? 'Unassigned';
 
 export function Employees() {
   const { data } = useWorkspace();
@@ -34,9 +35,9 @@ export function Employees() {
   const [mode, setMode] = useState<'single' | 'bulk'>('single');
   const [editId, setEditId] = useState('');
   const [remove, setRemove] = useState<Employee | null>(null);
-  const [credential, setCredential] = useState<{ email: string; password: string } | null>(null);
+  const [credential, setCredential] = useState<{ email: string; password: string; welcomeEmailSent: boolean } | null>(null);
   const [formError, setFormError] = useState('');
-  const [filters, setFilters] = useState({ branchId: '', role: '', status: 'active', search: '' });
+  const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const client = useQueryClient();
   const params = { ...filters, search: filters.search.trim(), page };
@@ -44,6 +45,17 @@ export function Employees() {
     queryKey: ['employees', params],
     enabled: Boolean(data),
     queryFn: () => api.get<Directory>('/employees', { params }).then(response => response.data),
+  });
+  const [resetTarget, setResetTarget] = useState<{ id: string; name: string }>();
+  const [showResetQueue, setShowResetQueue] = useState(false);
+  const resets = useQuery({
+    queryKey: ['employee-password-resets'], enabled: Boolean(data), refetchInterval: 15_000,
+    queryFn: () => api.get<{ userId: string; fullName: string; email: string; requestedAt: string }[]>('/employees/password-resets').then(response => response.data),
+  });
+  const reset = useMutation({
+    mutationFn: (id: string) => api.post(`/employees/${id}/password-reset`),
+    onSuccess: () => { setResetTarget(undefined); void resets.refetch(); toast('The reset link was sent.', 'success'); },
+    onError: error => toast(axios.isAxiosError(error) ? error.response?.data?.message ?? 'Could not send the reset link.' : 'Could not send the reset link.', 'error'),
   });
   const branchId = draft.branchId || branches[0]?.id || '';
   const updates = () => {
@@ -57,8 +69,8 @@ export function Employees() {
         return null;
       }
       const password = initialPassword();
-      await api.post('/employees', { ...values, password });
-      return { email: values.email, password };
+      const { data } = await api.post<{ welcomeEmailSent: boolean }>('/employees', { ...values, password });
+      return { email: values.email, password, welcomeEmailSent: data.welcomeEmailSent };
     },
     onSuccess: (newCredential) => {
       save.reset();
@@ -66,6 +78,7 @@ export function Employees() {
       setEditId('');
       setFormError('');
       setCredential(newCredential);
+      if (newCredential) setFilters(defaultFilters);
       setPage(1);
       updates();
       toast(newCredential ? 'Employee account created.' : 'Employee updated.', 'success');
@@ -111,7 +124,7 @@ export function Employees() {
           <button type="button" aria-pressed={mode === 'single'} onClick={() => setMode('single')}>Single employee</button>
           <button type="button" aria-pressed={mode === 'bulk'} onClick={() => setMode('bulk')}>Bulk import</button>
         </div>
-        {mode === 'bulk' ? <BulkEmployeeImport branches={branchOptions} onImported={() => { setPage(1); updates(); }} /> :
+        {mode === 'bulk' ? <BulkEmployeeImport branches={branchOptions} onImported={() => { setFilters(defaultFilters); setPage(1); updates(); }} /> :
         <form className="form-stack" onSubmit={submit} aria-busy={save.isPending}>
           <Field id="employee-name" label="Full name"><input id="employee-name" required minLength={2} maxLength={120}
             value={draft.fullName} onChange={event => update('fullName', event.target.value)} /></Field>
@@ -134,6 +147,16 @@ export function Employees() {
         </form>}
       </Panel>
       <Panel title="Employee directory" icon={<TeamOutlined />} actions={result && <span className="status-pill">{result.total} total</span>}>
+        <div className="reset-queue">
+          <button type="button" className="button button--secondary button--small" aria-expanded={showResetQueue}
+            onClick={() => setShowResetQueue(value => !value)}>Reset requests ({resets.data?.length ?? 0})</button>
+          {showResetQueue && (resets.isError ? <p role="alert">Could not load reset requests.</p> :
+            resets.data?.length ? <ul>{resets.data.map(item => <li key={item.userId}>
+              <div><strong>{item.fullName}</strong><small>{item.email}</small></div>
+              <button type="button" className="button button--primary button--small"
+                onClick={() => setResetTarget({ id: item.userId, name: item.fullName })}>Approve reset</button>
+            </li>)}</ul> : <p>No reset requests are waiting.</p>)}
+        </div>
         <div className="report-filters employee-filters">
           <Field id="employee-search" label="Search employees"><input id="employee-search" type="search" maxLength={120} placeholder="Name, email or employee ID"
             value={filters.search} onChange={event => filter('search', event.target.value)} /></Field>
@@ -159,11 +182,15 @@ export function Employees() {
               <td><span className={`ops-pill ${employee.active ? 'ops-pill--success' : 'ops-pill--danger'}`}>{label(employee.role)}</span>
                 <small>{employee.active ? 'Active' : 'Inactive'}</small></td><td>{employee.department ?? '—'}</td>
               <td>{employee.editable ? <div className="employee-actions">
+                {employee.id !== 'user-super' && <button type="button" className="button button--secondary button--small"
+                  onClick={() => setResetTarget({ id: employee.id, name: employee.fullName })}>
+                  {resets.data?.some(item => item.userId === employee.id) ? 'Approve reset' : 'Reset password'}
+                </button>}
                 <button type="button" className="button button--secondary button--small" aria-label={`Edit ${employee.fullName}`}
                   onClick={() => {
                     setMode('single');
                     setEditId(employee.id);
-                    setDraft({ fullName: employee.fullName, email: employee.email, role: employee.role,
+                    setDraft({ fullName: employee.fullName, email: employee.email, role: employee.role ?? 'HOST',
                       branchId: employee.branchId ?? '', department: employee.department ?? '', employeeCode: employee.employeeCode ?? '' });
                     setFormError('');
                     document.getElementById('employee-name')?.focus();
@@ -185,6 +212,10 @@ export function Employees() {
         </nav>}
       </Panel>
     </div>
+    {resetTarget && <Modal open title={`Reset password for ${resetTarget.name}?`} okText="Send reset link"
+      confirmLoading={reset.isPending} onOk={() => reset.mutate(resetTarget.id)} onCancel={() => setResetTarget(undefined)}>
+      <p>This sends a one-time link to the employee and ends their existing sessions.</p>
+    </Modal>}
     {remove && <Modal open title="Deactivate employee?" okText="Deactivate" okButtonProps={{ danger: true }}
       confirmLoading={deactivate.isPending} onOk={() => deactivate.mutate(remove.id)} onCancel={() => setRemove(null)}>
       <p>{remove.fullName} will lose access immediately. Existing visits and approval records are kept.</p>
@@ -192,7 +223,7 @@ export function Employees() {
     </Modal>}
     {credential && <Modal open title="Share the initial password securely" okText="Done" cancelButtonProps={{ hidden: true }} maskClosable={false}
       onOk={() => setCredential(null)} onCancel={() => setCredential(null)}>
-      <p>This password is shown once for {credential.email}. Share it directly with the employee through an approved channel.</p>
+      <p>{credential.welcomeEmailSent ? `The mail server accepted the welcome email for ${credential.email}.` : `The account for ${credential.email} was created, but the welcome email could not be sent. Share the initial password through an approved channel.`}</p>
       <div className="employee-secret"><code>{credential.password}</code>
         <button type="button" className="button button--secondary button--small" onClick={() => {
           void navigator.clipboard.writeText(credential.password).then(() => toast('Password copied.', 'success'),

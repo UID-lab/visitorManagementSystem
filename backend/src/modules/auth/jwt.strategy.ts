@@ -26,7 +26,7 @@ export class JwtAuthMiddleware implements NestMiddleware {
     try {
       const payload = await this.jwt.verifyAsync(token, { secret: AppConfig.jwt.accessSecret, issuer: AppConfig.jwt.issuer });
       const [active] = await this.ds.query(
-        'SELECT id FROM users WHERE id=? AND tenant_id=? AND is_active=TRUE AND auth_version=?',
+        'SELECT id FROM users WHERE id=? AND tenant_id=? AND is_active=TRUE AND must_change_password=FALSE AND auth_version=?',
         [payload.sub, payload.tenantId, payload.authVersion ?? 0],
       );
       if (!active) return next();

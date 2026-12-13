@@ -11,7 +11,7 @@ export class VisitorInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
   @Transform(trim) @Matches(e164) phone!: string;
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
-  @IsOptional() @Transform(trim) @IsEmail() @MaxLength(255) email?: string;
+  @Transform(trim) @IsEmail() @MaxLength(255) email!: string;
   @IsOptional() @Transform(trim) @IsString() @MaxLength(120) company?: string;
   @IsOptional() @Transform(trim) @IsString() @Length(1, 120) division?: string;
 }
@@ -30,22 +30,31 @@ export class GadgetInput {
   @Matches(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/) picture?: string;
 }
 
+export class IdentityEvidenceInput {
+  @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) face!: string;
+  @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) governmentId!: string;
+}
+
 export class CompanionInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
   @IsOptional() @Transform(trim) @Matches(e164) phone?: string;
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
+  @Transform(trim) @IsEmail() @MaxLength(255) email!: string;
 }
 
 export class CreateVisitInput {
   @IsString() @Length(1, 36) branchId!: string;
   @IsString() @Length(1, 36) hostUserId!: string;
   @IsDefined() @ValidateNested() @Type(() => VisitorInput) visitor!: VisitorInput;
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => IdentityEvidenceInput)
+  identityEvidence?: IdentityEvidenceInput[];
   @Transform(trim) @IsString() @Length(1, 32) hostEmployeeId!: string;
   @IsDefined() @ValidateNested() @Type(() => MeetingInput) meeting!: MeetingInput;
   @IsOptional() @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => GadgetInput) gadgets?: GadgetInput[];
   @IsOptional() @IsIn(['PRE_REG', 'WALK_IN']) source?: 'PRE_REG' | 'WALK_IN';
   @IsISO8601({ strict: true }) scheduledStart!: string;
   @IsISO8601({ strict: true }) scheduledEnd!: string;
+  @IsOptional() @IsString() @Length(1, 36) assignedApproverId?: string;
   @IsOptional() @IsIn(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']) approvalPolicy?: string;
   @IsOptional() @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
   @Matches(/^[A-Z0-9][A-Z0-9 -]{0,23}$/) vehicleNo?: string;

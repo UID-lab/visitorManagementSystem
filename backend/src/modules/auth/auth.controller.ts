@@ -1,3 +1,4 @@
+import { IsEmail, IsString, Length, MaxLength } from 'class-validator';
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -14,6 +15,11 @@ function loginRateLimit() {
   return valid ? Math.min(configured, 5) : 5;
 }
 
+class LocalLogin {
+  @IsEmail() @MaxLength(255) email!: string;
+  @IsString() @Length(1, 128) password!: string;
+}
+
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
@@ -23,7 +29,7 @@ export class AuthController {
   @Throttle({ default: { limit: loginRateLimit(), ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
-  login(@Body() b: { email: string; password: string }) {
+  login(@Body() b: LocalLogin) {
     return this.auth.login(b.email, b.password);
   }
 

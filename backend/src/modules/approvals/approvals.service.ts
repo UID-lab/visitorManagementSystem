@@ -6,38 +6,68 @@ import { assertResourcePermission } from '../../common/guards/permissions.guard'
 import { signPass } from '../checkin/pass-token';
 import { QueueProducer } from '../queue/queue.producer';
 
-import { priorUnresolved, reminderRecipients } from './pending-step';
-
-type StepScope = { source: string; tenant_id: string; branch_id: string; approver_user_id: string | null; approver_role: string | null };
-
-function isAssignee(step: StepScope, user: AuthedUser) {
-  return step.approver_user_id ? step.approver_user_id === user.userId
-    : user.roles.some(role => role.branchId === step.branch_id
-      && (role.roleCode === step.approver_role || (step.source !== 'WALK_IN' && role.roleCode === 'BRANCH_ADMIN')));
-}
+import { isAssignee, priorUnresolved, reminderRecipients, type StepScope } from './pending-step';
 
 @Injectable()
 export class ApprovalsService {
   constructor(private ds: DataSource, private queue: QueueProducer) {}
 
-  async pending(user: AuthedUser, branchId: string) {
+  async pending(user: AuthedUser, branchId: string, includeTracked = false) {
     assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
-    const steps: (StepScope & { id: string; gadgets: unknown[] | string | null; companions: unknown[] | string | null })[] = await this.ds.query(
-      `SELECT s.id, s.visit_id AS visitId, s.approver_role, s.approver_user_id,
+    const steps: (StepScope & { id: string; visitId: string; evidenceCount: string | number; visitStatus: string;
+      hostOwner: string; blocked: string | number; stepStatus: string; nextRole: string | null; nextId: string | null;
+      gadgets: unknown[] | string | null; companions: unknown[] | string | null })[] = await this.ds.query(
+      `SELECT COALESCE(s.id,v.id) AS id, v.id AS visitId, s.approver_role, s.approver_user_id, s.status AS stepStatus,
+              v.status AS visitStatus, v.host_user_id AS hostOwner, ${priorUnresolved} AS blocked,
+              pending.approver_role AS nextRole, pending.id AS nextId,
               v.branch_id, v.tenant_id, v.source, v.purpose AS category, v.meeting_details AS meeting,
-              v.declared_gadgets AS gadgets, vi.full_name AS visitor, u.full_name AS host,
-              s.reminded_at AS remindedAt, v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons
-       FROM approval_steps s JOIN visits v ON v.id=s.visit_id JOIN visitors vi ON vi.id=v.visitor_id
+              v.declared_gadgets AS gadgets, COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor, u.full_name AS host,
+              b.code AS branchCode, d.name AS hostDepartment,
+              COALESCE(v.submitted_visitor->>'$.email', vi.email) AS email,
+              COALESCE(v.submitted_visitor->>'$.phone', vi.phone) AS phone,
+              COALESCE(v.submitted_visitor->>'$.nationality', vi.nationality) AS nationality,
+              COALESCE(v.submitted_visitor->>'$.company', vi.company) AS company, v.visitor_division AS division,
+              v.scheduled_start AS starts, v.scheduled_end AS ends,
+              (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount,
+              (SELECT MAX(r.reminded_at) FROM approval_steps r WHERE r.visit_id=v.id AND v.status='PENDING_APPROVAL') AS remindedAt,
+              v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons
+       FROM visits v LEFT JOIN approval_steps s ON s.visit_id=v.id JOIN visitors vi ON vi.id=v.visitor_id
        JOIN users u ON u.id=v.host_user_id
-       WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
-         AND NOT (${priorUnresolved})
-       ORDER BY GREATEST(v.created_at, COALESCE(s.reminded_at, v.created_at)) DESC, v.id DESC, s.id`, [user.tenantId, branchId],
+       JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id
+       LEFT JOIN departments d ON d.id=u.department_id AND d.branch_id=v.branch_id
+       LEFT JOIN approval_steps pending ON pending.id=(SELECT nxt.id FROM approval_steps nxt
+         WHERE nxt.visit_id=v.id AND nxt.status='PENDING' ORDER BY nxt.seq,nxt.id LIMIT 1)
+       WHERE v.tenant_id=? AND v.branch_id=? AND (
+         (v.status='PENDING_APPROVAL' AND s.status='PENDING' AND NOT (${priorUnresolved}))
+         ${includeTracked ? "OR (v.source='PRE_REG' AND (v.host_user_id=? OR s.approver_user_id=?))" : ''})
+       ORDER BY (v.status='PENDING_APPROVAL') DESC, remindedAt DESC, v.created_at DESC, v.id DESC, s.seq ASC, s.id ASC`,
+      [user.tenantId, branchId, ...(includeTracked ? [user.userId, user.userId] : [])],
     );
-    return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, source, approver_user_id, approver_role, ...details }) => {
+    const visible = new Map<string, object>();
+    const actionable = new Set<string>();
+    for (const { tenant_id, branch_id, source, approver_user_id, approver_role, hostOwner, stepStatus, blocked, nextRole, nextId, ...details } of steps) {
+      const assigned = isAssignee({ tenant_id, branch_id, source, approver_user_id, approver_role }, user);
+      const canDecide = assigned && stepStatus === 'PENDING' && details.visitStatus === 'PENDING_APPROVAL' && !Number(blocked);
+      const mayTrack = includeTracked && source === 'PRE_REG' && (hostOwner === user.userId || (approver_user_id === user.userId && assigned));
+      if ((!canDecide && !mayTrack) || (visible.has(details.visitId) && (!canDecide || actionable.has(details.visitId)))) continue;
       const gadgets = typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets;
       const companions = typeof details.companions === 'string' ? JSON.parse(details.companions) : details.companions;
-      return { ...details, gadgets, companions: companions ?? [], requiresGadgetReview: Boolean(approver_role && gadgets?.length) };
-    });
+      visible.set(details.visitId, { ...details, evidenceCount: Number(details.evidenceCount), source, canDecide,
+        approvalStage: canDecide ? approver_role ?? 'HOST' : nextId ? nextRole ?? 'HOST' : null,
+        gadgets, companions: companions ?? [], requiresGadgetReview: Boolean(canDecide && approver_role && gadgets?.length) });
+      if (canDecide) actionable.add(details.visitId);
+    }
+    return [...visible.values()].slice(0, 50);
+  }
+
+  async gateQueue(user: AuthedUser, branchId: string) {
+    assertResourcePermission(user, user.tenantId, branchId, 'checkin.execute');
+    return this.ds.query(`SELECT v.id AS visitId, COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor,
+      h.full_name AS host, v.scheduled_start AS starts,
+      (SELECT MAX(r.reminded_at) FROM approval_steps r WHERE r.visit_id=v.id) AS remindedAt
+      FROM visits v JOIN visitors vi ON vi.id=v.visitor_id JOIN users h ON h.id=v.host_user_id
+      WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL'
+      ORDER BY remindedAt DESC,v.created_at DESC,v.id DESC LIMIT 50`, [user.tenantId, branchId]);
   }
 
   async history(user: AuthedUser, branchId: string, from: string, to: string,
@@ -72,7 +102,7 @@ export class ApprovalsService {
       COALESCE(actor.full_name, assignee.full_name) AS reviewer, vi.full_name AS visitor, vi.company,
       h.full_name AS host, v.visitor_division AS division, v.no_of_persons AS persons, v.vehicle_no AS vehicleNo,
       v.declared_gadgets AS gadgets ${scope} ${status ? 'AND s.status=?' : ''}
-      ORDER BY s.decided_at DESC, s.id DESC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
+      ORDER BY s.decided_at ASC, s.id ASC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
     return { page, pageSize: limit, total: Number(totals.total), approved: Number(totals.approved), rejected: Number(totals.rejected),
       rows: rows.map((row: { gadgets: string | unknown[] | null }) => ({ ...row,
         gadgets: typeof row.gadgets === 'string' ? JSON.parse(row.gadgets) : row.gadgets ?? [] })) };

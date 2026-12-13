@@ -1,0 +1,88 @@
+import { CloudUploadOutlined, PictureOutlined } from '@ant-design/icons';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { api } from '../../lib/api';
+import { brandingDefaults, brandingKey, defaultHero, useBranding, type BrandingResponse, type BrandingSettings as Settings } from '../../lib/branding';
+import { Callout, Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
+import { WorkspaceSelect } from '../../ui/Controls';
+
+export function BrandingSettings() {
+  const branding = useBranding();
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<Settings>();
+  const [error, setError] = useState('');
+  const settings = draft ?? branding.settings;
+  const save = useMutation({
+    mutationFn: (value: Settings) => api.patch<BrandingResponse>('/branding', value),
+    onSuccess: async ({ data }) => {
+      await client.cancelQueries({ queryKey: brandingKey });
+      client.setQueryData(brandingKey, data);
+      setDraft(undefined);
+    },
+    meta: { successToast: 'Branding published.', errorToast: 'Could not publish branding.' },
+  });
+
+  function edit(patch: Partial<Settings>) {
+    setDraft(previous => ({ ...(previous ?? settings), ...patch }));
+  }
+
+  async function setImage(key: 'logo' | 'hero' | 'overview', file?: File) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > (key === 'logo' ? 230_000 : 950_000)) {
+      setError(key === 'logo' ? 'Choose a JPEG, PNG or WebP logo under 230 KB.' : 'Choose a JPEG, PNG or WebP image under 950 KB.');
+      return;
+    }
+    setError('');
+    const reader = new FileReader();
+    reader.onload = () => edit({ [key]: String(reader.result) });
+    reader.onerror = () => setError('Could not read this image.');
+    reader.readAsDataURL(file);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    if (settings.headline.trim()) save.mutate(settings);
+  }
+
+  if (branding.isLoading) return <StatusMessage kind="loading">Loading branding…</StatusMessage>;
+  if (branding.isError && !branding.data) return <StatusMessage kind="error">Could not load branding.</StatusMessage>;
+  return <form className="form-stack branding-settings" onSubmit={submit}>
+    <PageHeader title="System branding & media" description="Manage the logo, sign-in imagery and Overview banner for your organization."
+      actions={<div className="button-group">
+        <button type="button" className="button button--secondary" disabled={save.isPending} onClick={() => setDraft(brandingDefaults)}>Reset to default</button>
+        <button className="button button--primary" disabled={save.isPending || !draft}>{save.isPending ? 'Publishing…' : 'Save changes'}</button>
+      </div>} />
+    <Callout>Saved changes appear on Overview for every role. The logo and sign-in media update on open pages within a few seconds.</Callout>
+    {error && <Callout tone="error">{error}</Callout>}
+    <fieldset disabled={save.isPending} className="branding-grid">
+      <Panel title="Sign-in & Overview media" icon={<PictureOutlined />} className="branding-panel">
+        <img className="branding-preview" src={settings.hero || defaultHero} alt="Sign-in hero preview" style={{ objectPosition: settings.position }} />
+        <ImageField id="branding-hero" label="Replace hero image" onChange={file => void setImage('hero', file)} />
+        <Field id="branding-position" label="Image position"><WorkspaceSelect id="branding-position" value={settings.position}
+          options={['center', 'left', 'right'].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }))}
+          onChange={position => edit({ position: position as Settings['position'] })} /></Field>
+        <label className="branding-toggle"><input type="checkbox" checked={settings.syncHero} onChange={event => edit({ syncHero: event.target.checked })} /> Use the same image on Overview</label>
+        {!settings.syncHero && <>
+          <img className="branding-preview" src={settings.overview || defaultHero} alt="Overview banner preview" />
+          <ImageField id="branding-overview" label="Replace Overview image" onChange={file => void setImage('overview', file)} />
+        </>}
+        <Field id="branding-headline" label="Sign-in headline"><input id="branding-headline" value={settings.headline} required maxLength={90} onChange={e => edit({ headline: e.target.value })} /></Field>
+      </Panel>
+      <Panel title="Corporate identity & announcements" icon={<PictureOutlined />} className="branding-panel">
+        <img className="branding-logo-preview" src={settings.logo || '/hatsoff-logo.svg'} alt="Organization logo preview" />
+        <ImageField id="branding-logo" label="Replace logo" onChange={file => void setImage('logo', file)} />
+        <Field id="branding-announcement" label="Overview announcement"><textarea id="branding-announcement" value={settings.announcement} maxLength={300} rows={5}
+          onChange={e => edit({ announcement: e.target.value })} /></Field>
+        {branding.data?.updatedAt && <small>Last published {new Date(branding.data.updatedAt).toLocaleString('en-IN')}</small>}
+      </Panel>
+    </fieldset>
+  </form>;
+}
+
+function ImageField({ id, label, onChange }: { id: string; label: string; onChange: (file?: File) => void }) {
+  return <label className="branding-upload" htmlFor={id}>
+    <CloudUploadOutlined aria-hidden="true" /><strong>{label}</strong><span>JPEG, PNG or WebP</span>
+    <input id={id} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => onChange(e.target.files?.[0])} />
+  </label>;
+}

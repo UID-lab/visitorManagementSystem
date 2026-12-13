@@ -1,3 +1,5 @@
+import { visitorEmail } from '../lib/emailSpeech';
+import { LocalDictation } from './LocalDictation';
 import { useRef, useState, type ReactNode } from 'react';
 import { CheckCircleOutlined, DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { ConfigProvider, Modal } from 'antd';
@@ -5,7 +7,7 @@ import { DeclaredGadgets, type EntryDetails } from './EntryDetails';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from './VisitorPhoneFields';
 import { Field, Panel } from './components';
 
-export type Companion = { fullName: string; phone?: string; nationality?: string };
+export type Companion = { fullName: string; email?: string; phone?: string; nationality?: string };
 export type Booking = { vehicleNo?: string; companions?: Companion[]; noOfPersons?: number };
 
 type Draft = { vehicleNo: string; companions: (Companion & { id: number })[] };
@@ -13,7 +15,7 @@ type Draft = { vehicleNo: string; companions: (Companion & { id: number })[] };
 export function useBooking() {
   const nextId = useRef(0);
   const [draft, setDraft] = useState<Draft>({ vehicleNo: '', companions: [] });
-  const add = (): Companion & { id: number } => ({ fullName: '', phone: '', nationality: 'IN', id: ++nextId.current });
+  const add = (): Companion & { id: number } => ({ fullName: '', email: '', phone: '', nationality: 'IN', id: ++nextId.current });
   return {
     draft,
     setVehicle: (vehicleNo: string) => setDraft(previous => ({ ...previous, vehicleNo })),
@@ -30,14 +32,14 @@ export function useBooking() {
     reset: () => setDraft({ vehicleNo: '', companions: [] }),
     payload: (): Booking => ({
       vehicleNo: draft.vehicleNo.trim().toUpperCase() || undefined,
-      companions: draft.companions.map(({ fullName, phone, nationality }) => ({
-        fullName: fullName.trim(), phone: toVisitorPhone(phone ?? '', nationality ?? 'IN'), nationality: nationality || undefined,
+      companions: draft.companions.map(({ fullName, email, phone, nationality }) => ({
+        fullName: fullName.trim(), email: email?.trim(), phone: toVisitorPhone(phone ?? '', nationality ?? 'IN'), nationality: nationality || undefined,
       })),
     }),
   };
 }
 
-export function BookingPanel({ booking, children }: { booking: ReturnType<typeof useBooking>; children: ReactNode }) {
+export function BookingPanel({ booking, children, companionDetails }: { booking: ReturnType<typeof useBooking>; children: ReactNode; companionDetails?: (id: number) => ReactNode }) {
   const count = booking.draft.companions.length + 1;
   return <Panel className="booking-panel" title="Group & visitor details" icon={<TeamOutlined />}
     subtitle="Register one visitor or add a roster for the group.">
@@ -67,6 +69,11 @@ export function BookingPanel({ booking, children }: { booking: ReturnType<typeof
           <DeleteOutlined aria-hidden="true" />
         </button>
       </div>
+      <LocalDictation label={`Visitor ${index + 2} input mode`} targets={[
+        { id: `companion-name-${person.id}`, label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
+        { id: `companion-phone-${person.id}`, label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN')), apply: text => booking.update(person.id, { phone: text }) },
+        { id: `companion-email-${person.id}`, label: 'Visitor email', acceptsEmail: true, apply: email => booking.update(person.id, { email }) },
+      ]} />
       <div className="form-grid">
         <Field id={`companion-name-${person.id}`} label="Full name">
           <input id={`companion-name-${person.id}`} required maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
@@ -76,7 +83,15 @@ export function BookingPanel({ booking, children }: { booking: ReturnType<typeof
           phone={person.phone ?? ''} optional
           setNationality={value => booking.update(person.id, { nationality: value })}
           setPhone={value => booking.update(person.id, { phone: value })} />
+        <Field id={`companion-email-${person.id}`} label="Visitor email">
+          <input id={`companion-email-${person.id}`} type="email" required maxLength={255} value={person.email ?? ''}
+            ref={element => {
+              if (element) element.setCustomValidity(!person.email || visitorEmail.safeParse(person.email).success ? '' : 'Enter a complete visitor email address.');
+            }}
+            onChange={event => booking.update(person.id, { email: event.target.value })} />
+        </Field>
       </div>
+      {companionDetails?.(person.id)}
     </article>)}
     <button type="button" className="button button--secondary booking-add" disabled={count >= 50} onClick={() => booking.setCount(count + 1)}>
       <PlusOutlined aria-hidden="true" /> Add visitor
@@ -91,7 +106,7 @@ export function BookingSummary({ vehicleNo, companions, noOfPersons }: Booking) 
     {Number(noOfPersons ?? (companions?.length ?? 0) + 1) > 1 &&
       <p><strong>Visitors</strong> <span>{noOfPersons ?? (companions?.length ?? 0) + 1} including the lead</span></p>}
     {Boolean(companions?.length) && <ol start={2}>{companions?.map((person, index) => <li key={index}>
-      {person.fullName}{person.nationality && <span> · {nationalityName(person.nationality)}</span>}{person.phone && <span> · {person.phone}</span>}
+      {person.fullName}{person.nationality && <span> · {nationalityName(person.nationality)}</span>}{person.phone && <span> · {person.phone}</span>}{person.email && <span> · {person.email}</span>}
     </li>)}</ol>}
   </section>;
 }

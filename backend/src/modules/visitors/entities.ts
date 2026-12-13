@@ -58,5 +58,7 @@ export class ApprovalStepEntity {
   @Column('char', { name: 'approver_user_id', length: 36, nullable: true }) approverUserId?: string;
   @Column('varchar', { name: 'approver_role', length: 40, nullable: true }) approverRole?: string;
   @Column('varchar', { length: 16 }) status!: string;
+  @Column('datetime', { name: 'decided_at', precision: 6, nullable: true }) decidedAt?: Date;
+  @Column('char', { name: 'decided_by', length: 36, nullable: true }) decidedBy?: string;
   @Column('smallint', { name: 'escalate_after_minutes', unsigned: true, nullable: true }) escalateAfterMinutes?: number;
 }

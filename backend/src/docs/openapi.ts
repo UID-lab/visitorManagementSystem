@@ -50,6 +50,9 @@ function operation(tag: string, summary: string, success: number, schema?: Schem
 }
 
 const vehicleNo = { ...str, maxLength: 24, description: 'Optional shared vehicle registration. Stored in uppercase.' };
+const identityImage = { ...str, maxLength: 87500, writeOnly: true, description: 'JPEG data URL, up to 64,000 decoded bytes.' };
+const identityEvidence = { ...arr(obj({ face: identityImage, governmentId: identityImage })), maxItems: 50,
+  description: 'Required for walk-ins. One object per person in roster order, lead first. Omit for pre-registered visits.' };
 const companions = { ...arr(ref('Companion')), maxItems: 49, description: 'Additional group members. The primary visitor is the lead.' };
 const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companions), noOfPersons: { ...int, minimum: 1, maximum: 50 } };
 const employeeRole = enums('HOST', 'APPROVER', 'SECURITY', 'RECEPTION', 'BRANCH_ADMIN', 'SUPER_ADMIN');
@@ -61,12 +64,19 @@ const employeeInput = {
 const employeeExample = { fullName: 'Example Employee', email: 'employee@example.com', employeeCode: 'EMP-4082',
   department: 'Aerostructures', branchId: 'branch-blr', role: 'HOST' };
 const counts =  { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
+const brandImage = nullable({ ...str, maxLength: 1300000, description: 'JPEG, PNG or WebP data URL, or null to use the default image.' });
+const brandSettings = obj({ headline: { ...str, minLength: 1, maxLength: 90 }, announcement: { ...str, maxLength: 300 },
+  position: enums('center', 'left', 'right'), syncHero: bool, hero: brandImage, overview: brandImage,
+  logo: { ...brandImage, maxLength: 320000 } }, ['headline', 'announcement', 'position', 'syncHero']);
 const schemas: Record<string, SchemaObject> = {
   Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
   Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,
     user: obj({ userId: str, tenantId: str, roles: arr(obj({ roleCode: str, branchId: nullable(str) })) }) }),
+  BrandingSettings: brandSettings,
+  BrandingResponse: obj({ revision: str, unchanged: bool, settings: nullable(brandSettings), updatedAt: date }, ['revision']),
+  GateApproval: obj({ visitId: str, visitor: str, host: str, starts: date, remindedAt: nullable(date) }),
   Workspace: obj({ userId: str, isSuperAdmin: bool, permissions: arr(str), branches: arr(obj({ id: str, name: str,
-    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
+    gateId: nullable(str), permissions: arr(str), approvers: arr(obj({ value: str, label: str })), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
   EmployeeInput: obj(employeeInput),
   CreateEmployee: obj({ ...employeeInput, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true } }),
   EmployeeImport: obj({ branchId: str, rows: { ...arr(obj({
@@ -74,19 +84,21 @@ const schemas: Record<string, SchemaObject> = {
     department: employeeInput.department, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true },
   })), minItems: 1, maxItems: 50 } }),
   EmployeeDirectory: obj({ page: int, pageSize: int, total: int, rows: arr(obj({
-    id: str, fullName: str, email: str, employeeCode: nullable(str), department: nullable(str), role: employeeRole,
+    id: str, fullName: str, email: str, employeeCode: nullable(str), department: nullable(str), role: nullable(employeeRole),
     branchId: nullable(str), branchName: nullable(str), active: bool, editable: bool,
   })) }),
   Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code, e.g. IN or GB.' },
-    email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
-  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code.' } }, ['fullName']),
+    email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone', 'email']),
+  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code.' }, email: { ...str, format: 'email' } }, ['fullName', 'email']),
   Meeting: obj({ category, subject: { ...str, minLength: 2, maxLength: 120 },
     agenda: { ...str, minLength: 2, maxLength: 1000 }, location: { ...str, maxLength: 120 } }, ['category', 'subject', 'agenda']),
   Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
     picture: { ...str, maxLength: 48000, description: 'Optional JPEG, PNG or WebP data URL.' } }, ['name', 'serialNumber']),
   VisitInput: obj({ branchId: str, hostUserId: str, hostEmployeeId: { ...str, maxLength: 32 },
-    source: enums('PRE_REG', 'WALK_IN'), approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
-    visitor: ref('Visitor'), meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
+    source: enums('PRE_REG', 'WALK_IN'), assignedApproverId: { ...str, maxLength: 36,
+      description: 'Active approver in the visit branch. With HOST_ONLY, records the host approval at registration and awaits the named approver.' },
+    approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
+    visitor: ref('Visitor'), identityEvidence, meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
     scheduledStart: date, scheduledEnd: date, vehicleNo, companions,
     noOfPersons: { ...booking.noOfPersons, description: 'Legacy count, used only when companions is omitted.' },
     meetingRoomId: str, notes: str, recurrenceRule: str,
@@ -98,11 +110,18 @@ const schemas: Record<string, SchemaObject> = {
     reviewer: nullable(str), visitor: str, company: nullable(str), host: str, division: nullable(str),
     persons: int, vehicleNo: nullable(str), gadgets: arr(ref('Gadget')),
   })) }),
+  VisitorDirectory: obj({ total: int, page: int, pageSize: int, inside: int, approved: int, invited: int,
+    rows: arr(obj({ id: str, visitor: str, source: enums('PRE_REG', 'WALK_IN'), status: state, company: nullable(str),
+      phone: nullable(str), email: nullable(str), nationality: nullable(str), host: str, division: nullable(str), badgeNo: nullable(str),
+      starts: date, checkedInAt: nullable(date), checkedOutAt: nullable(date), vehicleNo: nullable(vehicleNo),
+      companions: nullable(companions), meeting: nullable({ type: 'object' }), gadgetCount: nullable(int), gadgetNames: arr(str), evidenceCount: int })) }),
   ApprovalStep: obj({ ...booking, remindedAt: nullable(date), id: str, visitId: str, visitor: str, host: str, category,
+    starts: date, ends: date, branchCode: str, hostDepartment: nullable(str), nationality: nullable(str), company: nullable(str), division: nullable(str),
+    email: nullable(str), phone: nullable(str), evidenceCount: int, approvalStage: nullable(enums('HOST', 'APPROVER')), canDecide: bool, visitStatus: state,
     meeting: { type: 'object', nullable: true }, gadgets: nullable(arr(ref('Gadget'))), requiresGadgetReview: bool }),
   ApprovalReminder: obj({ status: enums('QUEUED') }, ['status']),
   ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
-  PassReview: obj({ ...booking, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
+  PassReview: obj({ ...booking, evidenceCount: int, identityMissing: bool, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
     fields: arr(obj({ key: str, submitted: nullable(str), stored: nullable(str), match: nullable(bool) })),
     history: arr(obj({ id: str, status: state, purpose: category, scheduledStart: date, checkedInAt: nullable(date),
       checkedOutAt: nullable(date), division: nullable(str), host: str })),
@@ -124,7 +143,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
     parameter('to', 'query', visitEnd.slice(0, 10), true, { ...str, format: 'date' }), division];
   const tokenInput = body(obj({ refreshToken: str }), { refreshToken: 'paste-refresh-token' });
   const pass = 'paste-signed-qr-token';
-  const metadata = new DocumentBuilder().setTitle('HAL Visitor Management API').setVersion('1.0.0')
+  const metadata = new DocumentBuilder().setTitle('HATSOFF Visitor Management API').setVersion('1.0.0')
     .setDescription([
       'Branch-scoped visitor registration, approval, gate operations, and reporting.',
       '### Local walkthrough',
@@ -144,6 +163,17 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
     ...metadata, openapi: '3.0.3', security: [{ bearer: [] }],
     tags: ['Health', 'Auth', 'Visits', 'Approvals', 'Check-in', 'Reports', 'Employees'].map(name => ({ name })),
     paths: {
+      '/v1/branding': {
+        get: operation('Branding', 'Read organization branding', 200, 'BrandingResponse', {
+          security: [{}, { bearer: [] }], parameters: [parameter('revision', 'query', 'default', false)],
+          description: 'Authenticated staff read their tenant settings. Anonymous sign-in pages read the designated public tenant. A matching revision returns unchanged without image data.',
+        }, [401, 429]),
+        patch: operation('Branding', 'Publish organization branding', 200, 'BrandingResponse', {
+          description: 'Super Admin only. Changes update the sign-in page and Overview. Null images restore built-in assets.',
+          requestBody: body(ref('BrandingSettings'), { headline: 'Visitor operations', announcement: 'Welcome to HATSOFF', syncHero: true,
+            position: 'center', hero: null, overview: null, logo: null }),
+        }),
+      },
       '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, []) },
       '/v1/auth/login': { post: operation('Auth', 'Sign in with a staff account', 200, { oneOf: [ref('Session'), obj({ mfaRequired: bool })] }, {
         security: [], requestBody: body(obj({ email: { ...str, format: 'email' }, password: { ...str, format: 'password' } }),
@@ -153,15 +183,29 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       '/v1/auth/refresh': { post: operation('Auth', 'Rotate a refresh token', 201, 'Session', { security: [], requestBody: tokenInput }, [400, 401, 429]) },
       '/v1/auth/logout': { post: operation('Auth', 'Revoke a refresh token', 201, undefined, { requestBody: tokenInput }) },
       '/v1/auth/me': { get: operation('Auth', 'Read workspace permissions, branches, gates and hosts', 200, 'Workspace') },
+      '/v1/auth/password-reset/request': { post: operation('Auth', 'Request an administrator-reviewed reset', 202, obj({ message: str }), {
+        security: [], requestBody: body(obj({ email: { ...str, format: 'email' } }), { email: 'employee@example.test' }),
+        description: 'Returns the same confirmation whether or not an eligible account matches.',
+      }, [400, 429]) },
+      '/v1/auth/password-reset/complete': { post: operation('Auth', 'Set a new password with a one-time token', 200, obj({ status: enums('COMPLETED') }), {
+        security: [], requestBody: body(obj({ token: { ...str, minLength: 43, maxLength: 43 },
+          password: { ...str, format: 'password', minLength: 12, maxLength: 128, writeOnly: true } }), {}),
+      }, [400, 409, 429]) },
+      '/v1/employees/password-resets': { get: operation('Employees', 'List pending reset requests in administrator scope', 200,
+        arr(obj({ userId: str, email: str, fullName: str, requestedAt: date }))) },
+      '/v1/employees/{id}/password-reset': { post: operation('Employees', 'Send a single-use reset link', 200, obj({ status: enums('ISSUED') }), {
+        parameters: [parameter('id', 'path', 'employee-id')],
+        description: 'Requires employee.manage and tenant or branch authorization. The mail relay must permit the approving administrator sender.',
+      }, [401, 403, 429, 503]) },
       '/v1/employees': {
         get: operation('Employees', 'List scoped employees', 200, 'EmployeeDirectory', {
-          description: 'Requires employee.manage. Results default to active accounts, six assignments per page.',
+          description: 'Requires employee.manage. Results default to active accounts, newest first, six assignments per page.',
           parameters: [parameter('branchId', 'query', 'branch-blr', false), parameter('role', 'query', 'HOST', false, employeeRole),
             parameter('status', 'query', 'active', false, enums('active', 'inactive', 'all')),
             parameter('search', 'query', 'Example Employee', false), parameter('page', 'query', '1', false)],
         }),
-        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str }), {
-          description: 'Branch Admins may create non-admin employees in their branches. Super Admins may create administrator accounts.',
+        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str, welcomeEmailSent: bool }), {
+          description: 'Creates the account before attempting SMTP. welcomeEmailSent reports whether the configured mail server accepted the message. Branch Admins create non-admin employees in their branches. Super Admins may create administrator accounts.',
           parameters: [idempotency], requestBody: body(ref('CreateEmployee'), { ...employeeExample, password: 'use-a-long-random-initial-password' }),
         }, [400, 401, 403, 404, 409, 429]),
       },
@@ -184,16 +228,27 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         }, [401, 403, 404, 409, 429]),
       },
       '/v1/visits': { post: operation('Visits', 'Register a pre-booked visit or walk-in', 201, 'CreatedVisit', {
-        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval.',
+        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in also requires a face photo and government ID image for every visitor in the booking.',
         parameters: [idempotency], requestBody: body(ref('VisitInput'), {
           branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'PRE_REG',
           visitor: { fullName: 'Sample Visitor', phone: '+919000000111', email: 'visitor@example.com', division: 'Flight Test' },
           meeting: { category: 'MEETING', subject: 'Safety briefing', agenda: 'Review entry and equipment requirements', location: 'Hangar 2' },
           gadgets: [{ name: 'Laptop', serialNumber: 'EX-1234' }], scheduledStart: visitStart, scheduledEnd: visitEnd,
           approvalPolicy: 'HOST_THEN_APPROVER', vehicleNo: 'KA 01 AB 1234',
-          companions: [{ fullName: 'Sample Companion', phone: '+919000000112' }],
+          companions: [{ fullName: 'Sample Companion', email: 'companion@example.test', phone: '+919000000112' }],
         }),
       }, [400, 401, 403, 409, 422, 429]) },
+      '/v1/visits/directory': { get: operation('Visits', 'List branch visits newest first', 200, 'VisitorDirectory', {
+        description: 'Requires visitor.directory for the selected branch. Results and summary counts use the same filters.',
+        parameters: [parameter('branchId', 'query', 'branch-blr'), parameter('search', 'query', 'Sample visitor', false),
+          parameter('page', 'query', '1', false), parameter('status', 'query', 'CHECKED_IN', false, state)],
+      }) },
+      '/v1/visits/{id}/identity/{index}/{kind}': { get: operation('Visits', 'Read an authorized visitor identity image', 200, undefined, {
+        description: 'Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful reads are audited and responses are not cached.',
+        parameters: [parameter('id', 'path', 'visit-id'), parameter('index', 'path', '0', true, int),
+          parameter('kind', 'path', 'face', true, enums('face', 'government-id'))],
+        responses: { 200: reply('Private identity image', { type: 'string', format: 'binary' }, 'image/jpeg') },
+      }, [400, 401, 403, 404, 429]) },
       '/v1/approvals/history': { get: operation('Approvals', 'List recorded approval decisions', 200, 'ApprovalHistory', {
         description: 'Requires visit.approve in the branch. Hosts and approvers see their own decisions, while administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and limited to 93 days.',
         parameters: [{ ...branch, in: 'query' }, parameter('from', 'query', '2026-12-01'), parameter('to', 'query', '2026-12-10'),
@@ -201,8 +256,11 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           parameter('search', 'query', 'Sample Visitor', false), parameter('page', 'query', '1', false)],
       }) },
       '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
-        parameters: [{ ...branch, in: 'query' }],
-        description: 'Requires visit.approve. Unresolved earlier steps block later steps. Ordered by the most recent registration or reminder.',
+        parameters: [{ ...branch, in: 'query' }, parameter('includeTracked', 'query', 'true', false)],
+        description: 'Requires visit.approve. Unresolved earlier steps block decisions. includeTracked=true adds read-only pre-registrations owned by the host or assigned to the reviewer. Reminders are first, then newest visits.',
+      }) },
+      '/v1/approvals/gate-queue': { get: operation('Approvals', 'List pending visits for gate staff', 200, arr(ref('GateApproval')), {
+        parameters: [{ ...branch, in: 'query' }], description: 'Requires checkin.execute. Latest reminder first, then newest registrations.',
       }) },
       '/v1/approvals/visits/{visitId}/remind': { post: operation('Approvals', 'Queue a reminder for the current visit reviewer', 202, 'ApprovalReminder', {
         parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
@@ -233,7 +291,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         requestBody: body(obj({ accounted: bool }, ['accounted']), { accounted: true }),
       }, [400, 401, 403, 409, 429]) },
       '/v1/checkin/emergency/{branchId}/departures': { get: operation('Check-in', 'List today’s recent branch departures', 200, arr(ref('Departure')), {
-        description: 'Requires presence.read. Up to 50 checkouts for the current India Standard Time day, most recent first.', parameters: [branch],
+        description: 'Requires presence.read. Up to 50 checkouts for the current India Standard Time day, oldest first.', parameters: [branch],
       }) },
       '/v1/checkin/emergency/{branchId}/presence': { get: operation('Check-in', 'List current branch presence', 200, arr(ref('Presence')), { parameters: [branch, division] }) },
       '/v1/reports/branches/{branchId}/activity': { get: activity('Read branch activity') },

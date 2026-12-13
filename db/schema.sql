@@ -68,6 +68,7 @@ CREATE TABLE users (
   employee_code      VARCHAR(32)  NULL,
   department_id      CHAR(36)     NULL,
   auth_version       INT UNSIGNED NOT NULL DEFAULT 0,
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   is_active          BOOLEAN      NOT NULL DEFAULT TRUE,
   sso_subject        VARCHAR(255) NULL,              -- IdP unique id (SAML NameID / OIDC sub)
   mfa_enabled        BOOLEAN      NOT NULL DEFAULT FALSE,
@@ -80,6 +81,8 @@ CREATE TABLE users (
   UNIQUE KEY uq_tenant_employee_code (tenant_id, employee_code),
   CONSTRAINT fk_user_department FOREIGN KEY (department_id) REFERENCES departments(id),
   KEY ix_sso (sso_subject),
+  KEY ix_users_login_email (email, is_active, id),
+  KEY ix_user_tenant_created (tenant_id, created_at DESC, id DESC),
   KEY ix_active_name (is_active, full_name)
 ) ENGINE=InnoDB;
 
@@ -135,6 +138,7 @@ CREATE TABLE visitors (
   full_name     VARCHAR(120) NOT NULL,
   phone         VARCHAR(20)  NULL,
   email         VARCHAR(255) NULL,
+  legacy_email_missing BOOLEAN NOT NULL DEFAULT FALSE,
   company       VARCHAR(120) NULL,
   id_type       ENUM('AADHAAR','PAN','PASSPORT','DL','OTHER') NULL,
   id_last4      CHAR(4)      NULL,             -- only last 4 stored for re-ID
@@ -149,8 +153,10 @@ CREATE TABLE visitors (
   updated_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
   UNIQUE KEY uq_tenant_identity (tenant_id, identity_hash),  -- repeat-visitor lookup
+  KEY ix_visitor_tenant_created (tenant_id, created_at DESC, id DESC),
   KEY ix_blacklist (tenant_id, is_blacklisted),
-  KEY ix_name (full_name)
+  KEY ix_name (full_name),
+  CONSTRAINT chk_visitor_email_required CHECK (legacy_email_missing OR (email IS NOT NULL AND TRIM(email)<>''))
 ) ENGINE=InnoDB;
 
 -- One row per planned or actual visit
@@ -191,9 +197,37 @@ CREATE TABLE visits (
   KEY ix_host (host_user_id, scheduled_start),                    -- host's visitor list
   KEY ix_visitor (visitor_id, scheduled_start DESC),              -- visit history
   KEY ix_group (group_id),
+  KEY ix_visitor_branch_created (visitor_id, tenant_id, branch_id, created_at DESC, id DESC),
+  KEY ix_visit_directory (tenant_id, branch_id, created_at DESC, id DESC),
   CONSTRAINT fk_visit_branch FOREIGN KEY (branch_id) REFERENCES branches(id),
   CONSTRAINT fk_visit_visitor FOREIGN KEY (visitor_id) REFERENCES visitors(id),
   CONSTRAINT fk_visit_host FOREIGN KEY (host_user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE password_reset_requests (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL UNIQUE,
+  status ENUM('PENDING_ADMIN_REVIEW','ISSUED','COMPLETED') NOT NULL,
+  token_hash CHAR(64) NULL UNIQUE,
+  expires_at DATETIME(6) NULL,
+  requested_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE visit_create_requests (
+  request_key CHAR(64) PRIMARY KEY,
+  body_hash CHAR(64) NOT NULL,
+  visit_id CHAR(36) NULL,
+  CONSTRAINT fk_create_request_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE visit_identity_evidence (
+  visit_id CHAR(36) NOT NULL,
+  person_index TINYINT UNSIGNED NOT NULL,
+  face MEDIUMBLOB NOT NULL,
+  government_id MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (visit_id, person_index),
+  CONSTRAINT fk_identity_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Materialized presence: maintained by app code on check-in/out for O(1) roll-call
@@ -238,6 +272,7 @@ CREATE TABLE approval_steps (
   escalated_to CHAR(36)    NULL,              -- user id after escalation
   comment       VARCHAR(500) NULL,
   PRIMARY KEY (id),
+  KEY ix_approval_visit_decided (visit_id, decided_at DESC, id DESC),
   KEY ix_visit_seq (visit_id, seq),
   KEY ix_pending_escalation (status, approver_role),  -- cron: find pending steps past SLA
   CONSTRAINT fk_step_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
@@ -388,7 +423,7 @@ CREATE TABLE audit_log (
   request_id   CHAR(36)   NULL,            -- correlates with structured logs
   created_at   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
-  KEY ix_audit_entity (entity_kind, entity_id, created_at),
+  KEY ix_audit_entity_created_id (entity_kind, entity_id, created_at DESC, id DESC),
   KEY ix_audit_actor (actor_user_id, created_at),
   KEY ix_audit_branch_day (branch_id, created_at)
 ) ENGINE=InnoDB;
@@ -419,4 +454,9 @@ CREATE TABLE daily_report_deliveries (
   scope_key VARCHAR(64) NOT NULL,
   period_end DATE NOT NULL,
   PRIMARY KEY (scope_key, period_end)
+) ENGINE=InnoDB;
+
+CREATE TABLE tenant_branding (
+  tenant_id CHAR(36) PRIMARY KEY, revision CHAR(36) NOT NULL, settings JSON NOT NULL,
+  updated_at DATETIME(6) NOT NULL, FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

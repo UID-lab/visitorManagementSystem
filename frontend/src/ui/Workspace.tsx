@@ -1,6 +1,6 @@
 import {
   AppstoreOutlined, ArrowRightOutlined, BarChartOutlined, CalendarOutlined, ClockCircleOutlined,
-  HistoryOutlined, IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined, TeamOutlined,
+  SettingOutlined, HistoryOutlined, IdcardOutlined, LogoutOutlined, MenuOutlined, QrcodeOutlined, SafetyCertificateOutlined, CloseOutlined, TeamOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { endTabSession } from '../lib/api';
@@ -8,6 +8,8 @@ import { readSession } from '../lib/session';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useWorkspace } from '../lib/workspace';
+import { useBranding, defaultHero } from '../lib/branding';
+import { useVisitUpdates } from '../lib/visitQueries';
 import { ThemeToggle } from './Theme';
 import { Brand, StatusMessage } from './components';
 
@@ -37,7 +39,11 @@ const workflows = [
     description: 'See who is currently inside your branch.', icon: SafetyCertificateOutlined,
   },
   {
-    to: '/admin/employees', permission: 'employee.manage', label: 'Employee management', title: 'Manage employees',
+    to: '/visitors', permission: 'visitor.directory', label: 'Visitor directory', title: 'Browse visitor records',
+    description: 'Review identity evidence, entry clearance and visit details.', icon: IdcardOutlined,
+  },
+  {
+    to: '/admin/employees' , permission: 'employee.manage', label: 'Employee management', title: 'Manage employees',
     description: 'Manage employee profiles and roles in your scope.', icon: TeamOutlined,
   },
   {
@@ -46,11 +52,12 @@ const workflows = [
   },
 ];
 
-const links = [{ to: '/', label: 'Overview', icon: AppstoreOutlined }, ...workflows];
+const links = [{ to: '/', label: 'Overview', icon: AppstoreOutlined }, ...workflows,
+  { to: '/workspace/admin/settings', label: 'Super Admin settings', icon: SettingOutlined, superAdmin: true }];
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   const { data } = useWorkspace();
-  const visible = links.filter(link => !('permission' in link) || data?.permissions.includes(link.permission));
+  const visible = links.filter(link => 'superAdmin' in link ? data?.isSuperAdmin : !('permission' in link) || data?.permissions.includes(link.permission));
   return (
     <nav aria-label="Workspace">
       {visible.map(({ to, label, icon: Icon }) => (
@@ -63,6 +70,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function Workspace() {
+  useVisitUpdates();
   const access = useWorkspace();
   const client = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -81,7 +89,9 @@ export function Workspace() {
   if (!access.data) return <main className="main-content"><StatusMessage kind="error">Workspace access could not be loaded.</StatusMessage><Link to="/login">Sign in</Link></main>;
   const workflow = workflows.find(link => link.to === pathname);
   if (workflow && !access.data.permissions.includes(workflow.permission)) return <Navigate to="/" replace />;
-  const name = links.find((link) => link.to === pathname)?.label;
+  const currentLink = links.find(link => link.to === pathname);
+  if (currentLink && 'superAdmin' in currentLink && !access.data.isSuperAdmin) return <Navigate to="/" replace />;
+  const name = currentLink?.label;
   const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
 
   const accountLink = (
@@ -137,15 +147,18 @@ export function Workspace() {
 }
 
 export function Home() {
+  const { settings } = useBranding();
   const { data } = useWorkspace();
   const visible = workflows.filter(workflow => data?.permissions.includes(workflow.permission));
   const first = visible[0];
   return (
     <>
       <section className="home-hero aviation-art">
+        <img className="aviation-media" src={(settings.syncHero ? settings.hero : settings.overview) || defaultHero} alt=""
+          style={{ objectPosition: settings.position }} />
         <div className="hero-content">
-          <h1 aria-label="HAL Visitor Management">Visitor<br className="hero-break" /> management</h1>
-          <p>Register guests, manage gate access, and see who’s on site from one workspace.</p>
+          <h1 aria-label="HATSOFF Visitor Management">Visitor<br className="hero-break" /> management</h1>
+          {settings.announcement && <p>{settings.announcement}</p>}
           {first && <Link className="button button--hero" to={first.to}>
             {first.label} <ArrowRightOutlined aria-hidden="true" />
           </Link>}

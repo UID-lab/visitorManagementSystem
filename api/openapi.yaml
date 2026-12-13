@@ -1,7 +1,7 @@
 # Snapshot of the API served by /docs-json. The live document supplies current example dates.
 openapi: 3.0.3
 info:
-  title: HAL Visitor Management API
+  title: HATSOFF Visitor Management API
   description: 'Branch-scoped visitor registration, approval, gate operations, and reporting.
 
 
@@ -100,6 +100,117 @@ components:
       - refreshToken
       - expiresIn
       - user
+    BrandingSettings:
+      type: object
+      properties:
+        headline:
+          type: string
+          minLength: 1
+          maxLength: 90
+        announcement:
+          type: string
+          maxLength: 300
+        position:
+          type: string
+          enum:
+          - center
+          - left
+          - right
+        syncHero:
+          type: boolean
+        hero:
+          type: string
+          maxLength: 1300000
+          description: JPEG, PNG or WebP data URL, or null to use the default image.
+          nullable: true
+        overview:
+          type: string
+          maxLength: 1300000
+          description: JPEG, PNG or WebP data URL, or null to use the default image.
+          nullable: true
+        logo:
+          type: string
+          maxLength: 320000
+          description: JPEG, PNG or WebP data URL, or null to use the default image.
+          nullable: true
+      required:
+      - headline
+      - announcement
+      - position
+      - syncHero
+    BrandingResponse:
+      type: object
+      properties:
+        revision:
+          type: string
+        unchanged:
+          type: boolean
+        settings:
+          type: object
+          properties:
+            headline:
+              type: string
+              minLength: 1
+              maxLength: 90
+            announcement:
+              type: string
+              maxLength: 300
+            position:
+              type: string
+              enum:
+              - center
+              - left
+              - right
+            syncHero:
+              type: boolean
+            hero:
+              type: string
+              maxLength: 1300000
+              description: JPEG, PNG or WebP data URL, or null to use the default image.
+              nullable: true
+            overview:
+              type: string
+              maxLength: 1300000
+              description: JPEG, PNG or WebP data URL, or null to use the default image.
+              nullable: true
+            logo:
+              type: string
+              maxLength: 320000
+              description: JPEG, PNG or WebP data URL, or null to use the default image.
+              nullable: true
+          required:
+          - headline
+          - announcement
+          - position
+          - syncHero
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - revision
+    GateApproval:
+      type: object
+      properties:
+        visitId:
+          type: string
+        visitor:
+          type: string
+        host:
+          type: string
+        starts:
+          type: string
+          format: date-time
+        remindedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - visitId
+      - visitor
+      - host
+      - starts
+      - remindedAt
     Workspace:
       type: object
       properties:
@@ -127,6 +238,18 @@ components:
                 type: array
                 items:
                   type: string
+              approvers:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    value:
+                      type: string
+                    label:
+                      type: string
+                  required:
+                  - value
+                  - label
               hosts:
                 type: array
                 items:
@@ -148,6 +271,7 @@ components:
             - name
             - gateId
             - permissions
+            - approvers
             - hosts
       required:
       - userId
@@ -310,6 +434,7 @@ components:
                 - RECEPTION
                 - BRANCH_ADMIN
                 - SUPER_ADMIN
+                nullable: true
               branchId:
                 type: string
                 nullable: true
@@ -361,6 +486,7 @@ components:
       required:
       - fullName
       - phone
+      - email
     Companion:
       type: object
       properties:
@@ -374,8 +500,12 @@ components:
         nationality:
           type: string
           description: Two-letter region code.
+        email:
+          type: string
+          format: email
       required:
       - fullName
+      - email
     Meeting:
       type: object
       properties:
@@ -434,6 +564,11 @@ components:
           enum:
           - PRE_REG
           - WALK_IN
+        assignedApproverId:
+          type: string
+          maxLength: 36
+          description: Active approver in the visit branch. With HOST_ONLY, records the host approval at registration
+            and awaits the named approver.
         approvalPolicy:
           type: string
           enum:
@@ -443,6 +578,27 @@ components:
           - APPROVER_ONLY
         visitor:
           $ref: '#/components/schemas/Visitor'
+        identityEvidence:
+          type: array
+          items:
+            type: object
+            properties:
+              face:
+                type: string
+                maxLength: 87500
+                writeOnly: true
+                description: JPEG data URL, up to 64,000 decoded bytes.
+              governmentId:
+                type: string
+                maxLength: 87500
+                writeOnly: true
+                description: JPEG data URL, up to 64,000 decoded bytes.
+            required:
+            - face
+            - governmentId
+          maxItems: 50
+          description: Required for walk-ins. One object per person in roster order, lead first. Omit for pre-registered
+            visits.
         meeting:
           $ref: '#/components/schemas/Meeting'
         gadgets:
@@ -641,6 +797,138 @@ components:
       - approved
       - rejected
       - rows
+    VisitorDirectory:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 0
+        pageSize:
+          type: integer
+          minimum: 0
+        inside:
+          type: integer
+          minimum: 0
+        approved:
+          type: integer
+          minimum: 0
+        invited:
+          type: integer
+          minimum: 0
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              visitor:
+                type: string
+              source:
+                type: string
+                enum:
+                - PRE_REG
+                - WALK_IN
+              status:
+                type: string
+                enum:
+                - INVITED
+                - PENDING_APPROVAL
+                - APPROVED
+                - REJECTED
+                - CHECKED_IN
+                - CHECKED_OUT
+                - EXPIRED
+                - CANCELLED
+              company:
+                type: string
+                nullable: true
+              phone:
+                type: string
+                nullable: true
+              email:
+                type: string
+                nullable: true
+              nationality:
+                type: string
+                nullable: true
+              host:
+                type: string
+              division:
+                type: string
+                nullable: true
+              badgeNo:
+                type: string
+                nullable: true
+              starts:
+                type: string
+                format: date-time
+              checkedInAt:
+                type: string
+                format: date-time
+                nullable: true
+              checkedOutAt:
+                type: string
+                format: date-time
+                nullable: true
+              vehicleNo:
+                type: string
+                maxLength: 24
+                description: Optional shared vehicle registration. Stored in uppercase.
+                nullable: true
+              companions:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Companion'
+                maxItems: 49
+                description: Additional group members. The primary visitor is the lead.
+                nullable: true
+              meeting:
+                type: object
+                nullable: true
+              gadgetCount:
+                type: integer
+                minimum: 0
+                nullable: true
+              gadgetNames:
+                type: array
+                items:
+                  type: string
+              evidenceCount:
+                type: integer
+                minimum: 0
+            required:
+            - id
+            - visitor
+            - source
+            - status
+            - company
+            - phone
+            - email
+            - nationality
+            - host
+            - division
+            - badgeNo
+            - starts
+            - checkedInAt
+            - checkedOutAt
+            - vehicleNo
+            - companions
+            - meeting
+            - gadgetCount
+            - gadgetNames
+            - evidenceCount
+      required:
+      - total
+      - page
+      - pageSize
+      - inside
+      - approved
+      - invited
+      - rows
     ApprovalStep:
       type: object
       properties:
@@ -681,6 +969,54 @@ components:
           - AUDIT
           - MAINTENANCE
           - OTHER
+        starts:
+          type: string
+          format: date-time
+        ends:
+          type: string
+          format: date-time
+        branchCode:
+          type: string
+        hostDepartment:
+          type: string
+          nullable: true
+        nationality:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+        division:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        evidenceCount:
+          type: integer
+          minimum: 0
+        approvalStage:
+          type: string
+          enum:
+          - HOST
+          - APPROVER
+          nullable: true
+        canDecide:
+          type: boolean
+        visitStatus:
+          type: string
+          enum:
+          - INVITED
+          - PENDING_APPROVAL
+          - APPROVED
+          - REJECTED
+          - CHECKED_IN
+          - CHECKED_OUT
+          - EXPIRED
+          - CANCELLED
         meeting:
           type: object
           nullable: true
@@ -701,6 +1037,19 @@ components:
       - visitor
       - host
       - category
+      - starts
+      - ends
+      - branchCode
+      - hostDepartment
+      - nationality
+      - company
+      - division
+      - email
+      - phone
+      - evidenceCount
+      - approvalStage
+      - canDecide
+      - visitStatus
       - meeting
       - gadgets
       - requiresGadgetReview
@@ -747,6 +1096,11 @@ components:
           type: integer
           minimum: 1
           maximum: 50
+        evidenceCount:
+          type: integer
+          minimum: 0
+        identityMissing:
+          type: boolean
         visitId:
           type: string
         status:
@@ -856,6 +1210,8 @@ components:
       - vehicleNo
       - companions
       - noOfPersons
+      - evidenceCount
+      - identityMissing
       - visitId
       - status
       - branch
@@ -1083,6 +1439,110 @@ components:
 security:
 - bearer: []
 paths:
+  /v1/branding:
+    get:
+      tags:
+      - Branding
+      summary: Read organization branding
+      security:
+      - {}
+      - bearer: []
+      parameters:
+      - name: revision
+        in: query
+        required: false
+        schema:
+          type: string
+        example: default
+      description: Authenticated staff read their tenant settings. Anonymous sign-in pages read the designated public
+        tenant. A matching revision returns unchanged without image data.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandingResponse'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+    patch:
+      tags:
+      - Branding
+      summary: Publish organization branding
+      description: Super Admin only. Changes update the sign-in page and Overview. Null images restore built-in assets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandingSettings'
+            example:
+              headline: Visitor operations
+              announcement: Welcome to HATSOFF
+              syncHero: true
+              position: center
+              hero: null
+              overview: null
+              logo: null
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandingResponse'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
   /v1/health:
     get:
       tags:
@@ -1332,12 +1792,260 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/auth/password-reset/request:
+    post:
+      tags:
+      - Auth
+      summary: Request an administrator-reviewed reset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+              required:
+              - email
+            example:
+              email: employee@example.test
+      description: Returns the same confirmation whether or not an eligible account matches.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                - message
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/auth/password-reset/complete:
+    post:
+      tags:
+      - Auth
+      summary: Set a new password with a one-time token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 43
+                  maxLength: 43
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 128
+                  writeOnly: true
+              required:
+              - token
+              - password
+            example: {}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - COMPLETED
+                required:
+                - status
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/employees/password-resets:
+    get:
+      tags:
+      - Employees
+      summary: List pending reset requests in administrator scope
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: string
+                    email:
+                      type: string
+                    fullName:
+                      type: string
+                    requestedAt:
+                      type: string
+                      format: date-time
+                  required:
+                  - userId
+                  - email
+                  - fullName
+                  - requestedAt
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/employees/{id}/password-reset:
+    post:
+      tags:
+      - Employees
+      summary: Send a single-use reset link
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        example: employee-id
+      description: Requires employee.manage and tenant or branch authorization. The mail relay must permit the approving
+        administrator sender.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ISSUED
+                required:
+                - status
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+        '503':
+          description: A required service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SERVICE_UNAVAILABLE
+                message: A required service is unavailable
   /v1/employees:
     get:
       tags:
       - Employees
       summary: List scoped employees
-      description: Requires employee.manage. Results default to active accounts, six assignments per page.
+      description: Requires employee.manage. Results default to active accounts, newest first, six assignments per page.
       parameters:
       - name: branchId
         in: query
@@ -1427,8 +2135,9 @@ paths:
       tags:
       - Employees
       summary: Create an employee or administrator
-      description: Branch Admins may create non-admin employees in their branches. Super Admins may create
-        administrator accounts.
+      description: Creates the account before attempting SMTP. welcomeEmailSent reports whether the configured mail server
+        accepted the message. Branch Admins create non-admin employees in their branches. Super Admins may create administrator
+        accounts.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1459,8 +2168,11 @@ paths:
                 properties:
                   id:
                     type: string
+                  welcomeEmailSent:
+                    type: boolean
                 required:
                 - id
+                - welcomeEmailSent
         '400':
           description: Invalid request fields
           content:
@@ -1520,8 +2232,8 @@ paths:
       tags:
       - Employees
       summary: Import a branch roster as Hosts
-      description: Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON
-        fields. All rows are written atomically as HOST accounts.
+      description: Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON fields.
+        All rows are written atomically as HOST accounts.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1771,9 +2483,9 @@ paths:
       tags:
       - Visits
       summary: Register a pre-booked visit or walk-in
-      description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The
-        employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch
-        approval.
+      description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee
+        ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in
+        also requires a face photo and government ID image for every visitor in the booking.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1804,12 +2516,13 @@ paths:
               gadgets:
               - name: Laptop
                 serialNumber: EX-1234
-              scheduledStart: '2026-12-09T10:00:00.000Z'
-              scheduledEnd: '2026-12-09T11:00:00.000Z'
+              scheduledStart: '2026-12-13T13:55:30.997Z'
+              scheduledEnd: '2026-12-13T14:55:30.997Z'
               approvalPolicy: HOST_THEN_APPROVER
               vehicleNo: KA 01 AB 1234
               companions:
               - fullName: Sample Companion
+                email: companion@example.test
                 phone: '+919000000112'
       responses:
         '201':
@@ -1872,14 +2585,179 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/visits/directory:
+    get:
+      tags:
+      - Visits
+      summary: List branch visits newest first
+      description: Requires visitor.directory for the selected branch. Results and summary counts use the same filters.
+      parameters:
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        example: Sample visitor
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: string
+        example: '1'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - INVITED
+          - PENDING_APPROVAL
+          - APPROVED
+          - REJECTED
+          - CHECKED_IN
+          - CHECKED_OUT
+          - EXPIRED
+          - CANCELLED
+        example: CHECKED_IN
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitorDirectory'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/visits/{id}/identity/{index}/{kind}:
+    get:
+      tags:
+      - Visits
+      summary: Read an authorized visitor identity image
+      description: Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful
+        reads are audited and responses are not cached.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        example: visit-id
+      - name: index
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+        example: '0'
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - face
+          - government-id
+        example: face
+      responses:
+        '200':
+          description: Private identity image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_FOUND
+                message: Resource not found
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
   /v1/approvals/history:
     get:
       tags:
       - Approvals
       summary: List recorded approval decisions
-      description: Requires visit.approve in the branch. Hosts and approvers see their own decisions, while
-        administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and
-        limited to 93 days.
+      description: Requires visit.approve in the branch. Hosts and approvers see their own decisions, while administrators
+        can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and limited to 93 days.
       parameters:
       - name: branchId
         in: query
@@ -1975,8 +2853,14 @@ paths:
         schema:
           type: string
         example: branch-blr
-      description: Requires visit.approve. Unresolved earlier steps block later steps. Ordered by the most
-        recent registration or reminder.
+      - name: includeTracked
+        in: query
+        required: false
+        schema:
+          type: string
+        example: 'true'
+      description: Requires visit.approve. Unresolved earlier steps block decisions. includeTracked=true adds read-only
+        pre-registrations owned by the host or assigned to the reviewer. Reminders are first, then newest visits.
       responses:
         '200':
           description: Successful response
@@ -1986,6 +2870,64 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ApprovalStep'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/approvals/gate-queue:
+    get:
+      tags:
+      - Approvals
+      summary: List pending visits for gate staff
+      parameters:
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      description: Requires checkin.execute. Latest reminder first, then newest registrations.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GateApproval'
         '400':
           description: Invalid request fields
           content:
@@ -2039,8 +2981,8 @@ paths:
         schema:
           type: string
         description: Optional. Reuse only when retrying the identical write.
-      description: Requires checkin.execute for the visit branch. Queues email for the assigned person or active
-        reviewers in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.
+      description: Requires checkin.execute for the visit branch. Queues email for the assigned person or active reviewers
+        in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.
       responses:
         '202':
           description: Successful response
@@ -2141,8 +3083,8 @@ paths:
             example:
               decision: APPROVED
               gadgetsReviewed: true
-      description: Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget
-        review when approving declared gadgets.
+      description: Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review
+        when approving declared gadgets.
       responses:
         '200':
           description: Successful response
@@ -2621,8 +3563,7 @@ paths:
       tags:
       - Check-in
       summary: List today’s recent branch departures
-      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, most
-        recent first.
+      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, oldest first.
       parameters:
       - name: branchId
         in: path
@@ -2757,14 +3698,14 @@ paths:
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: to
         in: query
         required: true
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: division
         in: query
         required: false
@@ -2772,8 +3713,7 @@ paths:
           type: string
           maxLength: 120
         example: Flight Test
-      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span
-        of 93 days.
+      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.
       responses:
         '200':
           description: Successful response
@@ -2844,14 +3784,14 @@ paths:
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: to
         in: query
         required: true
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: division
         in: query
         required: false
@@ -2859,8 +3799,7 @@ paths:
           type: string
           maxLength: 120
         example: Flight Test
-      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span
-        of 93 days.
+      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.
       responses:
         '200':
           description: Report attachment
@@ -2932,14 +3871,14 @@ paths:
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: to
         in: query
         required: true
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: division
         in: query
         required: false
@@ -2947,8 +3886,7 @@ paths:
           type: string
           maxLength: 120
         example: Flight Test
-      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span
-        of 93 days.
+      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.
       responses:
         '200':
           description: Report attachment

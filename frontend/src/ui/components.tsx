@@ -1,3 +1,5 @@
+import { useBranding } from '../lib/branding';
+import { RegistrationConfetti } from './RegistrationConfetti';
 import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
@@ -9,12 +11,11 @@ import { toast } from './Toast';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function Brand() {
-  return (
-    <span className="brand">
-      <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-      <span><strong>HAL</strong>{' '}<small>Visitor Management</small></span>
-    </span>
-  );
+  const { settings } = useBranding();
+  return <span className="brand brand--corporate">
+    <img src={settings.logo || '/hatsoff-logo.svg'} alt="HATSOFF" />
+    <small>Visitor Management</small>
+  </span>;
 }
 
 export function PageHeader({ title, description, actions }: {
@@ -128,6 +129,7 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
     <div className="pass-summary">
       <PageHeader title={title} description={instructions} />
       <div className="pass-stage">
+        <RegistrationConfetti />
         <article className="visitor-pass" aria-label="Visitor pass">
           <header><span className="pass-icon" aria-hidden="true"><IdcardOutlined /></span>
             <h2>Visitor pass</h2>

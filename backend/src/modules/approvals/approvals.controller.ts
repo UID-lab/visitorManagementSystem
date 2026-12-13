@@ -20,8 +20,14 @@ export class ApprovalsController {
   constructor(private approvals: ApprovalsService) {}
 
   @Get('pending')
-  pending(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string) {
-    return this.approvals.pending(req.user, branchId);
+  pending(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string, @Query('includeTracked') includeTracked?: string) {
+    return this.approvals.pending(req.user, branchId, includeTracked === 'true');
+  }
+
+  @Get('gate-queue')
+  @RequirePermissions('checkin.execute')
+  gateQueue(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string) {
+    return this.approvals.gateQueue(req.user, branchId);
   }
 
   @Get('history')

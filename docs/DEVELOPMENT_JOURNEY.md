@@ -1,4 +1,4 @@
-# How HAL VMS was built
+# How Hatsoff VMS was built
 
 This guide follows the development stages recorded in Git and explains how the current workflows fit together. [Commit history](https://github.com/UID-lab/visitorManagementSystem/commits/main/)
 
@@ -67,3 +67,20 @@ The pipeline runs lint and type checks, unit tests, HTTP integration tests with 
 ## 6. Extend onboarding and make gate activity easier to find
 
 Roster files map to the same employee data as the single-entry form. The API checks the target branch and writes the batch as Hosts in one transaction. Nationality now sets a calling code for visitors and companions. The gate shows departures in the roll-call checklist, while approval reminders move the relevant pending visit to the top. [Import, visitor and gate flow diagrams](VMS_08_WORKFLOW.md)
+
+## 7. Harden local startup and confirm visitor registration visually
+
+LocalStack now provisions VMS queues and storage in its own readiness hook. Compose starts the API and worker after that hook succeeds. Country flags identify calling codes, and a short paper burst marks a saved registration. [Startup and registration flow diagrams](VMS_09_WORKFLOW.md)
+
+## 8. Require walk-in evidence and make setup portable
+
+The Hatsoff release adds per-person face and government ID capture, on-device dictation, richer approval cards, and a branch-scoped visitor directory. The directory uses an index for newest-first ordering. Setup detects or installs a supported container runtime and still recovers from published port conflicts. The [walk-in and startup diagrams](VMS_10_WORKFLOW.md) show both paths.
+
+## 9. Extend dictation and verify the Mac workflow
+
+The follow-up gives every traveler their own voice controls, moves government ID evidence to live camera capture, and keeps reminded approvals visible until a decision. The startup script checks Buildx and separates image builds from retries on occupied ports. The [Mac verification guide](VMS_10_MAC_VERIFICATION.md) follows the journey from clean startup to the final gate decision.
+
+
+## 10. Refine voice input and review screens
+
+The review screens now place visitor identity, visit details, and decisions in separate sections. The directory shows nationality flags, declared equipment names, and entry status. Choosing a field in Voice mode starts local dictation and prepares the browser pack automatically when needed. Reception photographs both identity images. The [Mac checklist](VMS_10_MAC_VERIFICATION.md) follows the updated flow.

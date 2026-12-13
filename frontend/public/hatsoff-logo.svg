@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 172" role="img" aria-label="HATSOFF Aviation Services Limited">
+  <rect width="490" height="172" rx="9" fill="#fff"/>
+  <g transform="translate(19 84)" fill="#153b5c">
+    <path d="M0 0h9v15h24V0h9v39h-9V24H9v15H0zM52 0h42v39h-9V26H61v13h-9zm9 9v8h24V9zM104 0h42v9h-16v30h-10V9h-16zM156 0h42v9h-33v6h33v24h-42v-9h33v-6h-33zM208 0h42v39h-42zm9 9v21h24V9zM260 0h42v9h-33v6h33v9h-33v15h-9zM312 0h42v9h-33v6h33v9h-33v15h-9z"/>
+    <text x="0" y="64" font-size="15.6" font-family="Arial, sans-serif" letter-spacing="2.5">AVIATION SERVICES LIMITED</text>
+  </g>
+  <path fill="#153b5c" d="M387 67l78-57-62 53-16 4-14 5-86-43zm0 0 19 3 42 88z"/>
+  <path fill="#8b9db4" d="M387 67l-8-8 17-55zm0 0 13-8 77 43z"/>
+</svg>
