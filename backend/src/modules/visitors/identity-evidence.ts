@@ -1,7 +1,7 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { CreateVisitInput } from './visit.dto';
 
-function decodeImage(value: string) {
+export function decodeIdentityImage(value: string) {
   const encoded = value.slice('data:image/jpeg;base64,'.length);
   const bytes = Buffer.from(encoded, 'base64');
   if (bytes.length < 20 || bytes.length > 64_000 ||
@@ -25,5 +25,5 @@ export function decodeIdentityEvidence(input: CreateVisitInput) {
       message: 'Capture a face photo and government ID for each walk-in visitor',
     });
   }
-  return evidence.map(person => ({ face: decodeImage(person.face), governmentId: decodeImage(person.governmentId) }));
+  return evidence.map(person => ({ face: decodeIdentityImage(person.face), governmentId: decodeIdentityImage(person.governmentId) }));
 }

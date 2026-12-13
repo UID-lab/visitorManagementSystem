@@ -5,7 +5,7 @@ import { toBuffer } from 'qrcode';
 import { signPass } from '../checkin/pass-token';
 import { logger } from '../../common/logger';
 
-type Stage = 'pending' | 'confirmed';
+type Stage = 'pending' | 'confirmed' | 'active';
 type Transport = ReturnType<typeof createTransport>;
 
 export async function recordVisitorPass(db: EntityManager, visitId: string, stage: Stage) {
@@ -30,14 +30,14 @@ export async function sendVisitorPass(transport: Transport, from: string, to: st
   const dates = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: visit.timezone || 'Asia/Kolkata' });
   const window = `${dates.format(new Date(visit.starts))} – ${dates.format(new Date(visit.ends))}`;
   const pending = stage === 'pending';
-  const status = pending ? 'Pending approval' : 'Approved';
-  const guidance = pending ? 'Keep this pass. Gate entry requires approval.' : 'Show this QR code at the gate.';
+  const status = pending ? 'Pending approval' : stage === 'active' ? 'Gate verified · Checked in' : 'Approved';
+  const guidance = pending ? 'Keep this pass. Gate entry requires approval.' : stage === 'active' ? 'Keep this active pass while you are on site.' : 'Show this QR code at the gate.';
   const filename = 'hatsoff-visitor-pass.png';
   const cid = `visitor-pass-${eventId}@hatsoff`;
   const qr = await toBuffer(qrToken, { type: 'png', width: 320, margin: 4, errorCorrectionLevel: 'M' });
   const result = await transport.sendMail({
     from, to, messageId: `<${eventId}@hal-vms>`,
-    subject: pending ? 'Hatsoff visitor pass · Pending approval' : 'Hatsoff visitor pass',
+    subject: pending ? 'Hatsoff visitor pass · Pending approval' : stage === 'active' ? 'Hatsoff active visitor pass' : 'Hatsoff visitor pass',
     text: `HATSOFF visitor pass · ${status}\n\n${guidance}\nVisitor: ${visit.visitor}\nHost: ${visit.host}\nValid: ${window}\nDoors: ${visit.branch}\n\nQR image attached. If the QR cannot be scanned, show this token at the gate:\n${qrToken}`,
     html: `<main style="background:#eaf0f7;padding:24px;font:16px Arial,sans-serif;color:#142b44">
       <div style="max-width:400px;margin:auto;background:white;border:1px solid #d9e5f3;border-radius:18px;padding:22px">
@@ -64,7 +64,7 @@ export async function runVisitorPassDelivery(db: DataSource, smtp: string) {
     try {
       worked = await db.transaction(async em => {
         const [job] = await em.query(`SELECT id, recipient, template, visit_id AS visitId, attempts FROM notifications
-          WHERE status IN ('QUEUED','FAILED') AND template IN ('VISITOR_PASS_pending','VISITOR_PASS_confirmed')
+          WHERE status IN ('QUEUED','FAILED') AND template IN ('VISITOR_PASS_pending','VISITOR_PASS_confirmed','VISITOR_PASS_active')
           AND next_retry_at <= NOW(6) ORDER BY next_retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`);
         if (!job) return false;
         const [visit] = await em.query(`SELECT v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
@@ -72,14 +72,15 @@ export async function runVisitorPassDelivery(db: DataSource, smtp: string) {
           FROM visits v JOIN visitors vi ON vi.id=v.visitor_id JOIN users u ON u.id=v.host_user_id
           JOIN branches b ON b.id=v.branch_id WHERE v.id=?`, [job.visitId]);
         const pending = job.template === 'VISITOR_PASS_pending';
-        if (!visit || Date.parse(visit.ends) <= Date.now() || (pending ? visit.status !== 'PENDING_APPROVAL'
-          : !['INVITED', 'APPROVED', 'CHECKED_IN'].includes(visit.status))) {
+        const active = job.template === 'VISITOR_PASS_active';
+        const valid = pending ? ['PENDING_APPROVAL'] : active ? ['CHECKED_IN', 'CHECKED_OUT'] : ['INVITED', 'APPROVED', 'CHECKED_IN'];
+        if (!visit || new Date(visit.ends).getTime() + (active ? 6 * 3600e3 : 0) <= Date.now() || !valid.includes(visit.status)) {
           await em.query("UPDATE notifications SET status='DEAD',provider_ref='Pass superseded or expired' WHERE id=?", [job.id]);
           return true;
         }
         try {
           const message = await sendVisitorPass(transport, from, job.recipient, job.id, visit,
-            signPass(job.visitId, new Date(visit.ends)), pending ? 'pending' : 'confirmed');
+            signPass(job.visitId, new Date(visit.ends)), pending ? 'pending' : active ? 'active' : 'confirmed');
           await em.query("UPDATE notifications SET status='SENT',sent_at=NOW(6),provider_ref=? WHERE id=?", [message, job.id]);
         } catch {
           const attempts = Number(job.attempts) + 1;

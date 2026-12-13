@@ -19,8 +19,8 @@ function jpeg(canvas: HTMLCanvasElement, source: CanvasImageSource, width: numbe
   throw new Error('This image is too large. Try another image and make sure the ID is readable.');
 }
 
-export function IdentityCapture({ id, value, onChange }: {
-  id: string; value?: Partial<IdentityEvidence>; onChange: (patch: Partial<IdentityEvidence>) => void;
+export function IdentityCapture({ id, value, onChange, atGate = false }: {
+  id: string; atGate?: boolean; value?: Partial<IdentityEvidence>; onChange: (patch: Partial<IdentityEvidence>) => void;
 }) {
   const faceVideo = useRef<HTMLVideoElement>(null);
   const idVideo = useRef<HTMLVideoElement>(null);
@@ -73,20 +73,20 @@ export function IdentityCapture({ id, value, onChange }: {
 
   return <div id={id} className="identity-capture">
     <div className="identity-capture__card">
-      <h3><CameraOutlined aria-hidden="true" /> Face photo <small>Required</small></h3>
+      <h3><CameraOutlined aria-hidden="true" /> {atGate ? 'Capture Image' : 'Face photo'} <small>Required</small></h3>
       <div className="identity-capture__preview">
         <video ref={faceVideo} hidden={live !== 'face'} autoPlay playsInline muted onCanPlay={() => { if (stream.current) setReady(true); }} />
         {live !== 'face' && (value?.face ? <img src={value.face} alt="Captured face" /> : <UserOutlined aria-hidden="true" />)}
       </div>
       <div className="button-group">
         <button type="button" className="button button--secondary" disabled={busy || (live === 'face' ? !ready : Boolean(live))} onClick={() => live === 'face' ? capture('face') : start('face')}>
-          <CameraOutlined aria-hidden="true" /> {live === 'face' ? 'Capture photo' : value?.face ? 'Retake photo' : 'Open camera'}
+          <CameraOutlined aria-hidden="true" /> {live === 'face' ? 'Capture photo' : value?.face ? 'Retake photo' : atGate ? 'Take photo' : 'Open camera'}
         </button>
         {live === 'face' && <button type="button" className="button button--secondary" onClick={() => { stop(); setLive(undefined); setReady(false); }}>Close camera</button>}
       </div>
     </div>
     <div className="identity-capture__card">
-      <h3><IdcardOutlined aria-hidden="true" /> Government ID <small>Required</small></h3>
+      <h3><IdcardOutlined aria-hidden="true" /> {atGate ? 'Capture Govt ID' : 'Government ID'} <small>Required</small></h3>
       <div className="identity-capture__preview">
         <video ref={idVideo} hidden={live !== 'governmentId'} autoPlay playsInline muted onCanPlay={() => { if (stream.current) setReady(true); }} />
         {live !== 'governmentId' && (value?.governmentId
@@ -97,12 +97,12 @@ export function IdentityCapture({ id, value, onChange }: {
         <button type="button" className="button button--secondary"
           disabled={busy || (live === 'governmentId' ? !ready : Boolean(live))}
           onClick={() => live === 'governmentId' ? capture('governmentId') : start('governmentId')}>
-          <CameraOutlined aria-hidden="true" /> {live === 'governmentId' ? 'Capture government ID' : value?.governmentId ? 'Retake government ID' : 'Open ID camera'}
+          <CameraOutlined aria-hidden="true" /> {live === 'governmentId' ? 'Capture government ID' : value?.governmentId ? 'Retake government ID' : atGate ? 'Scan ID document' : 'Open ID camera'}
         </button>
         {live === 'governmentId' && <button type="button" className="button button--secondary"
           onClick={() => { stop(); setLive(undefined); setReady(false); }}>Close ID camera</button>}
       </div>
-      <p>Place the ID inside the frame. Keep the visible details readable and mask numbers reception does not need.</p>
+      <p>Place the ID inside the frame. Keep the visible details readable and mask numbers {atGate ? 'gate staff do' : 'reception does'} not need.</p>
     </div>
     {error && <p className="identity-capture__error" role="alert">{error}</p>}
   </div>;

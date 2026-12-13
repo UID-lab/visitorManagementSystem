@@ -36,3 +36,22 @@ Run the API smoke against a disposable seeded stack with its printed app and Mai
 ```sh
 VMS_VERIFY_URL=http://localhost:5173 VMS_VERIFY_MAILPIT=http://localhost:8025 python3 scripts/verify-api.py
 ```
+
+## Pre-registered arrivals
+
+Authorized hosts and operators can book ahead with a visitor email and schedule. Photo and government ID stay out of the booking form. **Find returning visitor** reads the latest contact details for that email in the selected branch. It fills empty contact fields and keeps the visit schedule, purpose, host, and any typed details.
+
+The host and allocated approver can still review the shared booking. At arrival, Security scans the pre-registration pass, reviews the record and any declared items, then captures the face and ID for each visitor. **Generate Pass & Allow Inside** stores the evidence, marks the booking inside, closes outstanding approval tasks, and queues the active QR email in a single transaction. This path respects gate and branch permissions, expiry, revocation, rejection, and blacklisting. Walk-ins continue through their existing approval process.
+
+```mermaid
+flowchart LR
+  A[Book visit with email] --> B[Host and allocated approver see the booking]
+  B --> C[Security scans pre-registration QR]
+  C --> D[Capture face and ID for every visitor]
+  D --> E[Verify gate entry and mark visitors inside]
+  E --> F[Send active QR pass by email]
+```
+
+The header shows the signed-in person's name and a greeting based on the local time. The app footer appears on public and workspace screens. Password recovery uses a dark backing behind the light logo.
+
+Voice mode starts the browser recognizer immediately from the click, waits for microphone startup, and displays the recognized words. It keeps listening through short pauses, confirms a completed field, and advances after a brief delay. If the browser cannot start or capture audio, it displays the failure and keeps the user on the field so they can retry or type.

@@ -101,8 +101,9 @@ def mailbox_token(email, sender):
 
 
 
-def check_pass_email(email, token, pending=False):
-    subject = "Hatsoff visitor pass · Pending approval" if pending else "Hatsoff visitor pass"
+def check_pass_email(email, token, pending=False, active=False):
+    subject = "Hatsoff active visitor pass" if active else "Hatsoff visitor pass · Pending approval" if pending else "Hatsoff visitor pass"
+    expected_text = "Keep this active pass" if active else "Gate entry requires approval." if pending else "Show this QR code at the gate."
     for _ in range(30):
         with urllib.request.urlopen(mailpit + "/api/v1/search?" + urllib.parse.urlencode({"query": "to:" + email})) as response:
             hits = json.load(response)["messages"]
@@ -115,7 +116,7 @@ def check_pass_email(email, token, pending=False):
             if token not in message["Text"]:
                 continue
             assert "cid:visitor-pass-" in message["HTML"]
-            assert "Gate entry requires approval." in message["Text"] if pending else "Show this QR code at the gate." in message["Text"]
+            assert expected_text in message["Text"]
             attachment = next(part for part in (message.get("Attachments") or []) + (message.get("Inline") or [])
                               if part["FileName"] == "hatsoff-visitor-pass.png")
             with urllib.request.urlopen(message_url + "/part/" + attachment["PartID"]) as response:
@@ -278,6 +279,39 @@ def run():
     check_pass_email(booking["visitor"]["email"], prereg["qrToken"])
     assert any(row["visitId"] == prereg["visit"]["id"] and not row["canDecide"] for row in http("GET", tracked, 200, host))
     http("POST", "/v1/checkin/manual", 200, security, {"visitId": prereg["visit"]["id"], "gateId": "gate-blr-main"})
+    profile_path = "/v1/visits/returning-profile"
+    profile_input = {"branchId": "branch-blr", "email": booking["visitor"]["email"]}
+    assert http("POST", profile_path, 200, host, profile_input)["profile"]["fullName"] == booking["visitor"]["fullName"]
+    assert http("POST", profile_path, 200, host, {**profile_input, "email": f"missing-{code}@example.test"}) == {"profile": None}
+    http("POST", profile_path, 403, host, {**profile_input, "branchId": "branch-nsk"})
+    http("POST", profile_path, 403, security, profile_input)
+    arrival = http("POST", "/v1/visits", 201, host, allocated)
+    arrival_id = arrival["visit"]["id"]
+    assert arrival["visit"]["status"] == "PENDING_APPROVAL"
+    scan = http("POST", "/v1/checkin/qr/review", 200, security, {"qrToken": arrival["qrToken"]})
+    assert scan["source"] == "PRE_REG" and scan["evidenceCount"] == 0
+    endpoint = "/v1/checkin/qr/arrival"
+    capture = {"qrToken": arrival["qrToken"], "gateId": "gate-blr-main", "identityEvidence": walk["identityEvidence"]}
+    http("POST", "/v1/checkin/qr", 403, security, {"qrToken": arrival["qrToken"], "gateId": "gate-blr-main"})
+    http("POST", endpoint, 403, host, capture)
+    http("POST", endpoint, 403, security, {**capture, "gateId": "invalid-gate"})
+    http("POST", endpoint, 403, security, {**capture, "qrToken": qr})
+    http("POST", endpoint, 422, security, {**capture, "identityEvidence": walk["identityEvidence"][:1]})
+    assert http("POST", "/v1/checkin/qr/review", 200, security, {"qrToken": arrival["qrToken"]})["evidenceCount"] == 0
+    active = http("POST", endpoint, 200, security, capture)
+    assert active["status"] == "CHECKED_IN" and active["passEmailScheduled"]
+    check_pass_email(booking["visitor"]["email"], active["qrToken"], active=True)
+    http("POST", endpoint, 403, security, capture)
+    for index in range(2):
+        for kind in ("face", "government-id"):
+            http("GET", f"/v1/visits/{arrival_id}/identity/{index}/{kind}", 200, security,
+                 template="/v1/visits/{id}/identity/{index}/{kind}", mime="image/jpeg")
+    for bearer in (host, approver):
+        resolved = next(row for row in http("GET", tracked, 200, bearer) if row["visitId"] == arrival_id)
+        assert resolved["visitStatus"] == "CHECKED_IN" and not resolved["canDecide"]
+    rows = http("GET", gate + "/presence", 200, security, template="/v1/checkin/emergency/{branchId}/presence")
+    assert rows[0]["visit_id"] == arrival_id
+    http("POST", f"/v1/checkin/{arrival_id}/checkout", 200, security, template="/v1/checkin/{visitId}/checkout")
     for suffix, mime in (("activity", "application/json"), ("activity.csv", "text/csv"), ("activity.pdf", "application/pdf")):
         http("GET", "/v1/reports/branches/branch-blr/" + suffix + dates, 200, admin, template="/v1/reports/branches/{branchId}/" + suffix, mime=mime)
     delivery = http("POST", "/v1/reports/branches/branch-blr/daily/send", 200, admin, template="/v1/reports/branches/{branchId}/daily/send")

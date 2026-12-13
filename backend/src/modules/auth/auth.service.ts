@@ -119,8 +119,10 @@ export class AuthService {
        FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
        WHERE u.tenant_id=? AND u.is_active AND NOT u.must_change_password AND r.code='APPROVER'
        ORDER BY u.full_name,u.id,ur.branch_id`, [user.tenantId]);
+    const [profile] = await this.ds.query('SELECT full_name AS fullName FROM users WHERE id=? AND tenant_id=?', [user.userId, user.tenantId]);
     return {
       userId: user.userId,
+      fullName: profile?.fullName ?? '',
       isSuperAdmin: all,
       permissions: all ? PERMISSION_CODES : [...new Set(user.roles.flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
       branches: branches.filter(branch => all || heldBranches.includes(branch.id)).map(branch => ({

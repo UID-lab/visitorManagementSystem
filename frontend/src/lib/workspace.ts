@@ -13,6 +13,7 @@ export interface BranchOption {
 
 interface WorkspaceAccess {
   userId: string;
+  fullName: string;
   isSuperAdmin: boolean;
   permissions: string[];
   branches: BranchOption[];

@@ -1,3 +1,4 @@
+import { api } from '../../lib/api';
 import { visitorEmail } from '../../lib/emailSpeech';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
@@ -72,6 +73,23 @@ export function HostPreRegistration() {
     onSettled: () => setReview(null),
   });
 
+  const lookup = useMutation({
+    mutationFn: (request: { email: string; branchId: string }) =>
+      api.post<{ profile: { fullName: string; phone: string; nationality: string | null; company: string | null; division: string | null } | null }>(
+        '/visits/returning-profile', request).then(({ data }) => data.profile),
+    onSuccess: (profile, request) => {
+      if (request.email !== form.getValues('email')?.trim() || request.branchId !== form.getValues('branchId') || !profile) return;
+      const fresh = form.getValues();
+      if (!fresh.fullName?.trim()) form.setValue('fullName', profile.fullName, { shouldValidate: true });
+      if (!fresh.phone?.trim() && !form.getFieldState('nationality').isDirty) {
+        if (profile.nationality) form.setValue('nationality', profile.nationality);
+        if (profile.phone) form.setValue('phone', profile.phone, { shouldValidate: true });
+      }
+      if (!fresh.company?.trim() && profile.company) form.setValue('company', profile.company);
+      if (!fresh.division?.trim() && profile.division) form.setValue('division', profile.division);
+    },
+  });
+
   if (invite) {
     return (
       <PassSummary title="Visit registered" instructions={invite.visit?.status === 'PENDING_APPROVAL' ? 'This pass cannot be used until approval is complete.' : 'Share this QR code with the visitor.'} pass={invite} visitor={form.getValues('fullName')}>
@@ -114,11 +132,20 @@ export function HostPreRegistration() {
               <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />
             </Field>
             <VisitorPhoneFields id="pre-phone" nationality={form.watch('nationality')} phone={form.watch('phone')}
-              setNationality={value => form.setValue('nationality', value)}
+              setNationality={value => form.setValue('nationality', value, { shouldDirty: true })}
               setPhone={value => form.setValue('phone', value, { shouldValidate: Boolean(errors.phone) })}
               error={errors.phone?.message} />
             <Field id="pre-email" label="Visitor email" error={errors.email?.message}>
               <input id="pre-email" type="email" required maxLength={255} placeholder="Email" inputMode="email" autoComplete="email" {...fieldError('pre-email', errors.email?.message)} {...form.register('email')} />
+              <button type="button" className="button button--secondary profile-lookup-button" disabled={lookup.isPending}
+                onClick={() => {
+                  const email = visitorEmail.safeParse(form.getValues('email'));
+                  if (!email.success) { form.setError('email', { message: 'Enter a valid visitor email to look up a profile.' }); return; }
+                  lookup.mutate({ email: email.data, branchId: form.getValues('branchId') });
+                }}>{lookup.isPending ? 'Finding visitor…' : 'Find returning visitor'}</button>
+              {lookup.isSuccess && lookup.variables.email === form.watch('email')?.trim() && lookup.variables.branchId === form.watch('branchId') &&
+                <p role="status">{lookup.data ? 'Saved details filled in where possible.' : 'No saved profile at this branch.'}</p>}
+              {lookup.isError && <p role="alert">Could not look up the visitor. You can continue typing.</p>}
             </Field>
             <Field id="pre-division" label="Division" error={errors.division?.message}>
               <input id="pre-division" placeholder="e.g. Aerostructures" {...fieldError('pre-division', errors.division?.message)} {...form.register('division')} />
@@ -133,7 +160,7 @@ export function HostPreRegistration() {
           <div className="form-grid">
             <Field id="pre-branch" label="Branch" error={errors.branchId?.message}>
               <Controller name="branchId" control={form.control} render={({ field }) => <WorkspaceSelect
-                id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); form.setValue('assignedApproverId', ''); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
+                id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); form.setValue('assignedApproverId', ''); lookup.reset(); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
                 invalid={Boolean(errors.branchId)} />} />
             </Field>
             {data?.permissions.includes('visit.walk_in') && <Field id="pre-host" label="Host">

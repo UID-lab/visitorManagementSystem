@@ -1,3 +1,6 @@
+import { QRCodeSVG } from 'qrcode.react';
+import { ArrivalVerification } from './ArrivalVerification';
+import type { IdentityEvidence } from '../../ui/IdentityCapture';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from '@ant-design/icons';
@@ -25,6 +28,8 @@ interface CheckInResult {
   status: string;
   hostNotified: boolean;
   badgeHtml: string;
+  qrToken?: string;
+  passEmailScheduled?: boolean;
 }
 
 export function SecurityCheckInOut() {
@@ -71,9 +76,12 @@ export function SecurityCheckInOut() {
 
   const doCheckIn = useMutation({
     meta: { successToast: 'Visitor checked in.', errorToast: 'Check-in failed.' },
-    mutationFn: (qrToken: string) => api.post<CheckInResult>('/checkin/qr', { qrToken, gateId: branch?.gateId }).then((r) => r.data),
+    mutationFn: ({ qrToken, identityEvidence }: { qrToken: string; identityEvidence?: IdentityEvidence[] }) =>
+      api.post<CheckInResult>(identityEvidence ? '/checkin/qr/arrival' : '/checkin/qr', {
+        qrToken, gateId: branch?.gateId, identityEvidence,
+      }).then(r => r.data),
     onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); void refreshVisitLists(client); },
-    onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.code ?? 'SCAN_FAILED' : 'SCAN_FAILED'),
+    onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Check-in failed.' : 'SCAN_FAILED'),
   });
 
   const reminder = useMutation({
@@ -159,6 +167,15 @@ export function SecurityCheckInOut() {
     setCamera('idle');
   };
 
+  if (reviewed?.review.source === 'PRE_REG') return <>
+    <PageHeader title="Security Scan & Gate Check-In" description={`Verify arrivals at ${branch?.name ?? 'the gate'} and issue active passes.`} />
+    {error && <Callout tone="error">{error}</Callout>}
+    <ArrivalVerification key={reviewed.review.visitId} review={reviewed.review} pending={doCheckIn.isPending}
+      onConfirm={identityEvidence => doCheckIn.mutate({ qrToken: reviewed.token, identityEvidence })} />
+    <button className="button button--secondary arrival-back" type="button" disabled={doCheckIn.isPending}
+      onClick={() => { setReviewed(null); setError(''); }}>Back to Gate operations</button>
+  </>;
+
   return (
     <>
       <PageHeader title="Gate operations" description={branch ? `${branch.name} gate` : 'No gate assigned'} />
@@ -192,6 +209,10 @@ export function SecurityCheckInOut() {
             <div className="badge-summary" aria-live="polite">
               <p><CheckCircleOutlined aria-hidden="true" /> {result.status === 'CHECKED_IN' ? 'Checked in' : 'Checked out'}</p>
               <strong>{result.badgeNo}</strong>
+              {result.qrToken && <div className="active-gate-qr">
+                <QRCodeSVG value={result.qrToken} title="Active visitor pass" size={144} marginSize={4} />
+                {result.passEmailScheduled && <p>Active pass queued for email.</p>}
+              </div>}
               {!result.hostNotified && <p>Host notification could not be queued.</p>}
               <button className="button button--secondary print:hidden" onClick={() => openBadgeWindow(result.badgeHtml)}>
                 <PrinterOutlined aria-hidden="true" /> Print badge
@@ -226,7 +247,7 @@ export function SecurityCheckInOut() {
         </li>)}</ul>
       </Panel>}
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
-        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} />
+        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate({ qrToken: reviewed.token })} />
         {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
           subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
           <button type="button" className="button button--secondary" disabled={reminder.isPending}

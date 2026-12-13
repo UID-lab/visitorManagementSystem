@@ -1,0 +1,61 @@
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
+import { BookingSummary } from '../../ui/BookingDetails';
+import { Callout, Panel } from '../../ui/components';
+import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
+import type { Review } from './GuardReview';
+
+export function ArrivalVerification({ review, pending, onConfirm }: {
+  review: Review; pending: boolean; onConfirm: (evidence: IdentityEvidence[]) => void;
+}) {
+  const [captures, setCaptures] = useState<Record<number, Partial<IdentityEvidence>>>({});
+  const heading = useRef<HTMLDivElement>(null);
+  const names = [review.fields.find(field => field.key === 'fullName'), ...(review.companions ?? [])];
+  const count = review.noOfPersons ?? names.length;
+  const evidence = Array.from({ length: count }, (_, index) => captures[index]);
+  const complete = evidence.every((item): item is IdentityEvidence => Boolean(item?.face && item?.governmentId));
+  const permitted = ['PENDING_APPROVAL', 'INVITED', 'APPROVED'].includes(review.status);
+  const field = (key: string) => {
+    const value = review.fields.find(item => item.key === key);
+    return value?.submitted ?? value?.stored ?? '';
+  };
+  const email = field('email');
+
+  useEffect(() => { heading.current?.focus(); }, []);
+
+  const facts = [
+    ['Visitor name', field('fullName')], ['Visitor email', email], ['Phone number', field('phone')],
+    ['Company / organization', field('company')], ['Pre-registered host', review.host], ['Branch / location', [review.branch, review.meeting?.location].filter(Boolean).join(' · ')],
+    ['Scheduled visit', [review.starts, review.ends].map(date => new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })).join(' – ')],
+    ['Purpose of visit', review.meeting?.subject || review.meeting?.category],
+    ['Declared equipment', review.gadgets?.map(item => `${item.name} · ${item.serialNumber}`).join(', ')],
+  ];
+
+  return <div ref={heading} tabIndex={-1} className="arrival-verification">
+    <Callout>Capture a face photo and government ID for each visitor to verify entry at the gate. A separate visit approval is unnecessary for this path.</Callout>
+    <Panel title="Pre-Registered Visitor Scan & Verification" icon={<IdcardOutlined />}>
+      <div className="arrival-record-status">
+        <strong>Scanned visitor record</strong>
+        <span>{permitted ? 'Pre-registered · Verification pending' : review.status.toLowerCase().replace(/_/g, ' ')}</span>
+      </div>
+      <dl className="arrival-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+      <BookingSummary {...review} />
+      {permitted && <>
+        <section className="arrival-captures" aria-labelledby="arrival-capture-heading">
+          <h3 id="arrival-capture-heading">Required gate captures</h3>
+          {evidence.map((item, index) => <div key={index} className="arrival-person">
+            {count > 1 && <h4>{index === 0 ? field('fullName') : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}</h4>}
+            <IdentityCapture id={`arrival-identity-${index}`} atGate value={item}
+              onChange={patch => setCaptures(previous => ({ ...previous, [index]: { ...previous[index], ...patch } }))} />
+          </div>)}
+        </section>
+        {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
+        <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !email}
+          onClick={() => { if (complete) onConfirm(evidence); }}>
+          <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Issuing pass…' : 'Generate Pass & Allow Inside'}
+        </button>
+        {email && <p className="muted arrival-email">The active pass will be emailed to {email}.</p>}
+      </>}
+    </Panel>
+  </div>;
+}

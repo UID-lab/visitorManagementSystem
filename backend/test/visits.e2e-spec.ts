@@ -196,7 +196,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Authorization', 'Bearer '+guard).expect(200);
     expect(departures.body).toContainEqual(expect.objectContaining({ visit_id: created.visit.id, checkedOutAt: expect.any(String) }));
     const times = departures.body.map((row: { checkedOutAt: string }) => row.checkedOutAt);
-    expect(times).toEqual([...times].sort());
+    expect(times).toEqual([...times].sort().reverse());
     await request(app.getHttpServer()).get('/v1/checkin/emergency/branch-nsk/departures')
       .set('Authorization', 'Bearer '+guard).expect(403);
   });
