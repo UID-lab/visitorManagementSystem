@@ -3,11 +3,11 @@ import { AudioOutlined, EditOutlined } from '@ant-design/icons';
 import { spokenEmail } from '../lib/emailSpeech';
 import { spokenPhone } from '../lib/phoneSpeech';
 
-type SpeechResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
+import { bestTranscript, type SpeechSegment } from '../lib/dictationTranscript';
 type Recognition = {
   lang: string; processLocally?: boolean; continuous?: boolean; interimResults?: boolean; maxAlternatives?: number;
   start: () => void; stop: () => void; abort: () => void;
-  onresult: ((event: { results: ArrayLike<SpeechResult> }) => void) | null;
+  onresult: ((event: { results: ArrayLike<SpeechSegment> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   onstart: (() => void) | null;
@@ -21,8 +21,8 @@ type SpeechEngine = {
 const language = 'en-IN';
 export type DictationTarget = { id: string; label: string; apply: (text: string) => void; acceptsPhone?: (number: string) => boolean; acceptsEmail?: boolean };
 const Dictation = createContext<{
-  voice: boolean; activeId?: string; message: string; transcript: string;
-  type: () => void; start: (id: string) => void;
+  voice: boolean; activeId?: string; message: string; transcript: string; candidate: string;
+  type: () => void; confirm: () => void; start: (id: string) => void;
 } | null>(null);
 let stopActive: (() => void) | undefined;
 
@@ -35,6 +35,8 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
   const [activeId, setActiveId] = useState<string>();
   const [message, setMessage] = useState('');
   const [transcript, setTranscript] = useState('');
+  const [candidate, setCandidate] = useState('');
+  const confirmCapture = useRef<() => void>();
   const session = useRef<Recognition>();
   const generation = useRef(0);
   const silenceTimer = useRef<number>();
@@ -44,12 +46,14 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
     window.clearTimeout(silenceTimer.current);
     const current = session.current;
     session.current = undefined;
+    confirmCapture.current = undefined;
     if (current) {
       current.onend = current.onerror = current.onresult = current.onspeechstart = current.onstart = current.onaudiostart = null;
       current.abort();
     }
     setMessage('');
     setTranscript('');
+    setCandidate('');
   }
   const activeStop = useRef(stop);
   useEffect(() => () => {
@@ -74,7 +78,8 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
     stopActive = activeStop.current;
     const attempt = ++generation.current;
     setActiveId(id);
-    document.getElementById(id)?.focus();
+    const field = document.getElementById(id);
+    field?.focus();
     if (!engine) {
       setMessage('Dictation is unavailable in this browser. You can continue typing.');
       return;
@@ -84,16 +89,23 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
     if ('processLocally' in recognition) recognition.processLocally = preferLocal;
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.maxAlternatives = target.acceptsPhone || target.acceptsEmail ? 3 : 1;
+    recognition.maxAlternatives = 4;
     session.current = recognition;
-    let final = '';
-    let interim = '';
-    let hasInterim = false;
+    let captured = '';
     let heard = false;
     let ended = false;
     let started = false;
     const current = () => attempt === generation.current && !ended;
-    const acceptable = (value: string) => Boolean(value && (target.acceptsPhone?.(value) ?? true));
+    const acceptable = (value: string) => {
+      if (!value) return false;
+      if (target.acceptsPhone) return target.acceptsPhone(value);
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+        const minLength = field.minLength;
+        if (minLength > 0 && value.length < minLength) return false;
+        if (field.maxLength > 0 && value.length > field.maxLength) return false;
+      }
+      return true;
+    };
     const normalize = (parts: string[]) => target.acceptsEmail ? spokenEmail(parts) ?? ''
       : target.acceptsPhone ? spokenPhone(parts) : parts.join(' ').trim();
 
@@ -109,8 +121,9 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
       ended = true;
       window.clearTimeout(silenceTimer.current);
       session.current = undefined;
-      const candidate = hasInterim ? interim : final;
-      const value = acceptable(candidate) ? candidate : '';
+      confirmCapture.current = undefined;
+      setCandidate('');
+      const value = captured;
       if (!value && error && retry && ((preferLocal && ['network', 'language-not-supported', 'service-not-allowed'].includes(error))
         || (!preferLocal && error === 'network' && localReady.current))) {
         recognition.abort();
@@ -170,18 +183,18 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
       if (!current()) return;
       started = true;
       const segments = Array.from(event.results);
-      const preferred = segments.map(segment => segment[0]?.transcript ?? '');
-      const raw = preferred.join(' ').trim();
+      const { raw, value } = bestTranscript(segments, normalize, acceptable);
       heard ||= Boolean(raw);
+      captured = value;
       setTranscript(raw);
-      const finals = segments.filter(segment => segment.isFinal !== false);
-      const finalWords = finals.map(segment => segment[0]?.transcript ?? '');
-      const alternatives = [finalWords, ...finals.flatMap((segment, index) =>
-        Array.from(segment).slice(1).map(candidate => finalWords.map((part, i) => i === index ? candidate.transcript : part)))];
-      final = alternatives.map(normalize).find(acceptable) ?? '';
-      hasInterim = finals.length !== segments.length;
-      interim = hasInterim ? normalize(preferred) : '';
-      deadline(final && !interim && finals.length === segments.length ? target.acceptsEmail || target.acceptsPhone ? 2100 : 1500 : 6500);
+      setCandidate(value);
+      const finalized = segments.every(segment => segment.isFinal !== false);
+      deadline(value && finalized ? target.acceptsEmail || target.acceptsPhone ? 2800 : 2100 : 6500);
+    };
+    confirmCapture.current = () => {
+      if (!current() || !captured) return;
+      finish();
+      recognition.abort();
     };
     recognition.onerror = ({ error }) => finish(error);
     recognition.onend = () => finish();
@@ -200,7 +213,7 @@ export function DictationFlow({ targets, children }: { targets: DictationTarget[
     return () => document.removeEventListener('click', click);
   }, [voice]);
 
-  return <Dictation.Provider value={{ voice, activeId, message, transcript, type: () => { stop(); setVoice(false); },
+  return <Dictation.Provider value={{ voice, activeId, message, transcript, candidate, confirm: () => confirmCapture.current?.(), type: () => { stop(); setVoice(false); },
     start: id => { setVoice(true); listen(id); } }}>{children}</Dictation.Provider>;
 }
 
@@ -217,6 +230,9 @@ export function LocalDictation({ label, fields }: { label: string; fields: Dicta
     {mode.voice && mode.message && fields.some(field => field.id === mode.activeId) && <>
       <p role="status">{mode.message}</p>
       {mode.transcript && <p className="muted">Heard: {mode.transcript}</p>}
+      {mode.candidate && <button type="button" className="button button--secondary" onClick={mode.confirm}>
+        Use spoken value: {mode.candidate}
+      </button>}
     </>}
   </div>;
 }

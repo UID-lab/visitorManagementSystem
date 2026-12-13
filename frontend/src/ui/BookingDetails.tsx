@@ -44,7 +44,7 @@ export function BookingPanel({ booking, children, companionDetails, lead, shared
   const count = booking.draft.companions.length + 1;
   const companions = booking.draft.companions.map((person): DictationTarget[] => [
         { id: `companion-name-${person.id}`, label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
-        { id: `companion-phone-${person.id}`, label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN')), apply: text => booking.update(person.id, { phone: text }) },
+        { id: `companion-phone-${person.id}`, label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN', true)), apply: text => booking.update(person.id, { phone: text }) },
         { id: `companion-email-${person.id}`, label: 'Visitor email', acceptsEmail: true, apply: email => booking.update(person.id, { email }) },
       ]);
   return <DictationFlow targets={[...lead, ...companions.flat(), ...shared]}><Panel className="booking-panel" title="Group & visitor details" icon={<TeamOutlined />}
@@ -79,7 +79,7 @@ export function BookingPanel({ booking, children, companionDetails, lead, shared
       <LocalDictation label={`Visitor ${index + 2} input mode`} fields={companions[index]} />
       <div className="form-grid">
         <Field id={`companion-name-${person.id}`} label="Full name">
-          <input id={`companion-name-${person.id}`} required maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
+          <input id={`companion-name-${person.id}`} required minLength={2} maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
             placeholder="Visitor full name" onChange={event => booking.update(person.id, { fullName: event.target.value })} />
         </Field>
         <VisitorPhoneFields id={`companion-phone-${person.id}`} nationality={person.nationality ?? 'IN'}

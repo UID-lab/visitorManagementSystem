@@ -221,6 +221,17 @@ CREATE TABLE visit_create_requests (
   CONSTRAINT fk_create_request_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE visit_companions (
+  visit_id CHAR(36) NOT NULL,
+  person_index TINYINT UNSIGNED NOT NULL,
+  full_name VARCHAR(120) NOT NULL,
+  email VARCHAR(255) NULL,
+  phone VARCHAR(24) NULL,
+  nationality CHAR(2) NULL,
+  PRIMARY KEY (visit_id, person_index),
+  CONSTRAINT fk_companion_visit FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE visit_identity_evidence (
   visit_id CHAR(36) NOT NULL,
   person_index TINYINT UNSIGNED NOT NULL,

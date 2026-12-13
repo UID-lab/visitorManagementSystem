@@ -135,6 +135,13 @@ export class VisitsService {
         noOfPersons: input.companions ? input.companions.length + 1 : input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
 
+      const companions = input.companions ?? [];
+      if (companions.length) {
+        await em.query('INSERT INTO visit_companions (visit_id, person_index, full_name, email, phone, nationality) VALUES ' +
+          companions.map(() => '(?,?,?,?,?,?)').join(','), companions.flatMap(({ fullName, email, phone, nationality }, index) =>
+            [visit.id, index + 1, fullName, email, phone ?? null, nationality ?? null]));
+      }
+
       if (evidence.length) {
         await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
           evidence.map(() => '(?,?,?,?)').join(','), evidence.flatMap(({ face, governmentId }, index) =>

@@ -55,3 +55,16 @@ flowchart LR
 The header shows the signed-in person's name and a greeting based on the local time. The app footer appears on public and workspace screens. Password recovery uses a dark backing behind the light logo.
 
 Voice mode starts the browser recognizer immediately from the click, waits for microphone startup, and displays the recognized words. It keeps listening through short pauses, confirms a completed field, and advances after a brief delay. If the browser cannot start or capture audio, it displays the failure and keeps the user on the field so they can retry or type.
+
+## Group roster storage, voice review, and the header greeting
+
+Group guests were stored together in a booking's JSON roster, so there was no individual row to find or report on in MySQL. Both pre-registration and walk-in now save each companion's name, email, phone, and nationality in `visit_companions` in the same transaction as the booking. The migration copies companions from saved rosters. The lead stays linked through `visits.visitor_id`. The first companion has `person_index = 1`, which matches the walk-in identity evidence for that guest. Counts from older bookings that never included a roster cannot supply missing names or contact details.
+
+```mermaid
+flowchart LR
+  A[Add visitors to a pre-registration or walk-in] --> B[Review and submit the group]
+  B --> C[Save booking and one row per companion together]
+  C --> D[Use the booking in approvals and at the gate]
+```
+
+Voice mode checks the whole phone number or email against the field's rules and can use alternative words from more than one part of the same phrase. Use **Use spoken value** to confirm the preview, or let dictation advance after a pause. Click the field again to re-dictate it. The shared workspace header now reads, for example, **Good Evening, Anthony Stanley!**

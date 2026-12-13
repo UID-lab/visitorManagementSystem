@@ -12,11 +12,11 @@ const foreignCountries = countries.filter(country => country !== 'IN')
   .map(value => ({ value, label: `${nationalityName(value)} · +${getCountryCallingCode(value)}` }))
   .sort((a, b) => a.label.localeCompare(b.label));
 
-export function toVisitorPhone(input: string, nationality: string) {
+export function toVisitorPhone(input: string, nationality: string, requireValid = false) {
   if (!isSupportedCountry(nationality) || !/^[+0-9().\s-]+$/.test(input)) return undefined;
   const country = nationality as CountryCode;
   const parsed = parsePhoneNumberFromString(input, country);
-  if (!parsed?.isPossible() || parsed.countryCallingCode !== getCountryCallingCode(country)) return undefined;
+  if (!parsed?.isPossible() || parsed.countryCallingCode !== getCountryCallingCode(country) || (requireValid && !parsed.isValid())) return undefined;
   return parsed.number;
 }
 

@@ -93,7 +93,7 @@ export function Workspace() {
   if (currentLink && 'superAdmin' in currentLink && !access.data.isSuperAdmin) return <Navigate to="/" replace />;
   const name = currentLink?.label;
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
   const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
 
   const signOut = (
@@ -117,7 +117,7 @@ export function Workspace() {
         <header className="topbar">
           <Link to="/" className="mobile-brand brand-link" onClick={() => setMenuOpen(false)}><Brand /></Link>
           <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{name}</strong></div>
-          {access.data.fullName && <div className="topbar-greeting"><span>{greeting}</span><strong>{access.data.fullName}</strong></div>}
+          {access.data.fullName && <div className="topbar-greeting"><span>{greeting},</span>{' '}<strong>{access.data.fullName}!</strong></div>}
           <ThemeToggle />
           <div className="topbar-date"><ClockCircleOutlined aria-hidden="true" /> {day}</div>
           <button

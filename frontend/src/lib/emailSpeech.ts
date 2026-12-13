@@ -5,6 +5,7 @@ export const visitorEmail = z.string().trim().email().max(255);
 /** Normalize an email spoken as words, letters or symbols. Return only a complete address. */
 export function spokenEmail(parts: string[]): string | undefined {
   const text = parts.join(' ').trim().toLowerCase()
+    .replace(/^(?:my |the )?(?:e-?mail(?: address)? is)[: ,]+/, '')
     .replace(/[’‘]/g, "'")
     .replace(/(?<!\S)(?:at\s+(?:the\s+)?(?:rate|sign)|at)(?=\s|$)/g, '@')
     .replace(/(?<!\S)(?:dot|period|full\s+stop)(?=\s|$)/g, '.')

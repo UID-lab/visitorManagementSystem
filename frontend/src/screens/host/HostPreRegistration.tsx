@@ -118,7 +118,7 @@ export function HostPreRegistration() {
         <BookingPanel booking={booking}
           lead={[
             { id: 'pre-name', label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
-            { id: 'pre-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
+            { id: 'pre-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'), true)), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { id: 'pre-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
             { id: 'pre-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
             { id: 'pre-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
