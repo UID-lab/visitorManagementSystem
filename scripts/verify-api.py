@@ -211,14 +211,15 @@ def run():
                            "phone": "+442071234567", "nationality": "GB", "division": "QA"},
                "companions": [{"fullName": "Contract companion", "email": f"group-{code}@example.test"}],
                "meeting": {"category": "MEETING", "subject": "Contract check", "agenda": "Verify the API contract"},
-               "scheduledStart": now.isoformat(), "scheduledEnd": (now + dt.timedelta(hours=2)).isoformat()}
+               "scheduledStart": (now + dt.timedelta(minutes=2)).isoformat(),
+               "scheduledEnd": (now + dt.timedelta(hours=2)).isoformat()}
     walk = {**booking, "source": "WALK_IN", "identityEvidence": [{"face": image, "governmentId": image}] * 2}
     invalid = {**walk, "visitor": {key: value for key, value in walk["visitor"].items() if key != "email"}}
     http("POST", "/v1/visits", 400, reception, invalid)
     past = (now - dt.timedelta(minutes=10)).isoformat()
     http("POST", "/v1/visits", 422, reception, {**walk, "scheduledStart": past})
     http("POST", "/v1/visits", 422, host, {**booking, "source": "PRE_REG", "scheduledStart": past})
-    result = http("POST", "/v1/visits", 201, reception, walk)
+    result = http("POST", "/v1/visits", 201, reception, {**walk, "scheduledStart": dt.datetime.now(dt.timezone.utc).isoformat()})
     visit, qr = result["visit"]["id"], result["qrToken"]
     assert result["passEmailScheduled"] is True
     check_pass_email(booking["visitor"]["email"], qr, pending=True)
