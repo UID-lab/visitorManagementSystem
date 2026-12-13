@@ -285,6 +285,13 @@ def run():
     http("POST", "/v1/auth/logout", 201, host, {"refreshToken": refreshed["refreshToken"]})
     http("GET", "/v1/auth/me", 401, host)
     http("POST", "/v1/auth/refresh", 401, data={"refreshToken": refreshed["refreshToken"]})
+    first_tab = login(admin_email)
+    second_tab = login(admin_email)
+    assert first_tab["accessToken"] != second_tab["accessToken"]
+    http("POST", "/v1/auth/logout", 201, first_tab["accessToken"], {"refreshToken": first_tab["refreshToken"]})
+    http("GET", "/v1/auth/me", 401, first_tab["accessToken"])
+    http("GET", "/v1/auth/me", 200, second_tab["accessToken"])
+    http("POST", "/v1/auth/logout", 201, second_tab["accessToken"], {"refreshToken": second_tab["refreshToken"]})
     for role in ("admin", "super", "security", "reception", "approver"):
         access, refresh = users[role]["accessToken"], users[role]["refreshToken"]
         http("POST", "/v1/auth/logout", 201, access, {"refreshToken": refresh})

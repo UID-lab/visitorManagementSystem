@@ -89,7 +89,7 @@ export class AuthService {
   async issueTokens(user: AuthedUser, authVersion = 0) {
     const accessToken = await this.jwt.signAsync(
       { sub: user.userId, tenantId: user.tenantId, roles: user.roles, authVersion },
-      { secret: AppConfig.jwt.accessSecret, expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer },
+      { secret: AppConfig.jwt.accessSecret, expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer, jwtid: randomBytes(16).toString('hex') },
     );
     const refreshToken = randomBytes(32).toString('base64url');
     const familyId = randomBytes(8).toString('hex');
