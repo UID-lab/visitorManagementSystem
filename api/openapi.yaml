@@ -710,11 +710,15 @@ components:
           type: string
         branchName:
           type: string
+        passEmailScheduled:
+          type: boolean
+          description: The email with the QR image was queued in the same transaction as the visit.
       required:
       - visit
       - qrToken
       - hostName
       - branchName
+      - passEmailScheduled
     ApprovalHistory:
       type: object
       properties:
@@ -1691,7 +1695,7 @@ paths:
     post:
       tags:
       - Auth
-      summary: Revoke a refresh token
+      summary: Revoke this session's access and refresh tokens
       requestBody:
         required: true
         content:
@@ -2485,7 +2489,8 @@ paths:
       summary: Register a pre-booked visit or walk-in
       description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee
         ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in
-        also requires a face photo and government ID image for every visitor in the booking.
+        also requires a face photo and government ID image for every visitor in the booking. Start cannot precede the
+        current minute. The visitor and companions receive a QR pass by email; a pending pass does not permit entry.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -2516,8 +2521,8 @@ paths:
               gadgets:
               - name: Laptop
                 serialNumber: EX-1234
-              scheduledStart: '2026-12-13T13:55:30.997Z'
-              scheduledEnd: '2026-12-13T14:55:30.997Z'
+              scheduledStart: '2026-12-13T15:25:51.827Z'
+              scheduledEnd: '2026-12-13T16:25:51.827Z'
               approvalPolicy: HOST_THEN_APPROVER
               vehicleNo: KA 01 AB 1234
               companions:
@@ -3084,7 +3089,7 @@ paths:
               decision: APPROVED
               gadgetsReviewed: true
       description: Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review
-        when approving declared gadgets.
+        when approving declared gadgets. Final approval queues a confirmed QR pass for email delivery.
       responses:
         '200':
           description: Successful response

@@ -100,6 +100,30 @@ def mailbox_token(email, sender):
     raise AssertionError("No password reset link appeared in Mailpit")
 
 
+
+def check_pass_email(email, token, pending=False):
+    subject = "Hatsoff visitor pass · Pending approval" if pending else "Hatsoff visitor pass"
+    for _ in range(30):
+        with urllib.request.urlopen(mailpit + "/api/v1/search?" + urllib.parse.urlencode({"query": "to:" + email})) as response:
+            hits = json.load(response)["messages"]
+        for item in hits:
+            if item["Subject"] != subject:
+                continue
+            message_url = mailpit + "/api/v1/message/" + item["ID"]
+            with urllib.request.urlopen(message_url) as response:
+                message = json.load(response)
+            if token not in message["Text"]:
+                continue
+            assert "cid:visitor-pass-" in message["HTML"]
+            assert "Gate entry requires approval." in message["Text"] if pending else "Show this QR code at the gate." in message["Text"]
+            attachment = next(part for part in (message.get("Attachments") or []) + (message.get("Inline") or [])
+                              if part["FileName"] == "hatsoff-visitor-pass.png")
+            with urllib.request.urlopen(message_url + "/part/" + attachment["PartID"]) as response:
+                assert response.read(8) == b"\x89PNG\r\n\x1a\n"
+            return
+        time.sleep(0.5)
+    raise AssertionError("Expected visitor pass email did not arrive")
+
 def run():
     global spec
     spec = http("GET", "/docs-json", 200)
@@ -191,8 +215,14 @@ def run():
     walk = {**booking, "source": "WALK_IN", "identityEvidence": [{"face": image, "governmentId": image}] * 2}
     invalid = {**walk, "visitor": {key: value for key, value in walk["visitor"].items() if key != "email"}}
     http("POST", "/v1/visits", 400, reception, invalid)
+    past = (now - dt.timedelta(minutes=10)).isoformat()
+    http("POST", "/v1/visits", 422, reception, {**walk, "scheduledStart": past})
+    http("POST", "/v1/visits", 422, host, {**booking, "source": "PRE_REG", "scheduledStart": past})
     result = http("POST", "/v1/visits", 201, reception, walk)
     visit, qr = result["visit"]["id"], result["qrToken"]
+    assert result["passEmailScheduled"] is True
+    check_pass_email(booking["visitor"]["email"], qr, pending=True)
+    check_pass_email(booking["companions"][0]["email"], qr, pending=True)
     image_path = f"/v1/visits/{visit}/identity/1/government-id"
     http("GET", image_path, 200, security, template="/v1/visits/{id}/identity/{index}/{kind}", mime="image/jpeg")
     listing = http("GET", "/v1/visits/directory?branchId=branch-blr&search=" + code, 200, security)
@@ -230,6 +260,7 @@ def run():
     step = pending[0]
     assert step["email"] == booking["visitor"]["email"]
     http("POST", f"/v1/approvals/{step['id']}/decide", 200, approver, {"decision": "APPROVED"}, "/v1/approvals/{stepId}/decide")
+    check_pass_email(booking["visitor"]["email"], qr)
     date = (now + dt.timedelta(hours=5, minutes=30)).date().isoformat()
     dates = f"?from={date}&to={date}"
     http("GET", "/v1/approvals/history" + dates + "&branchId=branch-blr", 200, approver)
@@ -242,6 +273,8 @@ def run():
     http("POST", f"/v1/checkin/{visit}/checkout", 200, security, template="/v1/checkin/{visitId}/checkout")
     http("GET", gate + "/departures", 200, security, template="/v1/checkin/emergency/{branchId}/departures")
     prereg = http("POST", "/v1/visits", 201, host, {**booking, "source": "PRE_REG"})
+    assert prereg["passEmailScheduled"] is True
+    check_pass_email(booking["visitor"]["email"], prereg["qrToken"])
     assert any(row["visitId"] == prereg["visit"]["id"] and not row["canDecide"] for row in http("GET", tracked, 200, host))
     http("POST", "/v1/checkin/manual", 200, security, {"visitId": prereg["visit"]["id"], "gateId": "gate-blr-main"})
     for suffix, mime in (("activity", "application/json"), ("activity.csv", "text/csv"), ("activity.pdf", "application/pdf")):
@@ -249,6 +282,13 @@ def run():
     delivery = http("POST", "/v1/reports/branches/branch-blr/daily/send", 200, admin, template="/v1/reports/branches/{branchId}/daily/send")
     assert delivery["sent"] is True
     http("POST", "/v1/auth/logout", 201, host, {"refreshToken": refreshed["refreshToken"]})
+    http("GET", "/v1/auth/me", 401, host)
+    http("POST", "/v1/auth/refresh", 401, data={"refreshToken": refreshed["refreshToken"]})
+    for role in ("admin", "super", "security", "reception", "approver"):
+        access, refresh = users[role]["accessToken"], users[role]["refreshToken"]
+        http("POST", "/v1/auth/logout", 201, access, {"refreshToken": refresh})
+        http("GET", "/v1/auth/me", 401, access)
+
     missing = expected - covered
     assert not missing, f"Swagger operations not exercised: {sorted(missing)}"
     print(f"Verified {len(expected)} documented operations against the local stack")

@@ -134,7 +134,14 @@ export class AuthService {
     };
   }
 
-  async logout(refreshToken: string) { await this.redis.del(`rt:${this.hash(refreshToken)}`); }
+  async logout(refreshToken: string, accessToken?: string) {
+    const expiration = accessToken ? this.jwt.decode<{ exp?: number }>(accessToken)?.exp : undefined;
+    const ttl = (expiration ?? 0) - Math.floor(Date.now() / 1000);
+    await Promise.all([
+      typeof refreshToken === 'string' ? this.redis.del(`rt:${this.hash(refreshToken)}`) : undefined,
+      accessToken && ttl > 0 ? this.redis.setex(`deny:${accessToken}`, ttl, '1') : undefined,
+    ]);
+  }
 
   // --- OTP (visitor phone verify, host MFA) ---
   async issueOtp(purpose: 'VISITOR_VERIFY' | 'HOST_LOGIN_MFA' | 'WALKIN_PHONE', target: string, visitId?: string) {

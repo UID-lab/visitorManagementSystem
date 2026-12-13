@@ -104,7 +104,8 @@ const schemas: Record<string, SchemaObject> = {
     meetingRoomId: str, notes: str, recurrenceRule: str,
   }, ['branchId', 'hostUserId', 'hostEmployeeId', 'visitor', 'meeting', 'scheduledStart', 'scheduledEnd']),
   CreatedVisit: obj({ visit: obj({ ...booking, id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
-    qrToken: { ...str, description: 'Signed pass token. Share with the visitor or authorised gate staff.' }, hostName: str, branchName: str }),
+    qrToken: { ...str, description: 'Signed pass token. Share with the visitor or authorised gate staff.' }, hostName: str, branchName: str,
+    passEmailScheduled: { ...bool, description: 'The email with the QR image was queued in the same transaction as the visit.' } }),
   ApprovalHistory: obj({ page: int, pageSize: int, total: int, approved: int, rejected: int, rows: arr(obj({
     id: str, visitId: str, status: enums('APPROVED', 'REJECTED'), decidedAt: date, comment: nullable(str),
     reviewer: nullable(str), visitor: str, company: nullable(str), host: str, division: nullable(str),
@@ -181,7 +182,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         description: 'Use the returned bearer access token for protected requests.',
       }, [400, 401, 429]) },
       '/v1/auth/refresh': { post: operation('Auth', 'Rotate a refresh token', 201, 'Session', { security: [], requestBody: tokenInput }, [400, 401, 429]) },
-      '/v1/auth/logout': { post: operation('Auth', 'Revoke a refresh token', 201, undefined, { requestBody: tokenInput }) },
+      '/v1/auth/logout': { post: operation('Auth', "Revoke this session's access and refresh tokens", 201, undefined, { requestBody: tokenInput }) },
       '/v1/auth/me': { get: operation('Auth', 'Read workspace permissions, branches, gates and hosts', 200, 'Workspace') },
       '/v1/auth/password-reset/request': { post: operation('Auth', 'Request an administrator-reviewed reset', 202, obj({ message: str }), {
         security: [], requestBody: body(obj({ email: { ...str, format: 'email' } }), { email: 'employee@example.test' }),
@@ -228,7 +229,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         }, [401, 403, 404, 409, 429]),
       },
       '/v1/visits': { post: operation('Visits', 'Register a pre-booked visit or walk-in', 201, 'CreatedVisit', {
-        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in also requires a face photo and government ID image for every visitor in the booking.',
+        description: 'Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in also requires a face photo and government ID image for every visitor in the booking. Start cannot precede the current minute. The visitor and companions receive a QR pass by email; a pending pass does not permit entry.',
         parameters: [idempotency], requestBody: body(ref('VisitInput'), {
           branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'PRE_REG',
           visitor: { fullName: 'Sample Visitor', phone: '+919000000111', email: 'visitor@example.com', division: 'Flight Test' },
@@ -270,7 +271,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         parameters: [parameter('stepId', 'path', 'paste-step-id'), idempotency],
         requestBody: body(obj({ decision: enums('APPROVED', 'REJECTED'), comment: { ...str, maxLength: 500 }, gadgetsReviewed: bool }, ['decision']),
           { decision: 'APPROVED', gadgetsReviewed: true }),
-        description: 'Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review when approving declared gadgets.',
+        description: 'Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review when approving declared gadgets. Final approval queues a confirmed QR pass for email delivery.',
       }, [400, 401, 403, 404, 409, 429]) },
       '/v1/checkin/qr/review': { post: operation('Check-in', 'Review a visitor pass without changing presence', 200, 'PassReview', {
         description: 'Requires checkin.execute. A pending visit can be reviewed, but gate entry requires approval.',

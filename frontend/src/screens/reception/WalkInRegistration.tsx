@@ -1,7 +1,6 @@
 import { visitorEmail } from '../../lib/emailSpeech';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
-import { LocalDictation } from '../../ui/LocalDictation';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { useState } from 'react';
@@ -72,19 +71,20 @@ export function WalkInRegistration() {
   const { errors } = form.formState;
   return (
     <>
-      <PageHeader title="Register a walk-in" description="Capture visitor and host details to issue a gate pass." />
+      <PageHeader title="Register a walk-in" description="Capture visitor and host details to issue a gate pass for immediate arrival." />
       <form className="form-stack booking-layout" aria-busy={registration.isPending} onSubmit={form.handleSubmit(startReview)}>
-        <BookingPanel booking={booking} companionDetails={identity}>
-          <LocalDictation label="Group lead input mode" targets={[
+        <BookingPanel booking={booking} companionDetails={identity}
+          lead={[
             { id: 'walk-in-name', label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
             { id: 'walk-in-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { id: 'walk-in-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
             { id: 'walk-in-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
             { id: 'walk-in-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+          ]} shared={[
             { id: 'entry-subject', label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
             { id: 'entry-agenda', label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
             { id: 'entry-location', label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
-          ]} />
+          ]}>
           <div className="form-grid">
             <Field id="walk-in-name" label="Visitor name" error={errors.fullName?.message}>
               <input id="walk-in-name" placeholder="Full name" autoComplete="name" {...fieldError('walk-in-name', errors.fullName?.message)} {...form.register('fullName')} />

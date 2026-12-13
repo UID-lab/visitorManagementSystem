@@ -22,7 +22,11 @@ api.interceptors.response.use(undefined, async (error) => {
   if (refreshing?.id !== session.id) {
     const id = session.id;
     const promise = axios.post('/v1/auth/refresh', { refreshToken: session.refreshToken })
-      .then(({ data }) => replaceSession(id, data))
+      .then(({ data }) => {
+        const replaced = replaceSession(id, data);
+        if (!replaced) void revokeSession(data);
+        return replaced;
+      })
       .catch(() => {
         if (readSession()?.id === id) {
           clearSession(id);
@@ -41,6 +45,10 @@ export function endTabSession() {
   const session = readSession();
   if (!session) return;
   clearSession(session.id);
-  void axios.post('/v1/auth/logout', { refreshToken: session.refreshToken },
+  void revokeSession(session);
+}
+
+function revokeSession(session: { refreshToken: string; accessToken: string }) {
+  return axios.post('/v1/auth/logout', { refreshToken: session.refreshToken },
     { headers: { Authorization: `Bearer ${session.accessToken}` } }).catch(() => undefined);
 }

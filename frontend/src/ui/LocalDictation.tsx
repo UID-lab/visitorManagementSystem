@@ -1,28 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AudioOutlined, EditOutlined } from '@ant-design/icons';
 import { spokenEmail } from '../lib/emailSpeech';
 import { spokenPhone } from '../lib/phoneSpeech';
 
 type SpeechResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 type Recognition = {
-  lang: string; continuous?: boolean; interimResults?: boolean; maxAlternatives?: number;
+  lang: string; processLocally?: boolean; continuous?: boolean; interimResults?: boolean; maxAlternatives?: number;
   start: () => void; stop: () => void; abort: () => void;
   onresult: ((event: { results: ArrayLike<SpeechResult> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   onspeechstart: (() => void) | null;
 };
-type SpeechEngine = new () => Recognition;
+type SpeechEngine = {
+  new (): Recognition;
+  available?: (options: { langs: string[]; processLocally: true }) => Promise<string>;
+};
 const language = 'en-IN';
-type Target = { id: string; label: string; apply: (text: string) => void; acceptsPhone?: (number: string) => boolean; acceptsEmail?: boolean };
+export type DictationTarget = { id: string; label: string; apply: (text: string) => void; acceptsPhone?: (number: string) => boolean; acceptsEmail?: boolean };
+const Dictation = createContext<{
+  voice: boolean; activeId?: string; message: string;
+  type: () => void; start: (id: string) => void;
+} | null>(null);
 let stopActive: (() => void) | undefined;
 
-export function LocalDictation({ targets, label }: { targets: Target[]; label: string }) {
+export function DictationFlow({ targets, children }: { targets: DictationTarget[]; children: ReactNode }) {
   const latest = useRef(targets);
   latest.current = targets;
   const speech = window as Window & { SpeechRecognition?: SpeechEngine; webkitSpeechRecognition?: SpeechEngine };
   const engine = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
   const [voice, setVoice] = useState(false);
+  const [activeId, setActiveId] = useState<string>();
   const [message, setMessage] = useState('');
   const session = useRef<Recognition>();
   const generation = useRef(0);
@@ -45,8 +53,10 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
     activeStop.current();
   }, []);
 
-  function listen(id: string, advance: boolean) {
+  const localPack = useRef<Promise<boolean>>();
+  async function listen(id: string, advance: boolean) {
     const target = latest.current.find(field => field.id === id);
+    setActiveId(id);
     if (!target || !engine) {
       setMessage('Dictation is unavailable in this browser. You can continue typing.');
       return;
@@ -58,6 +68,12 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
     try {
       const recognition = new engine();
       recognition.lang = language;
+      if ('processLocally' in recognition && engine.available) {
+        localPack.current ??= engine.available({ langs: [language], processLocally: true })
+          .then(status => status === 'available', () => false);
+        if (await localPack.current) recognition.processLocally = true;
+      }
+      if (attempt !== generation.current) return;
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = target.acceptsPhone || target.acceptsEmail ? 3 : 1;
@@ -115,6 +131,7 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
       deadline(5000);
       recognition.start();
     } catch {
+      if (attempt !== generation.current) return;
       stop();
       setMessage('Could not start dictation. Click the field to retry or continue typing.');
     }
@@ -130,14 +147,20 @@ export function LocalDictation({ targets, label }: { targets: Target[]; label: s
     return () => document.removeEventListener('click', click);
   }, [voice]);
 
+  return <Dictation.Provider value={{ voice, activeId, message, type: () => { stop(); setVoice(false); },
+    start: id => { setVoice(true); void listen(id, true); } }}>{children}</Dictation.Provider>;
+}
+
+export function LocalDictation({ label, fields }: { label: string; fields: DictationTarget[] }) {
+  const mode = useContext(Dictation);
+  if (!mode) return null;
   return <div className="local-dictation">
     <div className="booking-segments" role="group" aria-label={label}>
-      <button type="button" aria-pressed={!voice} onClick={() => { stop(); setVoice(false); }}><EditOutlined aria-hidden="true" /> Type mode</button>
-      <button type="button" aria-pressed={voice} onClick={() => {
-        setVoice(true);
-        if (targets[0]) void listen(targets[0].id, true);
-      }}><AudioOutlined aria-hidden="true" /> Voice mode</button>
+      <button type="button" aria-pressed={!mode.voice} onClick={mode.type}><EditOutlined aria-hidden="true" /> Type mode</button>
+      <button type="button" aria-pressed={mode.voice} onClick={() => { if (fields[0]) mode.start(fields[0].id); }}>
+        <AudioOutlined aria-hidden="true" /> Voice mode
+      </button>
     </div>
-    {voice && message && <p role="status">{message}</p>}
+    {mode.voice && mode.message && fields.some(field => field.id === mode.activeId) && <p role="status">{mode.message}</p>}
   </div>;
 }

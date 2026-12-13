@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { DataSource } from 'typeorm';
 import { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
-import { signPass } from '../checkin/pass-token';
+import { recordVisitorPass } from '../queue/pass-email';
 import { QueueProducer } from '../queue/queue.producer';
 
 import { isAssignee, priorUnresolved, reminderRecipients, type StepScope } from './pending-step';
@@ -138,7 +138,7 @@ export class ApprovalsService {
   }
 
   async decide(stepId: string, user: AuthedUser, decision: 'APPROVED' | 'REJECTED', gadgetsReviewed: boolean, comment?: string) {
-    const confirmed = await this.ds.transaction(async em => {
+    return this.ds.transaction(async em => {
       const [step] = await em.query(
         `SELECT s.*, v.status AS visit_status, v.scheduled_end, v.source, v.declared_gadgets AS gadgets,
                 v.tenant_id, v.branch_id, ${priorUnresolved} AS waiting
@@ -166,14 +166,8 @@ export class ApprovalsService {
       );
       if (remaining) return { status: decision, visitApproved: false };
       await em.query("UPDATE visits SET status='APPROVED' WHERE id=?", [step.visit_id]);
-      return { status: decision, visitApproved: true,
-        invitation: step.source === 'PRE_REG' ? { id: step.visit_id, end: new Date(step.scheduled_end) } : undefined };
+      const invitationQueued = await recordVisitorPass(em, step.visit_id, 'confirmed');
+      return { status: decision, visitApproved: true, invitationQueued };
     });
-    const { invitation, ...result } = confirmed;
-    if (invitation) {
-      return { ...result, invitationQueued: await this.queue.enqueueInvite(invitation.id, signPass(invitation.id, invitation.end))
-        .then(() => true, () => false) };
-    }
-    return result;
   }
 }

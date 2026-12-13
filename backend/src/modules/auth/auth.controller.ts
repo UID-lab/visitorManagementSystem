@@ -47,7 +47,9 @@ export class AuthController {
   @ApiBearerAuth()
   @RequirePermissions()
   @Post('logout')
-  logout(@Body() b: { refreshToken: string }) { return this.auth.logout(b.refreshToken); }
+  logout(@Req() req: Request, @Body() b: { refreshToken: string }) {
+    return this.auth.logout(b.refreshToken, req.headers.authorization?.split(' ')[1]);
+  }
 
   @ApiBearerAuth()
   @RequirePermissions()

@@ -865,3 +865,6 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .branding-grid { grid-template-columns: 1fr; }
   .brand--corporate img { height: 38px; }
 }
+
+.brand--corporate.brand--default img { width: clamp(106px, 11.5vw, 154px); height: auto; border-radius: 0; }
+.mobile-brand .brand--default img, .sign-in-mobile-brand .brand--default img, .branding-logo-preview { background-color: #14243a; border-radius: 6px; padding: 5px 8px; }
