@@ -50,7 +50,7 @@ export class EmployeesService {
       `SELECT u.id, u.full_name AS fullName, u.email, u.employee_code AS employeeCode, u.is_active AS active,
        ${displayBranch} AS branchId, b.name AS branchName, r.code AS role, d.name AS department,
        (SELECT COUNT(*) FROM user_roles all_roles WHERE all_roles.user_id=u.id) AS roleCount
-       ${directory} WHERE ${where} ORDER BY u.created_at ASC, u.id ASC, ur.id LIMIT ? OFFSET ?`,
+       ${directory} WHERE ${where} ORDER BY u.created_at DESC, u.id DESC, ur.id LIMIT ? OFFSET ?`,
       [...params, pageSize, (page - 1) * pageSize],
     );
     return { page, pageSize, total: Number(count.total), rows: rows.map(({ roleCount, active, ...row }: {

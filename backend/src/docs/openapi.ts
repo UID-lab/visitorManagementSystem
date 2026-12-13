@@ -64,12 +64,19 @@ const employeeInput = {
 const employeeExample = { fullName: 'Example Employee', email: 'employee@example.com', employeeCode: 'EMP-4082',
   department: 'Aerostructures', branchId: 'branch-blr', role: 'HOST' };
 const counts =  { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
+const brandImage = nullable({ ...str, maxLength: 1300000, description: 'JPEG, PNG or WebP data URL, or null to use the default image.' });
+const brandSettings = obj({ headline: { ...str, minLength: 1, maxLength: 90 }, announcement: { ...str, maxLength: 300 },
+  position: enums('center', 'left', 'right'), syncHero: bool, hero: brandImage, overview: brandImage,
+  logo: { ...brandImage, maxLength: 320000 } }, ['headline', 'announcement', 'position', 'syncHero']);
 const schemas: Record<string, SchemaObject> = {
   Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
   Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,
     user: obj({ userId: str, tenantId: str, roles: arr(obj({ roleCode: str, branchId: nullable(str) })) }) }),
+  BrandingSettings: brandSettings,
+  BrandingResponse: obj({ revision: str, unchanged: bool, settings: nullable(brandSettings), updatedAt: date }, ['revision']),
+  GateApproval: obj({ visitId: str, visitor: str, host: str, starts: date, remindedAt: nullable(date) }),
   Workspace: obj({ userId: str, isSuperAdmin: bool, permissions: arr(str), branches: arr(obj({ id: str, name: str,
-    gateId: nullable(str), permissions: arr(str), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
+    gateId: nullable(str), permissions: arr(str), approvers: arr(obj({ value: str, label: str })), hosts: arr(obj({ value: str, label: str, employeeCode: nullable(str) })) })) }),
   EmployeeInput: obj(employeeInput),
   CreateEmployee: obj({ ...employeeInput, password: { ...str, format: 'password', minLength: 16, maxLength: 128, writeOnly: true } }),
   EmployeeImport: obj({ branchId: str, rows: { ...arr(obj({
@@ -88,7 +95,9 @@ const schemas: Record<string, SchemaObject> = {
   Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
     picture: { ...str, maxLength: 48000, description: 'Optional JPEG, PNG or WebP data URL.' } }, ['name', 'serialNumber']),
   VisitInput: obj({ branchId: str, hostUserId: str, hostEmployeeId: { ...str, maxLength: 32 },
-    source: enums('PRE_REG', 'WALK_IN'), approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
+    source: enums('PRE_REG', 'WALK_IN'), assignedApproverId: { ...str, maxLength: 36,
+      description: 'Active approver in the visit branch. With HOST_ONLY, records the host approval at registration and awaits the named approver.' },
+    approvalPolicy: enums('AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY'),
     visitor: ref('Visitor'), identityEvidence, meeting: ref('Meeting'), gadgets: { ...arr(ref('Gadget')), maxItems: 6 },
     scheduledStart: date, scheduledEnd: date, vehicleNo, companions,
     noOfPersons: { ...booking.noOfPersons, description: 'Legacy count, used only when companions is omitted.' },
@@ -108,7 +117,7 @@ const schemas: Record<string, SchemaObject> = {
       companions: nullable(companions), meeting: nullable({ type: 'object' }), gadgetCount: nullable(int), gadgetNames: arr(str), evidenceCount: int })) }),
   ApprovalStep: obj({ ...booking, remindedAt: nullable(date), id: str, visitId: str, visitor: str, host: str, category,
     starts: date, ends: date, branchCode: str, hostDepartment: nullable(str), nationality: nullable(str), company: nullable(str), division: nullable(str),
-    email: nullable(str), phone: nullable(str), evidenceCount: int, approvalStage: enums('HOST', 'APPROVER'),
+    email: nullable(str), phone: nullable(str), evidenceCount: int, approvalStage: nullable(enums('HOST', 'APPROVER')), canDecide: bool, visitStatus: state,
     meeting: { type: 'object', nullable: true }, gadgets: nullable(arr(ref('Gadget'))), requiresGadgetReview: bool }),
   ApprovalReminder: obj({ status: enums('QUEUED') }, ['status']),
   ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
@@ -154,6 +163,17 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
     ...metadata, openapi: '3.0.3', security: [{ bearer: [] }],
     tags: ['Health', 'Auth', 'Visits', 'Approvals', 'Check-in', 'Reports', 'Employees'].map(name => ({ name })),
     paths: {
+      '/v1/branding': {
+        get: operation('Branding', 'Read organization branding', 200, 'BrandingResponse', {
+          security: [{}, { bearer: [] }], parameters: [parameter('revision', 'query', 'default', false)],
+          description: 'Authenticated staff read their tenant settings. Anonymous sign-in pages read the designated public tenant. A matching revision returns unchanged without image data.',
+        }, [401, 429]),
+        patch: operation('Branding', 'Publish organization branding', 200, 'BrandingResponse', {
+          description: 'Super Admin only. Changes update the sign-in page and Overview. Null images restore built-in assets.',
+          requestBody: body(ref('BrandingSettings'), { headline: 'Visitor operations', announcement: 'Welcome to HATSOFF', syncHero: true,
+            position: 'center', hero: null, overview: null, logo: null }),
+        }),
+      },
       '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, []) },
       '/v1/auth/login': { post: operation('Auth', 'Sign in with a staff account', 200, { oneOf: [ref('Session'), obj({ mfaRequired: bool })] }, {
         security: [], requestBody: body(obj({ email: { ...str, format: 'email' }, password: { ...str, format: 'password' } }),
@@ -179,7 +199,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       }, [401, 403, 429, 503]) },
       '/v1/employees': {
         get: operation('Employees', 'List scoped employees', 200, 'EmployeeDirectory', {
-          description: 'Requires employee.manage. Results default to active accounts, six assignments per page.',
+          description: 'Requires employee.manage. Results default to active accounts, newest first, six assignments per page.',
           parameters: [parameter('branchId', 'query', 'branch-blr', false), parameter('role', 'query', 'HOST', false, employeeRole),
             parameter('status', 'query', 'active', false, enums('active', 'inactive', 'all')),
             parameter('search', 'query', 'Example Employee', false), parameter('page', 'query', '1', false)],
@@ -218,7 +238,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           companions: [{ fullName: 'Sample Companion', email: 'companion@example.test', phone: '+919000000112' }],
         }),
       }, [400, 401, 403, 409, 422, 429]) },
-      '/v1/visits/directory': { get: operation('Visits', 'List branch visits oldest first', 200, 'VisitorDirectory', {
+      '/v1/visits/directory': { get: operation('Visits', 'List branch visits newest first', 200, 'VisitorDirectory', {
         description: 'Requires visitor.directory for the selected branch. Results and summary counts use the same filters.',
         parameters: [parameter('branchId', 'query', 'branch-blr'), parameter('search', 'query', 'Sample visitor', false),
           parameter('page', 'query', '1', false), parameter('status', 'query', 'CHECKED_IN', false, state)],
@@ -236,8 +256,11 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           parameter('search', 'query', 'Sample Visitor', false), parameter('page', 'query', '1', false)],
       }) },
       '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
-        parameters: [{ ...branch, in: 'query' }],
-        description: 'Requires visit.approve. Unresolved earlier steps block later steps. Reminded requests are prioritized. Other requests are ordered oldest first.',
+        parameters: [{ ...branch, in: 'query' }, parameter('includeTracked', 'query', 'true', false)],
+        description: 'Requires visit.approve. Unresolved earlier steps block decisions. includeTracked=true adds read-only pre-registrations owned by the host or assigned to the reviewer. Reminders are first, then newest visits.',
+      }) },
+      '/v1/approvals/gate-queue': { get: operation('Approvals', 'List pending visits for gate staff', 200, arr(ref('GateApproval')), {
+        parameters: [{ ...branch, in: 'query' }], description: 'Requires checkin.execute. Latest reminder first, then newest registrations.',
       }) },
       '/v1/approvals/visits/{visitId}/remind': { post: operation('Approvals', 'Queue a reminder for the current visit reviewer', 202, 'ApprovalReminder', {
         parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],

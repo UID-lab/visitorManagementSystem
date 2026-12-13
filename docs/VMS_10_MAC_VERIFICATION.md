@@ -25,9 +25,9 @@ The previous Mac run reached `Verified` on `e678c8c6`. The claimed ports were My
 
 ## 2. Test offline voice
 
-1. Use a current Chrome build that exposes on-device recognition. Open the printed localhost app URL. In macOS **System Settings → Privacy & Security**, allow Chrome camera and microphone access, and approve the localhost prompts in Chrome.
+1. Use a current browser with Web Speech recognition, such as Chrome. Open the printed localhost app URL. In macOS **System Settings → Privacy & Security**, allow Chrome camera and microphone access, and approve the localhost prompts in Chrome.
 2. Sign in as `host.ravi@hal.example.com` with `Dev@12345`. Open **Pre-registration**, choose **2 visitors**, and choose **Voice mode** under the lead's card. Choose **Visitor name** in **Dictate into**. The browser uses the existing pack or downloads it automatically if available. Speak when **Listening…** appears.
-3. Confirm dictation fills the lead's name. In **Visitor 02**, switch to **Voice mode**, select **Full name**, and dictate a name. Confirm each field stays editable in **Type mode**. You can stay connected throughout. The app requests on-device recognition even while online. If the browser reports local dictation is unavailable, record it as a verification blocker.
+3. Confirm dictation fills the lead's name. In **Visitor 02**, switch to **Voice mode**, click **Full name**, and dictate a name. Confirm each field stays editable in **Type mode**. Stay connected if your browser speech service requires it. Check that a silent field advances without changing its value.
 4. Repeat on **Walk-in registration** with the Reception account. Confirm dictation affects only the selected visitor and field.
 
 ## 3. Walk-in, approval reminder and gate

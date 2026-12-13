@@ -12,6 +12,14 @@ import { BranchField } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { GuardReview, type Review } from './GuardReview';
 
+interface GateApproval {
+  visitId: string;
+  visitor: string;
+  host: string;
+  starts: string;
+  remindedAt: string | null;
+}
+
 interface CheckInResult {
   badgeNo: string;
   status: string;
@@ -38,6 +46,13 @@ export function SecurityCheckInOut() {
     enabled: Boolean(branch),
     queryFn: () => api.get<PresentVisitor[]>(`/checkin/emergency/${branch?.id}/presence`, { params: { division: division.trim() || undefined } }).then((r) => r.data),
     refetchInterval: 15_000,
+  });
+
+  const approvalQueue = useQuery({
+    queryKey: ['gate-approval-queue', branch?.id],
+    enabled: Boolean(branch),
+    queryFn: () => api.get<GateApproval[]>('/approvals/gate-queue', { params: { branchId: branch?.id } }).then(r => r.data),
+    refetchInterval: 2500,
   });
 
   const preview = useMutation({
@@ -198,6 +213,18 @@ export function SecurityCheckInOut() {
           )} />
         </Panel>
       </div>
+      {branch && <Panel title="Gate approval queue" subtitle="Pending visits with the latest gate reminder first." icon={<TeamOutlined />}>
+        {approvalQueue.isError && <Callout tone="error">Could not load the gate approval queue.</Callout>}
+        {approvalQueue.isLoading && <p aria-live="polite">Loading pending visits…</p>}
+        {approvalQueue.data?.length === 0 && <p>No visitors are waiting for approval.</p>}
+        <ul className="gate-approval-list">{approvalQueue.data?.map(visit => <li key={visit.visitId}
+          className={visit.remindedAt ? 'approval-card--reminded' : undefined}>
+          <span><strong>{visit.visitor}</strong><small>{visit.host} · {new Date(visit.starts).toLocaleString('en-IN')}</small></span>
+          {visit.remindedAt && <span className="registry-chip registry-chip--pending">Reminded</span>}
+          <button type="button" className="button button--secondary button--small" disabled={reminder.isPending}
+            onClick={() => reminder.mutate(visit.visitId)}>{visit.remindedAt ? 'Re-trigger approval reminder' : 'Trigger approval reminder'}</button>
+        </li>)}</ul>
+      </Panel>}
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
         pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate(reviewed.token)} />
         {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
@@ -207,7 +234,7 @@ export function SecurityCheckInOut() {
             {reminder.isPending ? 'Queueing reminder…' : reminder.isSuccess ? 'Re-trigger approval reminder' : 'Trigger approval reminder'}
           </button>
           {reminder.isSuccess && <p role="status">Reminder queued. Review the pass again after the approval is recorded.</p>}
-          {reminder.isError && <Callout tone="error">{axios.isAxiosError(reminder.error)
+          {reminder.isError && reminder.variables === reviewed.review.visitId && <Callout tone="error">{axios.isAxiosError(reminder.error)
             ? reminder.error.response?.data?.message ?? 'Could not queue the reminder.' : 'Could not queue the reminder.'}</Callout>}
         </Panel>}
       </div>}

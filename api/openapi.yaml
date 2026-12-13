@@ -100,6 +100,117 @@ components:
       - refreshToken
       - expiresIn
       - user
+    BrandingSettings:
+      type: object
+      properties:
+        headline:
+          type: string
+          minLength: 1
+          maxLength: 90
+        announcement:
+          type: string
+          maxLength: 300
+        position:
+          type: string
+          enum:
+          - center
+          - left
+          - right
+        syncHero:
+          type: boolean
+        hero:
+          type: string
+          maxLength: 1300000
+          description: JPEG, PNG or WebP data URL, or null to use the default image.
+          nullable: true
+        overview:
+          type: string
+          maxLength: 1300000
+          description: JPEG, PNG or WebP data URL, or null to use the default image.
+          nullable: true
+        logo:
+          type: string
+          maxLength: 320000
+          description: JPEG, PNG or WebP data URL, or null to use the default image.
+          nullable: true
+      required:
+      - headline
+      - announcement
+      - position
+      - syncHero
+    BrandingResponse:
+      type: object
+      properties:
+        revision:
+          type: string
+        unchanged:
+          type: boolean
+        settings:
+          type: object
+          properties:
+            headline:
+              type: string
+              minLength: 1
+              maxLength: 90
+            announcement:
+              type: string
+              maxLength: 300
+            position:
+              type: string
+              enum:
+              - center
+              - left
+              - right
+            syncHero:
+              type: boolean
+            hero:
+              type: string
+              maxLength: 1300000
+              description: JPEG, PNG or WebP data URL, or null to use the default image.
+              nullable: true
+            overview:
+              type: string
+              maxLength: 1300000
+              description: JPEG, PNG or WebP data URL, or null to use the default image.
+              nullable: true
+            logo:
+              type: string
+              maxLength: 320000
+              description: JPEG, PNG or WebP data URL, or null to use the default image.
+              nullable: true
+          required:
+          - headline
+          - announcement
+          - position
+          - syncHero
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - revision
+    GateApproval:
+      type: object
+      properties:
+        visitId:
+          type: string
+        visitor:
+          type: string
+        host:
+          type: string
+        starts:
+          type: string
+          format: date-time
+        remindedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - visitId
+      - visitor
+      - host
+      - starts
+      - remindedAt
     Workspace:
       type: object
       properties:
@@ -127,6 +238,18 @@ components:
                 type: array
                 items:
                   type: string
+              approvers:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    value:
+                      type: string
+                    label:
+                      type: string
+                  required:
+                  - value
+                  - label
               hosts:
                 type: array
                 items:
@@ -148,6 +271,7 @@ components:
             - name
             - gateId
             - permissions
+            - approvers
             - hosts
       required:
       - userId
@@ -440,6 +564,11 @@ components:
           enum:
           - PRE_REG
           - WALK_IN
+        assignedApproverId:
+          type: string
+          maxLength: 36
+          description: Active approver in the visit branch. With HOST_ONLY, records the host approval at registration
+            and awaits the named approver.
         approvalPolicy:
           type: string
           enum:
@@ -874,6 +1003,20 @@ components:
           enum:
           - HOST
           - APPROVER
+          nullable: true
+        canDecide:
+          type: boolean
+        visitStatus:
+          type: string
+          enum:
+          - INVITED
+          - PENDING_APPROVAL
+          - APPROVED
+          - REJECTED
+          - CHECKED_IN
+          - CHECKED_OUT
+          - EXPIRED
+          - CANCELLED
         meeting:
           type: object
           nullable: true
@@ -905,6 +1048,8 @@ components:
       - phone
       - evidenceCount
       - approvalStage
+      - canDecide
+      - visitStatus
       - meeting
       - gadgets
       - requiresGadgetReview
@@ -1294,6 +1439,110 @@ components:
 security:
 - bearer: []
 paths:
+  /v1/branding:
+    get:
+      tags:
+      - Branding
+      summary: Read organization branding
+      security:
+      - {}
+      - bearer: []
+      parameters:
+      - name: revision
+        in: query
+        required: false
+        schema:
+          type: string
+        example: default
+      description: Authenticated staff read their tenant settings. Anonymous sign-in pages read the designated public
+        tenant. A matching revision returns unchanged without image data.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandingResponse'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+    patch:
+      tags:
+      - Branding
+      summary: Publish organization branding
+      description: Super Admin only. Changes update the sign-in page and Overview. Null images restore built-in assets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandingSettings'
+            example:
+              headline: Visitor operations
+              announcement: Welcome to HATSOFF
+              syncHero: true
+              position: center
+              hero: null
+              overview: null
+              logo: null
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandingResponse'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
   /v1/health:
     get:
       tags:
@@ -1796,7 +2045,7 @@ paths:
       tags:
       - Employees
       summary: List scoped employees
-      description: Requires employee.manage. Results default to active accounts, six assignments per page.
+      description: Requires employee.manage. Results default to active accounts, newest first, six assignments per page.
       parameters:
       - name: branchId
         in: query
@@ -2267,8 +2516,8 @@ paths:
               gadgets:
               - name: Laptop
                 serialNumber: EX-1234
-              scheduledStart: '2026-12-13T09:06:27.744Z'
-              scheduledEnd: '2026-12-13T10:06:27.744Z'
+              scheduledStart: '2026-12-13T13:55:30.997Z'
+              scheduledEnd: '2026-12-13T14:55:30.997Z'
               approvalPolicy: HOST_THEN_APPROVER
               vehicleNo: KA 01 AB 1234
               companions:
@@ -2340,7 +2589,7 @@ paths:
     get:
       tags:
       - Visits
-      summary: List branch visits oldest first
+      summary: List branch visits newest first
       description: Requires visitor.directory for the selected branch. Results and summary counts use the same filters.
       parameters:
       - name: branchId
@@ -2604,8 +2853,14 @@ paths:
         schema:
           type: string
         example: branch-blr
-      description: Requires visit.approve. Unresolved earlier steps block later steps. Reminded requests are prioritized.
-        Other requests are ordered oldest first.
+      - name: includeTracked
+        in: query
+        required: false
+        schema:
+          type: string
+        example: 'true'
+      description: Requires visit.approve. Unresolved earlier steps block decisions. includeTracked=true adds read-only
+        pre-registrations owned by the host or assigned to the reviewer. Reminders are first, then newest visits.
       responses:
         '200':
           description: Successful response
@@ -2615,6 +2870,64 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ApprovalStep'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/approvals/gate-queue:
+    get:
+      tags:
+      - Approvals
+      summary: List pending visits for gate staff
+      parameters:
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+        example: branch-blr
+      description: Requires checkin.execute. Latest reminder first, then newest registrations.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GateApproval'
         '400':
           description: Invalid request fields
           content:

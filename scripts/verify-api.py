@@ -118,13 +118,27 @@ def run():
     host = refreshed["accessToken"]
     assert http("GET", "/v1/auth/me", 200, host)["userId"] == "user-host-ravi"
     code = uuid.uuid4().hex[:10]
+    branding = {"headline": "Visitor operations " + code, "announcement": "Gate update " + code,
+                "position": "left", "syncHero": True, "hero": None, "overview": None, "logo": None}
+    original_branding = http("GET", "/v1/branding", 200)["settings"]
+    http("PATCH", "/v1/branding", 401, data=branding)
+    http("PATCH", "/v1/branding", 403, admin, branding)
+    published = http("PATCH", "/v1/branding", 200, superuser, branding)
+    for bearer in (None, admin, host, approver, security, reception):
+        assert http("GET", "/v1/branding", 200, bearer)["settings"] == branding
+        unchanged = http("GET", "/v1/branding?revision=" + published["revision"], 200, bearer)
+        assert unchanged == {"revision": published["revision"], "unchanged": True}
+    http("PATCH", "/v1/branding", 400, superuser, {**branding, "hero": "data:image/jpeg;base64,eA=="})
+    defaults = {"headline": "Visitor operations", "announcement": "Register guests, manage gate access, and see who’s on site from one workspace.",
+                "position": "center", "syncHero": True, "logo": None, "hero": None, "overview": None}
+    http("PATCH", "/v1/branding", 200, superuser, original_branding or defaults)
     employee = {"email": f"staff-{code}@example.test", "fullName": "Contract employee",
                 "branchId": "branch-blr", "department": "QA", "role": "HOST", "employeeCode": f"QA-{code}"}
     initial = "Fixture-password-1!"
     new = "Changed-password-2!"
     created = http("POST", "/v1/employees", 201, admin, {**employee, "password": initial})
     emp_id = created["id"]
-    assert http("GET", "/v1/employees?search=" + employee["email"], 200, admin)["rows"][0]["id"] == emp_id
+    assert http("GET", "/v1/employees", 200, admin)["rows"][0]["id"] == emp_id
     roster = {"email": f"bulk-{code}@example.test", "fullName": "Contract bulk employee",
               "department": "QA", "employeeCode": f"BULK-{code}", "password": initial}
     assert http("POST", "/v1/employees/bulk", 201, admin, {"branchId": "branch-blr", "rows": [roster]}) == {"created": 1}
@@ -187,9 +201,33 @@ def run():
     assert listing["rows"][0]["email"] == booking["visitor"]["email"]
     review = http("POST", "/v1/checkin/qr/review", 200, security, {"qrToken": qr})
     assert review["companions"][0]["email"] == booking["companions"][0]["email"]
+    allocated = {**booking, "source": "PRE_REG", "approvalPolicy": "HOST_ONLY",
+                 "assignedApproverId": "user-approver-blr"}
+    http("POST", "/v1/visits", 422, host, {**allocated, "assignedApproverId": "user-sec-blr"})
+    shared = http("POST", "/v1/visits", 201, host, allocated)["visit"]
+    assert shared["status"] == "PENDING_APPROVAL"
+    tracked = "/v1/approvals/pending?branchId=branch-blr&includeTracked=true"
+    gate_queue = "/v1/approvals/gate-queue?branchId=branch-blr"
+    http("GET", gate_queue, 403, host)
+    assert http("GET", gate_queue, 200, security)[0]["visitId"] == shared["id"]
+    assert http("GET", "/v1/visits/directory?branchId=branch-blr", 200, security)["rows"][0]["id"] == shared["id"]
+    host_card = next(row for row in http("GET", tracked, 200, host) if row["visitId"] == shared["id"])
+    approver_card = http("GET", tracked, 200, approver)[0]
+    assert approver_card["visitId"] == shared["id"] and approver_card["canDecide"] is True
+    assert host_card["approvalStage"] == "APPROVER" and host_card["canDecide"] is False
+    assert all(host_card[field] == approver_card[field] for field in ("visitor", "email", "phone", "companions", "meeting"))
+    route = f"/v1/approvals/{approver_card['id']}/decide"
+    template = "/v1/approvals/{stepId}/decide"
+    http("POST", route, 403, host, {"decision": "APPROVED"}, template)
     http("POST", f"/v1/approvals/visits/{visit}/remind", 202, security, template="/v1/approvals/visits/{visitId}/remind")
     pending = http("GET", "/v1/approvals/pending?branchId=branch-blr", 200, approver)
-    step = next(row for row in pending if row["visitId"] == visit)
+    assert pending[0]["visitId"] == visit
+    assert http("GET", gate_queue, 200, security)[0]["visitId"] == visit
+    assert http("POST", route, 200, approver, {"decision": "APPROVED"}, template)["visitApproved"] is True
+    for bearer in (host, approver):
+        resolved = next(row for row in http("GET", tracked, 200, bearer) if row["visitId"] == shared["id"])
+        assert resolved["visitStatus"] == "APPROVED" and not resolved["canDecide"]
+    step = pending[0]
     assert step["email"] == booking["visitor"]["email"]
     http("POST", f"/v1/approvals/{step['id']}/decide", 200, approver, {"decision": "APPROVED"}, "/v1/approvals/{stepId}/decide")
     date = (now + dt.timedelta(hours=5, minutes=30)).date().isoformat()
@@ -204,6 +242,7 @@ def run():
     http("POST", f"/v1/checkin/{visit}/checkout", 200, security, template="/v1/checkin/{visitId}/checkout")
     http("GET", gate + "/departures", 200, security, template="/v1/checkin/emergency/{branchId}/departures")
     prereg = http("POST", "/v1/visits", 201, host, {**booking, "source": "PRE_REG"})
+    assert any(row["visitId"] == prereg["visit"]["id"] and not row["canDecide"] for row in http("GET", tracked, 200, host))
     http("POST", "/v1/checkin/manual", 200, security, {"visitId": prereg["visit"]["id"], "gateId": "gate-blr-main"})
     for suffix, mime in (("activity", "application/json"), ("activity.csv", "text/csv"), ("activity.pdf", "application/pdf")):
         http("GET", "/v1/reports/branches/branch-blr/" + suffix + dates, 200, admin, template="/v1/reports/branches/{branchId}/" + suffix, mime=mime)

@@ -114,12 +114,19 @@ export class AuthService {
        WHERE u.tenant_id=? AND u.is_active AND r.code='HOST' AND ur.branch_id IN (?)
        ORDER BY u.full_name, u.id, ur.branch_id`, [user.tenantId, hostBranches],
     ) : [];
+    const approvers: { value: string; label: string; branchId: string }[] = await this.ds.query(
+      `SELECT DISTINCT u.id AS value, u.full_name AS label, ur.branch_id AS branchId
+       FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+       WHERE u.tenant_id=? AND u.is_active AND NOT u.must_change_password AND r.code='APPROVER'
+       ORDER BY u.full_name,u.id,ur.branch_id`, [user.tenantId]);
     return {
       userId: user.userId,
       isSuperAdmin: all,
       permissions: all ? PERMISSION_CODES : [...new Set(user.roles.flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
       branches: branches.filter(branch => all || heldBranches.includes(branch.id)).map(branch => ({
         ...branch,
+        approvers: (all || user.roles.some(role => role.branchId === branch.id && ROLE_PERMISSIONS[role.roleCode]?.includes('visit.pre_register')))
+          ? approvers.filter(item => item.branchId === branch.id).map(({ value, label }) => ({ value, label })) : [],
         hosts: hosts.filter(host => host.branchId === branch.id).map(({ id, name, employeeCode }) => ({ value: id, label: name, employeeCode })),
         permissions: all ? PERMISSION_CODES : [...new Set(user.roles.filter(role => role.branchId === branch.id)
           .flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],

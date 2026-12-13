@@ -1,3 +1,4 @@
+import { useBranding } from '../lib/branding';
 import { RegistrationConfetti } from './RegistrationConfetti';
 import {
   CheckCircleOutlined,
@@ -10,12 +11,11 @@ import { toast } from './Toast';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function Brand() {
-  return (
-    <span className="brand">
-      <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-      <span><strong>HATSOFF</strong>{' '}<small>Visitor Management</small></span>
-    </span>
-  );
+  const { settings } = useBranding();
+  return <span className="brand brand--corporate">
+    <img src={settings.logo || '/hatsoff-logo.svg'} alt="HATSOFF" />
+    <small>Visitor Management</small>
+  </span>;
 }
 
 export function PageHeader({ title, description, actions }: {

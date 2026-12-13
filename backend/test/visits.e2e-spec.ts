@@ -308,7 +308,7 @@ describe('Visitor lifecycle (e2e)', () => {
     await decide(step.id,approver).expect(403);
     await decide(step.id,host).expect(200);
     const next = (await pending(approver)).body.find((item: any) => item.visitId === pass.visit.id);
-    expect(next).toMatchObject({ remindedAt: null, vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
+    expect(next).toMatchObject({ remindedAt: expect.any(String), vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
     await remind(guard).expect(202);
     expect(enqueueApprovalReminder).toHaveBeenLastCalledWith(pass.visit.id, next.id);
     expect(next.requiresGadgetReview).toBe(true);

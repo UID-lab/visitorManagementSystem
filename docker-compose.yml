@@ -102,6 +102,7 @@ services:
       SQS_JOBS_URL: http://localstack:4566/000000000000/hal-vms-jobs
       SMTP_URL: ${VMS_SMTP_URL:-smtp://mailpit:1025}
       VISITOR_MAIL_FROM: ${VMS_VISITOR_MAIL_FROM:-visitors@hal.example.com}
+      BRANDING_PUBLIC_TENANT_ID: ${VMS_BRANDING_PUBLIC_TENANT_ID:-tenant-hal}
       RESET_PUBLIC_ORIGIN: ${VMS_RESET_PUBLIC_ORIGIN:-}
       RESET_PROTECTED_EMAILS: ${VMS_RESET_PROTECTED_EMAILS:-}
       REPORTS_FROM: ${VMS_REPORTS_FROM:-reports@hal.example.com}

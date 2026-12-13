@@ -50,7 +50,8 @@ export function CalendarField({ id, value, onChange, invalid }: {
 }) {
   const { dark } = useTheme();
   return <ConfigProvider theme={dark ? darkTheme : theme}><DatePicker
-    id={id} getPopupContainer={popupHost} className="workspace-control vms-picker" popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
+    id={id} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+    getPopupContainer={popupHost} className="workspace-control vms-picker" popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
     suffixIcon={<CalendarOutlined className="vms-control-icon" aria-hidden="true" />}
     value={value ? dayjs(value) : null} onChange={selected => onChange(selected?.format('YYYY-MM-DD') ?? '')}
     status={invalid ? 'error' : undefined} aria-invalid={invalid || undefined}
@@ -63,7 +64,8 @@ export function TimeField({ id, value, onChange, invalid }: {
 }) {
   const { dark } = useTheme();
   return <ConfigProvider theme={dark ? darkTheme : theme}><TimePicker
-    id={id} getPopupContainer={popupHost} className="workspace-control vms-picker vms-time" popupClassName="vms-picker-menu vms-time-menu"
+    id={id} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+    getPopupContainer={popupHost} className="workspace-control vms-picker vms-time" popupClassName="vms-picker-menu vms-time-menu"
     format={timeFormat} placeholder="HH:MM" showNow={false}
     value={value ? dayjs(`2000-01-01T${value}`) : null}
     onChange={selected => onChange(selected?.format(timeFormat) ?? '')}

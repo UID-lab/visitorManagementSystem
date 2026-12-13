@@ -26,7 +26,7 @@ import { ScreeningOutcome } from '../visitors/screening.service';
  */
 @Injectable()
 export class ApprovalPlanService {
-  async build(visit: Visit, visitor: Visitor, screen: ScreeningOutcome, manager: EntityManager): Promise<{ autoApproved: boolean; steps: ApprovalStepEntity[] }> {
+  async build(visit: Visit, visitor: Visitor, screen: ScreeningOutcome, manager: EntityManager, assignedApprover?: string, hostApproved = false): Promise<{ autoApproved: boolean; steps: ApprovalStepEntity[] }> {
     const rule = await this.matchRule(visit, visitor);
     if (visit.source !== 'WALK_IN' && rule === 'AUTO_APPROVE') return { autoApproved: true, steps: [] };
     if (rule === 'REQUIRE_APPROVER' && !visit.approvalPolicy) visit.approvalPolicy = 'HOST_THEN_APPROVER';
@@ -38,11 +38,13 @@ export class ApprovalPlanService {
     const steps: ApprovalStepEntity[] = [];
     let seq = 1;
     if (visit.approvalPolicy === 'HOST_THEN_APPROVER') {
-      steps.push(this.mk(visit, seq++, visit.hostUserId, undefined, 30));
+      const host = this.mk(visit, seq++, visit.hostUserId, undefined, 30);
+      if (hostApproved) Object.assign(host, { status: 'APPROVED', decidedBy: visit.hostUserId, decidedAt: new Date() });
+      steps.push(host);
     }
     if (visit.approvalPolicy === 'HOST_THEN_APPROVER' || visit.approvalPolicy === 'APPROVER_ONLY') {
       // Dynamic role resolution: any user holding APPROVER at this branch; queue job assigns the least-loaded.
-      steps.push(this.mk(visit, seq++, undefined, 'APPROVER', 60));
+      steps.push(this.mk(visit, seq++, assignedApprover, 'APPROVER', 60));
     }
     if (steps.length) await manager.save(ApprovalStepEntity, steps);
     return { autoApproved: false, steps };

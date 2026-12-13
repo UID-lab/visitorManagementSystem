@@ -78,7 +78,7 @@ export function Employees() {
       setEditId('');
       setFormError('');
       setCredential(newCredential);
-      if (newCredential) setFilters({ ...defaultFilters, search: newCredential.email });
+      if (newCredential) setFilters(defaultFilters);
       setPage(1);
       updates();
       toast(newCredential ? 'Employee account created.' : 'Employee updated.', 'success');

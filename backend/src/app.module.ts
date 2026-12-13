@@ -19,6 +19,7 @@ import { QueueModule } from './modules/queue/queue.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { AppConfig } from './config/config.service';
 import { PermissionsGuard } from './common/guards/permissions.guard';
+import { BrandingController } from './modules/branding/branding.controller';
 import { HealthController } from './modules/health.controller';
 import { ReportsModule } from "./modules/reports/reports.module";
 
@@ -45,7 +46,7 @@ import { ReportsModule } from "./modules/reports/reports.module";
     StorageModule,
     ReportsModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, BrandingController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },

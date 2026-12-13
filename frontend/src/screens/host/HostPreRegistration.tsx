@@ -1,3 +1,4 @@
+import { visitorEmail } from '../../lib/emailSpeech';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { LocalDictation } from '../../ui/LocalDictation';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
@@ -21,7 +22,7 @@ const schema = z.object({
   fullName: z.string().min(2),
   phone: z.string(),
   nationality: z.string(),
-  email: z.string().trim().email().max(255),
+  email: visitorEmail,
   company: z.string().max(120).optional(),
   division: z.string().trim().max(120).optional(),
   branchId: z.string().min(1),
@@ -30,6 +31,7 @@ const schema = z.object({
   from: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose a start time'),
   to: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Choose an end time'),
   approvalPolicy: z.enum(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']).default('HOST_ONLY'),
+  assignedApproverId: z.string().max(36).optional(),
   meetingRoomId: z.string().uuid().optional().or(z.literal('')),
   recurring: z.string().optional(),
 }).refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] }).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
@@ -56,7 +58,7 @@ export function HostPreRegistration() {
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
       scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
       scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
-      approvalPolicy: d.approvalPolicy, meetingRoomId: d.meetingRoomId || undefined,
+      approvalPolicy: d.approvalPolicy, assignedApproverId: d.assignedApproverId || undefined, meetingRoomId: d.meetingRoomId || undefined,
       ...booking.payload(), recurrenceRule: d.recurring || undefined,
     }),
     onSuccess: result => { setInvite(result); return refreshVisitLists(client); },
@@ -65,18 +67,27 @@ export function HostPreRegistration() {
 
   if (invite) {
     return (
-      <PassSummary title="Visit registered" instructions="Share this QR code with the visitor." pass={invite} visitor={form.getValues('fullName')}>
+      <PassSummary title="Visit registered" instructions={invite.visit?.status === 'PENDING_APPROVAL' ? 'This pass cannot be used until approval is complete.' : 'Share this QR code with the visitor.'} pass={invite} visitor={form.getValues('fullName')}>
         <Link className="button button--secondary" to="/">Back to home</Link>
       </PassSummary>
     );
   }
 
-  const hosts = branches.find(branch => branch.id === form.watch('branchId'))?.hosts;
+  const chosenBranch = branches.find(branch => branch.id === form.watch('branchId'));
+  const hosts = chosenBranch?.hosts;
+  const approvers = chosenBranch?.approvers?.filter(option => option.value !== (form.watch('hostUserId') || data?.userId)) ?? [];
+  const prepareReview = (values: z.output<typeof schema>) => {
+    if (values.assignedApproverId && !approvers.some(option => option.value === values.assignedApproverId)) {
+      form.setError('assignedApproverId', { message: 'Select an approver for the current branch.' });
+      return;
+    }
+    setReview(values);
+  };
   const { errors } = form.formState;
   return (
     <>
       <PageHeader title="Pre-register a visitor" description="Schedule a visit and generate a QR pass for your guest." />
-      <form onSubmit={form.handleSubmit(setReview)} className="form-stack booking-layout" aria-busy={create.isPending}>
+      <form onSubmit={form.handleSubmit(prepareReview)} className="form-stack booking-layout" aria-busy={create.isPending}>
         <BookingPanel booking={booking}>
           <LocalDictation label="Group lead input mode" targets={[
             { id: 'pre-name', label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
@@ -112,7 +123,7 @@ export function HostPreRegistration() {
           <div className="form-grid">
             <Field id="pre-branch" label="Branch" error={errors.branchId?.message}>
               <Controller name="branchId" control={form.control} render={({ field }) => <WorkspaceSelect
-                id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
+                id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); form.setValue('assignedApproverId', ''); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
                 invalid={Boolean(errors.branchId)} />} />
             </Field>
             {data?.permissions.includes('visit.walk_in') && <Field id="pre-host" label="Host">
@@ -147,6 +158,11 @@ export function HostPreRegistration() {
                 id="pre-approval" value={field.value} onChange={field.onChange} options={[{value:'HOST_ONLY', label:'I approve (host)'}, {value:'HOST_THEN_APPROVER', label:'Me + approver'}, {value:'APPROVER_ONLY', label:'Approver only'}]}
                 invalid={Boolean(errors.approvalPolicy)} />} />
             </Field>
+            <Field id="pre-assigned-approver" label="Allocated approver (optional)" error={errors.assignedApproverId?.message}>
+              <Controller name="assignedApproverId" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="pre-assigned-approver" value={field.value || 'none'} onChange={value => field.onChange(value === 'none' ? '' : value)}
+                options={[{ value: 'none', label: 'No named approver' }, ...approvers]} />} />
+            </Field>
             <Field id="pre-room" label="Meeting room">
               <Controller name="meetingRoomId" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-room" value="unavailable" onChange={field.onChange} disabled
@@ -175,6 +191,7 @@ export function HostPreRegistration() {
           ['Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],
           ['Meeting category', purposes.find(purpose => purpose.value === review.purpose)?.label], ['Meeting subject', entry.subject],
           ['Meeting agenda', entry.agenda], ['Location', entry.location], ['Approval policy', approvalLabels[review.approvalPolicy]],
+          ['Allocated approver', approvers.find(option => option.value === review.assignedApproverId)?.label],
           ['Recurrence', review.recurring],
         ]} />}
 

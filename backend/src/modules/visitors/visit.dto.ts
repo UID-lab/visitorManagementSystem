@@ -54,6 +54,7 @@ export class CreateVisitInput {
   @IsOptional() @IsIn(['PRE_REG', 'WALK_IN']) source?: 'PRE_REG' | 'WALK_IN';
   @IsISO8601({ strict: true }) scheduledStart!: string;
   @IsISO8601({ strict: true }) scheduledEnd!: string;
+  @IsOptional() @IsString() @Length(1, 36) assignedApproverId?: string;
   @IsOptional() @IsIn(['AUTO', 'HOST_ONLY', 'HOST_THEN_APPROVER', 'APPROVER_ONLY']) approvalPolicy?: string;
   @IsOptional() @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
   @Matches(/^[A-Z0-9][A-Z0-9 -]{0,23}$/) vehicleNo?: string;

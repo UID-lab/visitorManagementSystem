@@ -1,3 +1,4 @@
+import { visitorEmail } from '../../lib/emailSpeech';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
 import { LocalDictation } from '../../ui/LocalDictation';
@@ -16,7 +17,7 @@ import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { useVisitSubmission } from '../../lib/visitSubmission';
 
 const schema = z.object({
-  email: z.string().trim().email().max(255),
+  email: visitorEmail,
   fullName: z.string().min(2),
   phone: z.string(),
   nationality: z.string(),

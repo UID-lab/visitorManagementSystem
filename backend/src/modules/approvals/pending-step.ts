@@ -9,14 +9,16 @@ export const reminderRecipients = `SELECT DISTINCT u.email, vi.full_name AS visi
   JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id
   JOIN users u ON u.tenant_id=v.tenant_id AND u.is_active AND u.email IS NOT NULL AND u.email<>''
   WHERE s.id=? AND s.visit_id=? AND s.status='PENDING' AND v.status='PENDING_APPROVAL' AND NOT (${priorUnresolved})
-    AND (u.id=s.approver_user_id OR (s.approver_user_id IS NULL AND EXISTS (
+    AND (s.approver_user_id IS NULL OR u.id=s.approver_user_id)
+    AND (s.approver_role IS NULL OR EXISTS (
       SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-      WHERE ur.user_id=u.id AND ur.branch_id=v.branch_id AND r.code=s.approver_role)))`;
+      WHERE ur.user_id=u.id AND ur.branch_id=v.branch_id AND r.code=s.approver_role))`;
 
 export type StepScope = { source: string; tenant_id: string; branch_id: string; approver_user_id: string | null; approver_role: string | null };
 
 export function isAssignee(step: StepScope, user: AuthedUser) {
-  return step.approver_user_id ? step.approver_user_id === user.userId
-    : user.roles.some(role => role.branchId === step.branch_id
-      && (role.roleCode === step.approver_role || (step.source !== 'WALK_IN' && role.roleCode === 'BRANCH_ADMIN')));
+  if (step.approver_user_id && step.approver_user_id !== user.userId) return false;
+  if (step.approver_user_id && !step.approver_role) return true;
+  return user.roles.some(role => role.branchId === step.branch_id
+      && (role.roleCode === step.approver_role || (!step.approver_user_id && step.source !== 'WALK_IN' && role.roleCode === 'BRANCH_ADMIN')));
 }

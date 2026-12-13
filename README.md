@@ -21,7 +21,7 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
 | Face photo and government ID | Implemented for walk-ins | Reception captures a face photo and photographs the government ID for each walk-in guest. The API enforces complete evidence at registration and at both gate check-in paths. |
-| Visitor directory and local dictation | Implemented with browser dependencies | Authorized branch staff can browse visit records oldest first and identity images. Walk-in and pre-registration users can dictate supported text fields with the browser’s on-device language pack or type on any supported browser. |
+| Visitor directory and browser dictation | Implemented with browser dependencies | Authorized branch staff can browse newest-first visitor records and identity images. Walk-in and pre-registration users can dictate supported fields through the browser speech service or type. |
 | Phone OTP and S3 document storage | Scaffolded | The walk-in flow does not verify a phone. Its identity images are stored in MySQL. |
 | Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
@@ -451,3 +451,5 @@ Finish SMS delivery, S3-backed document storage, phone OTP, branch and tenant au
 ### Branch and pull request names
 
 Use the next unused branch in the `feat/VMS-01`, `feat/VMS-02` sequence. Title its pull request `chore(feat/VMS-01): Short summary` using the branch number, and list the changes, files, and verification steps in the description.
+
+See the [branding, voice entry and shared approvals guide](docs/VMS_11_BRANDING_AND_APPROVALS.md) for Super Admin settings, named approvers and the gate reminder queue.

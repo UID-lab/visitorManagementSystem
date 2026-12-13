@@ -14,6 +14,7 @@ import { IdempotencyInterceptor } from './common/interceptors/idempotency.interc
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
 
+  app.use('/v1/branding', json({ limit: '3mb' }));
   app.use('/v1/visits', json({ limit: '10mb' }));
   app.useBodyParser('json', { limit: '320kb' });
   app.use(helmet());

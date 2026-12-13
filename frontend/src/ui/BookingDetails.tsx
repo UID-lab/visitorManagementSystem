@@ -1,3 +1,4 @@
+import { visitorEmail } from '../lib/emailSpeech';
 import { LocalDictation } from './LocalDictation';
 import { useRef, useState, type ReactNode } from 'react';
 import { CheckCircleOutlined, DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
@@ -84,6 +85,9 @@ export function BookingPanel({ booking, children, companionDetails }: { booking:
           setPhone={value => booking.update(person.id, { phone: value })} />
         <Field id={`companion-email-${person.id}`} label="Visitor email">
           <input id={`companion-email-${person.id}`} type="email" required maxLength={255} value={person.email ?? ''}
+            ref={element => {
+              if (element) element.setCustomValidity(!person.email || visitorEmail.safeParse(person.email).success ? '' : 'Enter a complete visitor email address.');
+            }}
             onChange={event => booking.update(person.id, { email: event.target.value })} />
         </Field>
       </div>

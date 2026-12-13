@@ -35,7 +35,7 @@ export class VisitorsController {
     assertResourcePermission(req.user, req.user.tenantId, input.branchId,
       input.source === 'PRE_REG' ? 'visit.pre_register' : 'visit.walk_in');
     if (input.source === 'PRE_REG' && input.hostUserId !== req.user.userId &&
-        !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN')) {
+        ((input.assignedApproverId && input.approvalPolicy === 'HOST_ONLY') || !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN'))) {
       throw new ForbiddenException('Pre-registration must be submitted by its host');
     }
     const key = req.get('Idempotency-Key');

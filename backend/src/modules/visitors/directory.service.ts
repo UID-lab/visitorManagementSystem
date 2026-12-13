@@ -35,7 +35,7 @@ export class DirectoryService {
       JSON_LENGTH(v.declared_gadgets) AS gadgetCount,
       JSON_EXTRACT(v.declared_gadgets, '$[*].name') AS gadgetNames,
       (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount
-      ${from} ORDER BY v.created_at ASC, v.id ASC LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]);
+      ${from} ORDER BY v.created_at DESC, v.id DESC LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]);
     return { page, pageSize, total: Number(counts.total), inside: Number(counts.inside), approved: Number(counts.approved),
       invited: Number(counts.invited), rows: rows.map(({ gadgetCount, gadgetNames, ...row }: {
         evidenceCount: number | string; gadgetCount: number | string | null; gadgetNames: string[] | string | null;

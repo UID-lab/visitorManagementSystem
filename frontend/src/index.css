@@ -122,7 +122,7 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .main-content { max-width: 1440px; margin: 0 auto; padding: clamp(24px, 3.35vw, 48px); }
 .main-content:focus { outline: none; }
 
-.aviation-art { background-color: #10263a; background-image: url('/aviation-campus.webp'); background-repeat: no-repeat; background-size: cover; background-position: center; }
+.aviation-art { background-color: #10263a; }
 .home-hero {
   display: grid;
   position: relative;
@@ -842,3 +842,26 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .reset-queue ul { display: grid; gap: 6px; padding: 0; list-style: none; }
 .reset-queue li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border-radius: 8px; background: var(--raise); }
 .reset-queue small { display: block; color: var(--muted); }
+
+
+.aviation-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.brand.brand--corporate { display: grid; align-items: start; gap: 5px; }
+.brand--corporate img { width: clamp(104px, 12vw, 154px); max-width: 100%; height: 52px; object-fit: contain; object-position: left center; border-radius: 5px; }
+.brand--corporate small { padding-inline-start: 3px; }
+.branding-grid { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.branding-panel .field + .field { margin-top: 14px; }
+.branding-preview { display: block; width: 100%; max-height: 245px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+.branding-logo-preview { display: block; width: min(240px, 100%); height: 86px; object-fit: contain; object-position: left; }
+.branding-upload { margin-block: 14px; padding: 18px; display: grid; justify-items: start; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; border: 1px dashed currentColor; border-radius: 10px; cursor: pointer; }
+.branding-upload > .anticon { grid-row: span 2; font-size: 1.5rem; }
+.branding-upload span:not(.anticon), .branding-upload input { grid-column: 2; }
+.branding-upload input { max-width: 100%; font-size: .82rem; }
+.branding-upload:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.branding-toggle { display: flex; align-items: center; gap: 8px; margin-block: 16px; }
+.gate-approval-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.gate-approval-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; border: 1px solid var(--border); padding: 9px 12px; border-radius: 8px; }
+.gate-approval-list li > span { display: grid; }
+@media (max-width: 730px) {
+  .branding-grid { grid-template-columns: 1fr; }
+  .brand--corporate img { height: 38px; }
+}

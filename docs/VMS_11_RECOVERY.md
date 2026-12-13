@@ -22,11 +22,11 @@ flowchart LR
 
 ## Visitor entry and ordering
 
-Voice mode focuses the first text field, records on device, and advances after successful input. Click a field to dictate directly into it and stop after capture. Type mode cancels recognition. Supported browsers can prepare the language pack automatically. Use Type mode on unsupported browsers.
+Voice mode uses the browser speech service and advances after a complete value or silence. Click a field to dictate directly into it. Type mode cancels recognition. See the [branding and approvals guide](VMS_11_BRANDING_AND_APPROVALS.md) for browser requirements and email examples.
 
 Every new lead and companion requires an email. The API validates it before creating any visit rows. MySQL rejects missing primary visitor emails on new rows. Historical rows without an email are explicitly marked in migration 0011. Existing companion snapshots are retained. Companion emails are persisted in the visit roster and are visible in visit review.
 
-Directories, audit and history use ascending timestamps with stable identifiers for ties. Pending approvals still prioritize reminders, with unreminded requests oldest first. Branch and host choices remain alphabetical. Use `db/browse-in-order.sql` to generate explicit DBeaver queries. A database table browser's default sort does not show insertion order.
+Visitor and employee directories use newest-first timestamps with stable identifiers for ties. Pending approvals prioritize reminders, then newest requests. Audit and history retain chronological order. Branch and host choices remain alphabetical. Use `db/browse-in-order.sql` to generate explicit DBeaver queries. A database table browser's default sort does not show insertion order.
 
 ## Verify with disposable local data
 

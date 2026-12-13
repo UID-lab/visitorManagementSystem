@@ -92,6 +92,7 @@ export class VisitsService {
         [input.hostUserId, tenantId, input.branchId, tenantId, input.hostEmployeeId],
       );
       if (!host.length) throw new ForbiddenException('Host employee ID does not match an active host at this branch');
+      const assignedApprover = input.assignedApproverId;
       const response = (visit: Visit) => ({
         visit, qrToken: signPass(visit.id, visit.scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName,
       });
@@ -104,6 +105,14 @@ export class VisitsService {
           return { result: response(visit), replay: true };
         }
       }
+      if (assignedApprover) {
+        const [eligible] = await em.query(`SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id
+          JOIN roles r ON r.id=ur.role_id WHERE u.id=? AND u.tenant_id=? AND u.is_active
+          AND u.must_change_password=FALSE AND ur.branch_id=? AND r.code='APPROVER' FOR SHARE`,
+        [assignedApprover, tenantId, input.branchId]);
+        if (input.source !== 'PRE_REG' || assignedApprover === input.hostUserId || !eligible)
+          throw new UnprocessableEntityException('Choose an active approver assigned to this branch');
+      }
       const visitor = await this.resolveVisitor(tenantId, input.visitor, em);
       const screen = await this.screening.screen(tenantId, visitor);
       if (screen.matchType === 'BLACKLIST') throw new ConflictException({ code: 'VISITOR_BLACKLISTED', message: screen.detail });
@@ -114,7 +123,8 @@ export class VisitsService {
         meetingDetails: input.meeting, declaredGadgets: gadgets, source: input.source ?? 'WALK_IN',
         scheduledStart, scheduledEnd,
         submittedVisitor: { ...input.visitor }, visitorDivision: input.visitor.division ?? visitor.division,
-        status: 'PENDING_APPROVAL', approvalPolicy: input.source !== 'PRE_REG' && input.approvalPolicy !== 'HOST_THEN_APPROVER'
+        status: 'PENDING_APPROVAL', approvalPolicy: assignedApprover && input.approvalPolicy !== 'APPROVER_ONLY'
+          ? 'HOST_THEN_APPROVER' : input.source !== 'PRE_REG' && input.approvalPolicy !== 'HOST_THEN_APPROVER'
           ? 'APPROVER_ONLY' : gadgets.length && !['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(input.approvalPolicy ?? '')
           ? 'APPROVER_ONLY' : input.approvalPolicy ?? 'HOST_ONLY',
         vehicleNo: input.vehicleNo, companions: input.companions,
@@ -128,7 +138,7 @@ export class VisitsService {
       }
 
       // Resolve approval plan; AUTO rules can approve immediately.
-      const plan = await this.approvalPlan.build(visit, visitor, screen, em);
+      const plan = await this.approvalPlan.build(visit, visitor, screen, em, assignedApprover, Boolean(assignedApprover && input.approvalPolicy === 'HOST_ONLY'));
       // HOST_ONLY: host creating the visit implicitly approves it → INVITED.
       // HOST_THEN_APPROVER / APPROVER_ONLY: needs an explicit decision → PENDING_APPROVAL.
       // AUTO: rule fired → APPROVED.

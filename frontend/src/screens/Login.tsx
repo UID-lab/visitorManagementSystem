@@ -1,3 +1,4 @@
+import { defaultHero, useBranding } from '../lib/branding';
 import { startSession } from '../lib/session';
 import axios from 'axios';
 import { FormEvent, useState } from 'react';
@@ -9,6 +10,7 @@ import { ThemeToggle } from '../ui/Theme';
 import { Brand, Callout } from '../ui/components';
 
 export function Login() {
+  const { settings } = useBranding();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [recovery, setRecovery] = useState(false);
@@ -47,8 +49,9 @@ export function Login() {
   return (
     <main className="sign-in">
       <div className="sign-in-art aviation-art">
+        <img className="aviation-media" src={settings.hero || defaultHero} alt="" style={{ objectPosition: settings.position }} />
         <Brand />
-        <p>Visitor operations</p>
+        <p>{settings.headline}</p>
       </div>
       <div className="sign-in-main">
         <ThemeToggle />

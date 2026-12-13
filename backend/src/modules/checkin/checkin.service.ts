@@ -69,7 +69,7 @@ export class CheckinService {
               v.checked_out_at AS checkedOutAt, v.visitor_division AS division, u.full_name AS host
        FROM visits v JOIN users u ON u.id=v.host_user_id
        WHERE v.visitor_id=? AND v.tenant_id=? AND v.branch_id=? AND v.id<>?
-       ORDER BY v.created_at ASC, v.id ASC LIMIT 50`,
+       ORDER BY v.created_at DESC, v.id DESC LIMIT 50`,
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
     return { visitId: record.visitId, status: record.status, evidenceCount: Number(record.evidenceCount),
