@@ -148,7 +148,7 @@ export function Home() {
     <>
       <section className="home-hero aviation-art">
         <div className="hero-content">
-          <h1 aria-label="Hatsoff Visitor Management">Visitor<br className="hero-break" /> management</h1>
+          <h1 aria-label="HATSOFF Visitor Management">Visitor<br className="hero-break" /> management</h1>
           <p>Register guests, manage gate access, and see who’s on site from one workspace.</p>
           {first && <Link className="button button--hero" to={first.to}>
             {first.label} <ArrowRightOutlined aria-hidden="true" />

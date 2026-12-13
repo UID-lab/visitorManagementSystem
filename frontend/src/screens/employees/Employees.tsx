@@ -46,6 +46,17 @@ export function Employees() {
     enabled: Boolean(data),
     queryFn: () => api.get<Directory>('/employees', { params }).then(response => response.data),
   });
+  const [resetTarget, setResetTarget] = useState<{ id: string; name: string }>();
+  const [showResetQueue, setShowResetQueue] = useState(false);
+  const resets = useQuery({
+    queryKey: ['employee-password-resets'], enabled: Boolean(data), refetchInterval: 15_000,
+    queryFn: () => api.get<{ userId: string; fullName: string; email: string; requestedAt: string }[]>('/employees/password-resets').then(response => response.data),
+  });
+  const reset = useMutation({
+    mutationFn: (id: string) => api.post(`/employees/${id}/password-reset`),
+    onSuccess: () => { setResetTarget(undefined); void resets.refetch(); toast('The reset link was sent.', 'success'); },
+    onError: error => toast(axios.isAxiosError(error) ? error.response?.data?.message ?? 'Could not send the reset link.' : 'Could not send the reset link.', 'error'),
+  });
   const branchId = draft.branchId || branches[0]?.id || '';
   const updates = () => {
     void client.invalidateQueries({ queryKey: ['employees'] });
@@ -67,7 +78,7 @@ export function Employees() {
       setEditId('');
       setFormError('');
       setCredential(newCredential);
-      if (newCredential) setFilters(defaultFilters);
+      if (newCredential) setFilters({ ...defaultFilters, search: newCredential.email });
       setPage(1);
       updates();
       toast(newCredential ? 'Employee account created.' : 'Employee updated.', 'success');
@@ -136,6 +147,16 @@ export function Employees() {
         </form>}
       </Panel>
       <Panel title="Employee directory" icon={<TeamOutlined />} actions={result && <span className="status-pill">{result.total} total</span>}>
+        <div className="reset-queue">
+          <button type="button" className="button button--secondary button--small" aria-expanded={showResetQueue}
+            onClick={() => setShowResetQueue(value => !value)}>Reset requests ({resets.data?.length ?? 0})</button>
+          {showResetQueue && (resets.isError ? <p role="alert">Could not load reset requests.</p> :
+            resets.data?.length ? <ul>{resets.data.map(item => <li key={item.userId}>
+              <div><strong>{item.fullName}</strong><small>{item.email}</small></div>
+              <button type="button" className="button button--primary button--small"
+                onClick={() => setResetTarget({ id: item.userId, name: item.fullName })}>Approve reset</button>
+            </li>)}</ul> : <p>No reset requests are waiting.</p>)}
+        </div>
         <div className="report-filters employee-filters">
           <Field id="employee-search" label="Search employees"><input id="employee-search" type="search" maxLength={120} placeholder="Name, email or employee ID"
             value={filters.search} onChange={event => filter('search', event.target.value)} /></Field>
@@ -161,6 +182,10 @@ export function Employees() {
               <td><span className={`ops-pill ${employee.active ? 'ops-pill--success' : 'ops-pill--danger'}`}>{label(employee.role)}</span>
                 <small>{employee.active ? 'Active' : 'Inactive'}</small></td><td>{employee.department ?? '—'}</td>
               <td>{employee.editable ? <div className="employee-actions">
+                {employee.id !== 'user-super' && <button type="button" className="button button--secondary button--small"
+                  onClick={() => setResetTarget({ id: employee.id, name: employee.fullName })}>
+                  {resets.data?.some(item => item.userId === employee.id) ? 'Approve reset' : 'Reset password'}
+                </button>}
                 <button type="button" className="button button--secondary button--small" aria-label={`Edit ${employee.fullName}`}
                   onClick={() => {
                     setMode('single');
@@ -187,6 +212,10 @@ export function Employees() {
         </nav>}
       </Panel>
     </div>
+    {resetTarget && <Modal open title={`Reset password for ${resetTarget.name}?`} okText="Send reset link"
+      confirmLoading={reset.isPending} onOk={() => reset.mutate(resetTarget.id)} onCancel={() => setResetTarget(undefined)}>
+      <p>This sends a one-time link to the employee and ends their existing sessions.</p>
+    </Modal>}
     {remove && <Modal open title="Deactivate employee?" okText="Deactivate" okButtonProps={{ danger: true }}
       confirmLoading={deactivate.isPending} onOk={() => deactivate.mutate(remove.id)} onCancel={() => setRemove(null)}>
       <p>{remove.fullName} will lose access immediately. Existing visits and approval records are kept.</p>

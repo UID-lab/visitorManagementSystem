@@ -29,4 +29,4 @@ export class HttpExceptionFilter implements ExceptionFilter {
 }
 
 const mapStatusToCode = (s: number) =>
-  ({ 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 429: 'RATE_LIMITED' } as Record<number, string>)[s] || 'BAD_REQUEST';
+  ({ 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 410: 'GONE', 422: 'UNPROCESSABLE_ENTITY', 429: 'RATE_LIMITED', 501: 'NOT_IMPLEMENTED', 503: 'SERVICE_UNAVAILABLE' } as Record<number, string>)[s] || 'BAD_REQUEST';

@@ -17,7 +17,7 @@ WITH table_dates AS (
   GROUP BY TABLE_NAME
 ), table_keys AS (
   SELECT TABLE_NAME,
-    GROUP_CONCAT(CONCAT('`', REPLACE(COLUMN_NAME, '`', '``'), '` DESC') ORDER BY ORDINAL_POSITION SEPARATOR ', ') AS order_keys
+    GROUP_CONCAT(CONCAT('`', REPLACE(COLUMN_NAME, '`', '``'), '` ASC') ORDER BY ORDINAL_POSITION SEPARATOR ', ') AS order_keys
   FROM information_schema.KEY_COLUMN_USAGE k
   JOIN table_dates d USING (TABLE_NAME)
   WHERE k.TABLE_SCHEMA = DATABASE() AND k.CONSTRAINT_NAME = 'PRIMARY'
@@ -26,9 +26,9 @@ WITH table_dates AS (
 )
 SELECT t.TABLE_NAME AS table_name,
   CASE WHEN t.TABLE_NAME = 'visit_identity_evidence' THEN
-    'SELECT e.visit_id, e.person_index FROM visit_identity_evidence e JOIN visits v ON v.id=e.visit_id ORDER BY v.created_at DESC, v.id DESC, e.person_index LIMIT 100;'
+    'SELECT e.visit_id, e.person_index FROM visit_identity_evidence e JOIN visits v ON v.id=e.visit_id ORDER BY v.created_at ASC, v.id ASC, e.person_index LIMIT 100;'
   ELSE CONCAT('SELECT * FROM `', REPLACE(t.TABLE_NAME, '`', '``'), '` ORDER BY ',
-    CONCAT_WS(', ', CONCAT('`', t.order_column, '` DESC'), k.order_keys), ' LIMIT 100;') END AS browse_sql
+    CONCAT_WS(', ', CONCAT('`', t.order_column, '` ASC'), k.order_keys), ' LIMIT 100;') END AS browse_sql
 FROM table_dates t
 JOIN table_keys k ON k.TABLE_NAME = t.TABLE_NAME
 ORDER BY t.TABLE_NAME;

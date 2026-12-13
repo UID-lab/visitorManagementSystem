@@ -1,7 +1,7 @@
 # Snapshot of the API served by /docs-json. The live document supplies current example dates.
 openapi: 3.0.3
 info:
-  title: Hatsoff Visitor Management API
+  title: HATSOFF Visitor Management API
   description: 'Branch-scoped visitor registration, approval, gate operations, and reporting.
 
 
@@ -303,7 +303,6 @@ components:
                 nullable: true
               role:
                 type: string
-                nullable: true
                 enum:
                 - HOST
                 - APPROVER
@@ -311,6 +310,7 @@ components:
                 - RECEPTION
                 - BRANCH_ADMIN
                 - SUPER_ADMIN
+                nullable: true
               branchId:
                 type: string
                 nullable: true
@@ -362,6 +362,7 @@ components:
       required:
       - fullName
       - phone
+      - email
     Companion:
       type: object
       properties:
@@ -375,8 +376,12 @@ components:
         nationality:
           type: string
           description: Two-letter region code.
+        email:
+          type: string
+          format: email
       required:
       - fullName
+      - email
     Meeting:
       type: object
       properties:
@@ -463,8 +468,8 @@ components:
             - face
             - governmentId
           maxItems: 50
-          description: Required for walk-ins. One object per person in roster order,
-            lead first. Omit for pre-registered visits.
+          description: Required for walk-ins. One object per person in roster order, lead first. Omit for pre-registered
+            visits.
         meeting:
           $ref: '#/components/schemas/Meeting'
         gadgets:
@@ -715,6 +720,9 @@ components:
               phone:
                 type: string
                 nullable: true
+              email:
+                type: string
+                nullable: true
               nationality:
                 type: string
                 nullable: true
@@ -747,8 +755,7 @@ components:
                 items:
                   $ref: '#/components/schemas/Companion'
                 maxItems: 49
-                description: Additional group members. The primary visitor is the
-                  lead.
+                description: Additional group members. The primary visitor is the lead.
                 nullable: true
               meeting:
                 type: object
@@ -771,6 +778,7 @@ components:
             - status
             - company
             - phone
+            - email
             - nationality
             - host
             - division
@@ -1535,6 +1543,254 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/auth/password-reset/request:
+    post:
+      tags:
+      - Auth
+      summary: Request an administrator-reviewed reset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+              required:
+              - email
+            example:
+              email: employee@example.test
+      description: Returns the same confirmation whether or not an eligible account matches.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                - message
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/auth/password-reset/complete:
+    post:
+      tags:
+      - Auth
+      summary: Set a new password with a one-time token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 43
+                  maxLength: 43
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 128
+                  writeOnly: true
+              required:
+              - token
+              - password
+            example: {}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - COMPLETED
+                required:
+                - status
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/employees/password-resets:
+    get:
+      tags:
+      - Employees
+      summary: List pending reset requests in administrator scope
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: string
+                    email:
+                      type: string
+                    fullName:
+                      type: string
+                    requestedAt:
+                      type: string
+                      format: date-time
+                  required:
+                  - userId
+                  - email
+                  - fullName
+                  - requestedAt
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/employees/{id}/password-reset:
+    post:
+      tags:
+      - Employees
+      summary: Send a single-use reset link
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        example: employee-id
+      description: Requires employee.manage and tenant or branch authorization. The mail relay must permit the approving
+        administrator sender.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ISSUED
+                required:
+                - status
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+        '503':
+          description: A required service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SERVICE_UNAVAILABLE
+                message: A required service is unavailable
   /v1/employees:
     get:
       tags:
@@ -1630,7 +1886,9 @@ paths:
       tags:
       - Employees
       summary: Create an employee or administrator
-      description: Commits the account before attempting SMTP. welcomeEmailSent shows whether the mail server accepted the message.
+      description: Creates the account before attempting SMTP. welcomeEmailSent reports whether the configured mail server
+        accepted the message. Branch Admins create non-admin employees in their branches. Super Admins may create administrator
+        accounts.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1725,8 +1983,8 @@ paths:
       tags:
       - Employees
       summary: Import a branch roster as Hosts
-      description: Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON
-        fields. All rows are written atomically as HOST accounts.
+      description: Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON fields.
+        All rows are written atomically as HOST accounts.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -1976,10 +2234,9 @@ paths:
       tags:
       - Visits
       summary: Register a pre-booked visit or walk-in
-      description: Requires visit.create and the matching visit.pre_register or visit.walk_in
-        permission. The employee ID must match the selected host. Walk-ins and visits
-        with declared gadgets require branch approval. A walk-in also requires a face
-        photo and government ID image for every visitor in the booking.
+      description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee
+        ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in
+        also requires a face photo and government ID image for every visitor in the booking.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -2010,12 +2267,13 @@ paths:
               gadgets:
               - name: Laptop
                 serialNumber: EX-1234
-              scheduledStart: '2026-12-11T01:00:00.000Z'
-              scheduledEnd: '2026-12-11T02:00:00.000Z'
+              scheduledStart: '2026-12-13T09:06:27.744Z'
+              scheduledEnd: '2026-12-13T10:06:27.744Z'
               approvalPolicy: HOST_THEN_APPROVER
               vehicleNo: KA 01 AB 1234
               companions:
               - fullName: Sample Companion
+                email: companion@example.test
                 phone: '+919000000112'
       responses:
         '201':
@@ -2043,16 +2301,14 @@ paths:
                 code: UNAUTHENTICATED
                 message: Missing or invalid bearer token
         '403':
-          description: Permission, branch scope, host identity, or visit status denied
-            the action
+          description: Permission, branch scope, host identity, or visit status denied the action
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 code: FORBIDDEN
-                message: Permission, branch scope, host identity, or visit status
-                  denied the action
+                message: Permission, branch scope, host identity, or visit status denied the action
         '409':
           description: The visit or approval step is in a conflicting state
           content:
@@ -2084,9 +2340,8 @@ paths:
     get:
       tags:
       - Visits
-      summary: List branch visits newest first
-      description: Requires visitor.directory for the selected branch. Results and
-        summary counts use the same filters.
+      summary: List branch visits oldest first
+      description: Requires visitor.directory for the selected branch. Results and summary counts use the same filters.
       parameters:
       - name: branchId
         in: query
@@ -2147,16 +2402,14 @@ paths:
                 code: UNAUTHENTICATED
                 message: Missing or invalid bearer token
         '403':
-          description: Permission, branch scope, host identity, or visit status denied
-            the action
+          description: Permission, branch scope, host identity, or visit status denied the action
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 code: FORBIDDEN
-                message: Permission, branch scope, host identity, or visit status
-                  denied the action
+                message: Permission, branch scope, host identity, or visit status denied the action
         '429':
           description: Too many requests
           content:
@@ -2171,8 +2424,8 @@ paths:
       tags:
       - Visits
       summary: Read an authorized visitor identity image
-      description: Available to branch directory staff and the current assigned reviewer.
-        Lead index is 0. Successful reads are audited and responses are not cached.
+      description: Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful
+        reads are audited and responses are not cached.
       parameters:
       - name: id
         in: path
@@ -2223,16 +2476,14 @@ paths:
                 code: UNAUTHENTICATED
                 message: Missing or invalid bearer token
         '403':
-          description: Permission, branch scope, host identity, or visit status denied
-            the action
+          description: Permission, branch scope, host identity, or visit status denied the action
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 code: FORBIDDEN
-                message: Permission, branch scope, host identity, or visit status
-                  denied the action
+                message: Permission, branch scope, host identity, or visit status denied the action
         '404':
           description: Resource not found
           content:
@@ -2256,9 +2507,8 @@ paths:
       tags:
       - Approvals
       summary: List recorded approval decisions
-      description: Requires visit.approve in the branch. Hosts and approvers see their own decisions, while
-        administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and
-        limited to 93 days.
+      description: Requires visit.approve in the branch. Hosts and approvers see their own decisions, while administrators
+        can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and limited to 93 days.
       parameters:
       - name: branchId
         in: query
@@ -2354,8 +2604,8 @@ paths:
         schema:
           type: string
         example: branch-blr
-      description: Requires visit.approve. Unresolved earlier steps block later steps. Ordered by the most
-        recent registration or reminder.
+      description: Requires visit.approve. Unresolved earlier steps block later steps. Reminded requests are prioritized.
+        Other requests are ordered oldest first.
       responses:
         '200':
           description: Successful response
@@ -2418,8 +2668,8 @@ paths:
         schema:
           type: string
         description: Optional. Reuse only when retrying the identical write.
-      description: Requires checkin.execute for the visit branch. Queues email for the assigned person or active
-        reviewers in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.
+      description: Requires checkin.execute for the visit branch. Queues email for the assigned person or active reviewers
+        in the assigned branch role. One reminder per step per minute. A 202 confirms queue acceptance.
       responses:
         '202':
           description: Successful response
@@ -2520,8 +2770,8 @@ paths:
             example:
               decision: APPROVED
               gadgetsReviewed: true
-      description: Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget
-        review when approving declared gadgets.
+      description: Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review
+        when approving declared gadgets.
       responses:
         '200':
           description: Successful response
@@ -3000,8 +3250,7 @@ paths:
       tags:
       - Check-in
       summary: List today’s recent branch departures
-      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, most
-        recent first.
+      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, oldest first.
       parameters:
       - name: branchId
         in: path
@@ -3136,14 +3385,14 @@ paths:
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: to
         in: query
         required: true
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: division
         in: query
         required: false
@@ -3151,8 +3400,7 @@ paths:
           type: string
           maxLength: 120
         example: Flight Test
-      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span
-        of 93 days.
+      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.
       responses:
         '200':
           description: Successful response
@@ -3223,14 +3471,14 @@ paths:
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: to
         in: query
         required: true
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: division
         in: query
         required: false
@@ -3238,8 +3486,7 @@ paths:
           type: string
           maxLength: 120
         example: Flight Test
-      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span
-        of 93 days.
+      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.
       responses:
         '200':
           description: Report attachment
@@ -3311,14 +3558,14 @@ paths:
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: to
         in: query
         required: true
         schema:
           type: string
           format: date
-        example: '2026-12-09'
+        example: '2026-12-13'
       - name: division
         in: query
         required: false
@@ -3326,8 +3573,7 @@ paths:
           type: string
           maxLength: 120
         example: Flight Test
-      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span
-        of 93 days.
+      description: Requires report.read. Dates are inclusive in the reporting timezone, with a maximum span of 93 days.
       responses:
         '200':
           description: Report attachment

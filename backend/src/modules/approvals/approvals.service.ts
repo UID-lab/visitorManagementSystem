@@ -32,7 +32,7 @@ export class ApprovalsService {
        LEFT JOIN departments d ON d.id=u.department_id AND d.branch_id=v.branch_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='PENDING_APPROVAL' AND s.status='PENDING'
          AND NOT (${priorUnresolved})
-       ORDER BY GREATEST(v.created_at, COALESCE(s.reminded_at, v.created_at)) DESC, v.id DESC, s.id`, [user.tenantId, branchId],
+       ORDER BY (s.reminded_at IS NOT NULL) DESC, s.reminded_at DESC, v.created_at ASC, v.id ASC, s.seq ASC, s.id ASC`, [user.tenantId, branchId],
     );
     return steps.filter(step => isAssignee(step, user)).slice(0, 50).map(({ tenant_id, branch_id, source, approver_user_id, approver_role, ...details }) => {
       const gadgets = typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets;
@@ -73,7 +73,7 @@ export class ApprovalsService {
       COALESCE(actor.full_name, assignee.full_name) AS reviewer, vi.full_name AS visitor, vi.company,
       h.full_name AS host, v.visitor_division AS division, v.no_of_persons AS persons, v.vehicle_no AS vehicleNo,
       v.declared_gadgets AS gadgets ${scope} ${status ? 'AND s.status=?' : ''}
-      ORDER BY s.decided_at DESC, s.id DESC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
+      ORDER BY s.decided_at ASC, s.id ASC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
     return { page, pageSize: limit, total: Number(totals.total), approved: Number(totals.approved), rejected: Number(totals.rejected),
       rows: rows.map((row: { gadgets: string | unknown[] | null }) => ({ ...row,
         gadgets: typeof row.gadgets === 'string' ? JSON.parse(row.gadgets) : row.gadgets ?? [] })) };

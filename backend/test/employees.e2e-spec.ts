@@ -106,10 +106,10 @@ describe('Employee directory (HTTP integration)', () => {
     await importRows('branch-nsk', [first]).expect(403);
     await importRows('branch-blr', [{ ...first, role: 'SUPER_ADMIN' }]).expect(400);
     await importRows('branch-blr', [first, second]).expect(201, { created: 2 });
-    const latest = await list(branchToken, { role: 'HOST' }).expect(200);
+    const latest = await list(branchToken, { role: 'HOST', search: suffix }).expect(200);
     expect(latest.body.rows.slice(0, 2)).toEqual([
-      expect.objectContaining({ email: second.email, role: 'HOST' }),
       expect.objectContaining({ email: first.email, role: 'HOST' }),
+      expect.objectContaining({ email: second.email, role: 'HOST' }),
     ]);
     const rollback = row('rollback');
     await importRows('branch-blr', [rollback, first]).expect(409);

@@ -33,8 +33,8 @@ export class AuditService {
     // Keyset pagination on (entity_kind, entity_id, created_at, id) → ix_audit_entity_created_id
     return this.ds.query(
       `SELECT * FROM audit_log WHERE entity_kind=? AND entity_id=?
-       ${cursor ? 'AND (created_at, id) < (SELECT created_at, id FROM audit_log WHERE id=?)' : ''}
-       ORDER BY created_at DESC, id DESC LIMIT ?`,
+       ${cursor ? 'AND (created_at, id) > (SELECT created_at, id FROM audit_log WHERE id=?)' : ''}
+       ORDER BY created_at ASC, id ASC LIMIT ?`,
       [entityKind, entityId, cursor, limit],
     );
   }

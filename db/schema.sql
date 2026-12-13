@@ -68,6 +68,7 @@ CREATE TABLE users (
   employee_code      VARCHAR(32)  NULL,
   department_id      CHAR(36)     NULL,
   auth_version       INT UNSIGNED NOT NULL DEFAULT 0,
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   is_active          BOOLEAN      NOT NULL DEFAULT TRUE,
   sso_subject        VARCHAR(255) NULL,              -- IdP unique id (SAML NameID / OIDC sub)
   mfa_enabled        BOOLEAN      NOT NULL DEFAULT FALSE,
@@ -80,6 +81,7 @@ CREATE TABLE users (
   UNIQUE KEY uq_tenant_employee_code (tenant_id, employee_code),
   CONSTRAINT fk_user_department FOREIGN KEY (department_id) REFERENCES departments(id),
   KEY ix_sso (sso_subject),
+  KEY ix_users_login_email (email, is_active, id),
   KEY ix_user_tenant_created (tenant_id, created_at DESC, id DESC),
   KEY ix_active_name (is_active, full_name)
 ) ENGINE=InnoDB;
@@ -136,6 +138,7 @@ CREATE TABLE visitors (
   full_name     VARCHAR(120) NOT NULL,
   phone         VARCHAR(20)  NULL,
   email         VARCHAR(255) NULL,
+  legacy_email_missing BOOLEAN NOT NULL DEFAULT FALSE,
   company       VARCHAR(120) NULL,
   id_type       ENUM('AADHAAR','PAN','PASSPORT','DL','OTHER') NULL,
   id_last4      CHAR(4)      NULL,             -- only last 4 stored for re-ID
@@ -152,7 +155,8 @@ CREATE TABLE visitors (
   UNIQUE KEY uq_tenant_identity (tenant_id, identity_hash),  -- repeat-visitor lookup
   KEY ix_visitor_tenant_created (tenant_id, created_at DESC, id DESC),
   KEY ix_blacklist (tenant_id, is_blacklisted),
-  KEY ix_name (full_name)
+  KEY ix_name (full_name),
+  CONSTRAINT chk_visitor_email_required CHECK (legacy_email_missing OR (email IS NOT NULL AND TRIM(email)<>''))
 ) ENGINE=InnoDB;
 
 -- One row per planned or actual visit
@@ -198,6 +202,16 @@ CREATE TABLE visits (
   CONSTRAINT fk_visit_branch FOREIGN KEY (branch_id) REFERENCES branches(id),
   CONSTRAINT fk_visit_visitor FOREIGN KEY (visitor_id) REFERENCES visitors(id),
   CONSTRAINT fk_visit_host FOREIGN KEY (host_user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE password_reset_requests (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL UNIQUE,
+  status ENUM('PENDING_ADMIN_REVIEW','ISSUED','COMPLETED') NOT NULL,
+  token_hash CHAR(64) NULL UNIQUE,
+  expires_at DATETIME(6) NULL,
+  requested_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE visit_create_requests (

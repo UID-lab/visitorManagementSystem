@@ -81,8 +81,8 @@ const schemas: Record<string, SchemaObject> = {
     branchId: nullable(str), branchName: nullable(str), active: bool, editable: bool,
   })) }),
   Visitor: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code, e.g. IN or GB.' },
-    email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone']),
-  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code.' } }, ['fullName']),
+    email: { ...str, format: 'email' }, company: { ...str, maxLength: 120 }, division: { ...str, maxLength: 120 } }, ['fullName', 'phone', 'email']),
+  Companion: obj({ fullName: { ...str, minLength: 2, maxLength: 120 }, phone: { ...str, pattern: '^\\+[1-9][0-9]{6,14}$' }, nationality: { ...str, description: 'Two-letter region code.' }, email: { ...str, format: 'email' } }, ['fullName', 'email']),
   Meeting: obj({ category, subject: { ...str, minLength: 2, maxLength: 120 },
     agenda: { ...str, minLength: 2, maxLength: 1000 }, location: { ...str, maxLength: 120 } }, ['category', 'subject', 'agenda']),
   Gadget: obj({ name: { ...str, maxLength: 120 }, serialNumber: { ...str, maxLength: 80 },
@@ -103,7 +103,7 @@ const schemas: Record<string, SchemaObject> = {
   })) }),
   VisitorDirectory: obj({ total: int, page: int, pageSize: int, inside: int, approved: int, invited: int,
     rows: arr(obj({ id: str, visitor: str, source: enums('PRE_REG', 'WALK_IN'), status: state, company: nullable(str),
-      phone: nullable(str), nationality: nullable(str), host: str, division: nullable(str), badgeNo: nullable(str),
+      phone: nullable(str), email: nullable(str), nationality: nullable(str), host: str, division: nullable(str), badgeNo: nullable(str),
       starts: date, checkedInAt: nullable(date), checkedOutAt: nullable(date), vehicleNo: nullable(vehicleNo),
       companions: nullable(companions), meeting: nullable({ type: 'object' }), gadgetCount: nullable(int), gadgetNames: arr(str), evidenceCount: int })) }),
   ApprovalStep: obj({ ...booking, remindedAt: nullable(date), id: str, visitId: str, visitor: str, host: str, category,
@@ -134,7 +134,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
     parameter('to', 'query', visitEnd.slice(0, 10), true, { ...str, format: 'date' }), division];
   const tokenInput = body(obj({ refreshToken: str }), { refreshToken: 'paste-refresh-token' });
   const pass = 'paste-signed-qr-token';
-  const metadata = new DocumentBuilder().setTitle('Hatsoff Visitor Management API').setVersion('1.0.0')
+  const metadata = new DocumentBuilder().setTitle('HATSOFF Visitor Management API').setVersion('1.0.0')
     .setDescription([
       'Branch-scoped visitor registration, approval, gate operations, and reporting.',
       '### Local walkthrough',
@@ -163,6 +163,20 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       '/v1/auth/refresh': { post: operation('Auth', 'Rotate a refresh token', 201, 'Session', { security: [], requestBody: tokenInput }, [400, 401, 429]) },
       '/v1/auth/logout': { post: operation('Auth', 'Revoke a refresh token', 201, undefined, { requestBody: tokenInput }) },
       '/v1/auth/me': { get: operation('Auth', 'Read workspace permissions, branches, gates and hosts', 200, 'Workspace') },
+      '/v1/auth/password-reset/request': { post: operation('Auth', 'Request an administrator-reviewed reset', 202, obj({ message: str }), {
+        security: [], requestBody: body(obj({ email: { ...str, format: 'email' } }), { email: 'employee@example.test' }),
+        description: 'Returns the same confirmation whether or not an eligible account matches.',
+      }, [400, 429]) },
+      '/v1/auth/password-reset/complete': { post: operation('Auth', 'Set a new password with a one-time token', 200, obj({ status: enums('COMPLETED') }), {
+        security: [], requestBody: body(obj({ token: { ...str, minLength: 43, maxLength: 43 },
+          password: { ...str, format: 'password', minLength: 12, maxLength: 128, writeOnly: true } }), {}),
+      }, [400, 409, 429]) },
+      '/v1/employees/password-resets': { get: operation('Employees', 'List pending reset requests in administrator scope', 200,
+        arr(obj({ userId: str, email: str, fullName: str, requestedAt: date }))) },
+      '/v1/employees/{id}/password-reset': { post: operation('Employees', 'Send a single-use reset link', 200, obj({ status: enums('ISSUED') }), {
+        parameters: [parameter('id', 'path', 'employee-id')],
+        description: 'Requires employee.manage and tenant or branch authorization. The mail relay must permit the approving administrator sender.',
+      }, [401, 403, 429, 503]) },
       '/v1/employees': {
         get: operation('Employees', 'List scoped employees', 200, 'EmployeeDirectory', {
           description: 'Requires employee.manage. Results default to active accounts, six assignments per page.',
@@ -201,10 +215,10 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           meeting: { category: 'MEETING', subject: 'Safety briefing', agenda: 'Review entry and equipment requirements', location: 'Hangar 2' },
           gadgets: [{ name: 'Laptop', serialNumber: 'EX-1234' }], scheduledStart: visitStart, scheduledEnd: visitEnd,
           approvalPolicy: 'HOST_THEN_APPROVER', vehicleNo: 'KA 01 AB 1234',
-          companions: [{ fullName: 'Sample Companion', phone: '+919000000112' }],
+          companions: [{ fullName: 'Sample Companion', email: 'companion@example.test', phone: '+919000000112' }],
         }),
       }, [400, 401, 403, 409, 422, 429]) },
-      '/v1/visits/directory': { get: operation('Visits', 'List branch visits newest first', 200, 'VisitorDirectory', {
+      '/v1/visits/directory': { get: operation('Visits', 'List branch visits oldest first', 200, 'VisitorDirectory', {
         description: 'Requires visitor.directory for the selected branch. Results and summary counts use the same filters.',
         parameters: [parameter('branchId', 'query', 'branch-blr'), parameter('search', 'query', 'Sample visitor', false),
           parameter('page', 'query', '1', false), parameter('status', 'query', 'CHECKED_IN', false, state)],
@@ -223,7 +237,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       }) },
       '/v1/approvals/pending': { get: operation('Approvals', 'List actionable approvals for a branch', 200, arr(ref('ApprovalStep')), {
         parameters: [{ ...branch, in: 'query' }],
-        description: 'Requires visit.approve. Unresolved earlier steps block later steps. Ordered by the most recent registration or reminder.',
+        description: 'Requires visit.approve. Unresolved earlier steps block later steps. Reminded requests are prioritized. Other requests are ordered oldest first.',
       }) },
       '/v1/approvals/visits/{visitId}/remind': { post: operation('Approvals', 'Queue a reminder for the current visit reviewer', 202, 'ApprovalReminder', {
         parameters: [parameter('visitId', 'path', 'paste-visit-id'), idempotency],
@@ -254,7 +268,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         requestBody: body(obj({ accounted: bool }, ['accounted']), { accounted: true }),
       }, [400, 401, 403, 409, 429]) },
       '/v1/checkin/emergency/{branchId}/departures': { get: operation('Check-in', 'List today’s recent branch departures', 200, arr(ref('Departure')), {
-        description: 'Requires presence.read. Up to 50 checkouts for the current India Standard Time day, most recent first.', parameters: [branch],
+        description: 'Requires presence.read. Up to 50 checkouts for the current India Standard Time day, oldest first.', parameters: [branch],
       }) },
       '/v1/checkin/emergency/{branchId}/presence': { get: operation('Check-in', 'List current branch presence', 200, arr(ref('Presence')), { parameters: [branch, division] }) },
       '/v1/reports/branches/{branchId}/activity': { get: activity('Read branch activity') },

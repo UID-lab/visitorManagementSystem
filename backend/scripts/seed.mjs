@@ -180,7 +180,7 @@ const visitors = [
 ];
 for (const [id, ih, name, phone, email, company] of visitors)
   await insertFixture(`INSERT INTO visitors (id, tenant_id, identity_hash, full_name, phone, email, company, consent_at)
-    VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id`, [id, T, ih, name, phone, email, company, now()]);
+    VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id`, [id, T, ih, name, phone, email ?? `${id}@example.test`, company, now()]);
 
 // ---------- visits in 5 states ----------
 const V = (id, vis, host, status, src, startH, endH, policy) =>

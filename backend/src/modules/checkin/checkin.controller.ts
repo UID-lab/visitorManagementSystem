@@ -1,12 +1,22 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Length } from 'class-validator';
 import { Request } from 'express';
 import { AuthedUser } from '../../common/auth.types';
 import { CheckinService } from './checkin.service';
 import { RequirePermissions } from '../../common/guards/permissions.guard';
 
 class MusterInput { @IsBoolean() accounted!: boolean; }
+
+class PassInput { @IsString() @Length(1, 2048) qrToken!: string; }
+class QrEntryInput extends PassInput {
+  @IsString() @Length(1, 36) gateId!: string;
+  @IsOptional() @IsString() @Length(1, 32) pin?: string;
+}
+class ManualEntryInput {
+  @IsString() @Length(1, 36) visitId!: string;
+  @IsString() @Length(1, 36) gateId!: string;
+}
 
 @ApiTags('CheckIn')
 @ApiBearerAuth()
@@ -17,21 +27,21 @@ export class CheckinController {
   @Post('qr/review')
   @HttpCode(200)
   @RequirePermissions('checkin.execute')
-  review(@Req() req: Request & { user: AuthedUser }, @Body('qrToken') token: string) {
-    return this.checkin.review(token, req.user);
+  review(@Req() req: Request & { user: AuthedUser }, @Body() input: PassInput) {
+    return this.checkin.review(input.qrToken, req.user);
   }
 
   @Post('qr')
   @HttpCode(200)
   @RequirePermissions('checkin.execute')
-  checkInQr(@Req() req: Request & { user: AuthedUser }, @Body() b: { qrToken: string; gateId: string; pin?: string }) {
+  checkInQr(@Req() req: Request & { user: AuthedUser }, @Body() b: QrEntryInput) {
     return this.checkin.checkInByQr(b.qrToken, b.gateId, b.pin, req.user);
   }
 
   @Post('manual')
   @HttpCode(200)
   @RequirePermissions('checkin.execute')
-  manual(@Req() req: Request & { user: AuthedUser }, @Body() b: { visitId: string; gateId: string }) {
+  manual(@Req() req: Request & { user: AuthedUser }, @Body() b: ManualEntryInput) {
     return this.checkin.performCheckIn(b.visitId, b.gateId, undefined, req.user);
   }
 

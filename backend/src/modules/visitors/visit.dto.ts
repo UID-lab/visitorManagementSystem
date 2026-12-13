@@ -11,7 +11,7 @@ export class VisitorInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
   @Transform(trim) @Matches(e164) phone!: string;
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
-  @IsOptional() @Transform(trim) @IsEmail() @MaxLength(255) email?: string;
+  @Transform(trim) @IsEmail() @MaxLength(255) email!: string;
   @IsOptional() @Transform(trim) @IsString() @MaxLength(120) company?: string;
   @IsOptional() @Transform(trim) @IsString() @Length(1, 120) division?: string;
 }
@@ -39,6 +39,7 @@ export class CompanionInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
   @IsOptional() @Transform(trim) @Matches(e164) phone?: string;
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
+  @Transform(trim) @IsEmail() @MaxLength(255) email!: string;
 }
 
 export class CreateVisitInput {

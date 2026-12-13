@@ -43,9 +43,9 @@ All seed accounts use `Dev@12345`. Open normal tabs directly at the same app’s
 
 ## 4. Verify list order
 
-New registrations and employees appear first, with ID tie-breakers when times match. The approval queue sorts by the latest registration or reminder. Entry, checkout, and audit lists use their own event times. Reference lists such as branches and host choices sort alphabetically with a stable tie-breaker.
+New registrations and employees appear after earlier records, with ID tie-breakers when times match. The approval queue sorts by the latest registration or reminder. Entry, checkout, and audit lists use their own event times. Reference lists such as branches and host choices sort alphabetically with a stable tie-breaker.
 
-In DBeaver connect to the MySQL port printed by startup. Run [browse-in-order.sql](../db/browse-in-order.sql) with `hal_vms` selected, then run the generated SQL for the table you want. Tables with creation or event timestamps show newest rows first. Lookup and link tables without a historical timestamp use primary-key order. MySQL only promises order when a query includes `ORDER BY`. Indexes make the known access paths faster. Old rows with no recorded timestamp cannot be sorted by historical insertion time.
+In DBeaver connect to the MySQL port printed by startup. Run [browse-in-order.sql](../db/browse-in-order.sql) with `hal_vms` selected, then run the generated SQL for the table you want. Tables with creation or event timestamps show oldest rows first. Lookup and link tables without a historical timestamp use primary-key order. MySQL only promises order when a query includes `ORDER BY`. Indexes make the known access paths faster. Old rows with no recorded timestamp cannot be sorted by historical insertion time.
 
 ## Workflow
 

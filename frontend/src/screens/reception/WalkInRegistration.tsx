@@ -16,6 +16,7 @@ import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { useVisitSubmission } from '../../lib/visitSubmission';
 
 const schema = z.object({
+  email: z.string().trim().email().max(255),
   fullName: z.string().min(2),
   phone: z.string(),
   nationality: z.string(),
@@ -53,9 +54,9 @@ export function WalkInRegistration() {
   };
   const registration = useMutation({
     meta: { successToast: 'Walk-in registered.', errorToast: 'Could not register this walk-in.' },
-    mutationFn: ({ fullName, phone, nationality, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
+    mutationFn: ({ fullName, phone, email, nationality, company, division, purpose, ...visit }: z.infer<typeof schema>) =>
       submitVisit({
-        ...visit, ...booking.payload(), identityEvidence: evidence, ...entryPayload(assignedEntry, purpose), visitor: { fullName, phone: toVisitorPhone(phone, nationality), nationality, company, division: division || undefined }, source: 'WALK_IN',
+        ...visit, ...booking.payload(), identityEvidence: evidence, ...entryPayload(assignedEntry, purpose), visitor: { fullName, email, phone: toVisitorPhone(phone, nationality), nationality, company, division: division || undefined }, source: 'WALK_IN',
       }, true),
     onSuccess: () => refreshVisitLists(client),
     onSettled: () => setReview(null),
@@ -74,13 +75,14 @@ export function WalkInRegistration() {
       <form className="form-stack booking-layout" aria-busy={registration.isPending} onSubmit={form.handleSubmit(startReview)}>
         <BookingPanel booking={booking} companionDetails={identity}>
           <LocalDictation label="Group lead input mode" targets={[
-            { label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
-            { label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
-            { label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
-            { label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
-            { label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
-            { label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
-            { label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
+            { id: 'walk-in-name', label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
+            { id: 'walk-in-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
+            { id: 'walk-in-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
+            { id: 'walk-in-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
+            { id: 'walk-in-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+            { id: 'entry-subject', label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
+            { id: 'entry-agenda', label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
+            { id: 'entry-location', label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
           ]} />
           <div className="form-grid">
             <Field id="walk-in-name" label="Visitor name" error={errors.fullName?.message}>
@@ -90,6 +92,9 @@ export function WalkInRegistration() {
               setNationality={value => form.setValue('nationality', value)}
               setPhone={value => form.setValue('phone', value, { shouldValidate: Boolean(errors.phone) })}
               error={errors.phone?.message} />
+            <Field id="walk-in-email" label="Visitor email" error={errors.email?.message}>
+              <input id="walk-in-email" type="email" required maxLength={255} autoComplete="email" {...form.register('email')} />
+            </Field>
             <Field id="walk-in-division" label="Division" error={errors.division?.message}>
               <input id="walk-in-division" placeholder="e.g. Aerostructures" {...fieldError('walk-in-division', errors.division?.message)} {...form.register('division')} />
             </Field>
@@ -129,7 +134,7 @@ export function WalkInRegistration() {
       {review && <ReviewBooking booking={booking.payload()} entry={assignedEntry} pending={registration.isPending}
         onClose={() => { if (!registration.isPending) setReview(null); }} onConfirm={() => registration.mutate(review)}
         summary={[
-          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Company', review.company], ['Division', review.division],
+          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division', review.division],
           ['Identity', `Face photo and government ID for ${evidence.length} ${evidence.length === 1 ? 'visitor' : 'visitors'}`],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name], ['Host', host?.label],
           ['Host employee ID', assignedEntry.hostEmployeeId], ['Arrival', 'Walk-in · valid for four hours'],

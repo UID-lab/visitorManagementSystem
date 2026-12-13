@@ -1,3 +1,4 @@
+import { PasswordRecovery } from './screens/PasswordRecovery';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -33,6 +34,8 @@ export default function App() {
     <ThemeProvider><QueryClientProvider client={qc}>
       <BrowserRouter>
         <Routes>
+          <Route path="/forgot-password" element={<PasswordRecovery />} />
+          <Route path="/set-password" element={<PasswordRecovery completing />} />
           <Route path="/login" element={<Login />} />
           <Route element={<Workspace />}>
             <Route path="/" element={<Home />} />

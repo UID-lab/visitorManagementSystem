@@ -69,7 +69,7 @@ export class CheckinService {
               v.checked_out_at AS checkedOutAt, v.visitor_division AS division, u.full_name AS host
        FROM visits v JOIN users u ON u.id=v.host_user_id
        WHERE v.visitor_id=? AND v.tenant_id=? AND v.branch_id=? AND v.id<>?
-       ORDER BY v.created_at DESC, v.id DESC LIMIT 50`,
+       ORDER BY v.created_at ASC, v.id ASC LIMIT 50`,
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
     return { visitId: record.visitId, status: record.status, evidenceCount: Number(record.evidenceCount),
@@ -159,7 +159,7 @@ export class CheckinService {
               v.no_of_persons AS persons, vi.company
        FROM presence p JOIN branches b ON b.id = p.branch_id JOIN visits v ON v.id=p.visit_id
        JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
-       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since DESC, p.visit_id DESC`,
+       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since ASC, p.visit_id ASC`,
       division ? [branchId, tenantId, division] : [branchId, tenantId],
     );
     return rows.map((row: { accounted: string | number }) => ({ ...row, accounted: Number(row.accounted) }));
@@ -175,7 +175,7 @@ export class CheckinService {
        JOIN users h ON h.id=v.host_user_id AND h.tenant_id=v.tenant_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='CHECKED_OUT'
          AND v.checked_out_at>=? AND v.checked_out_at<?
-       ORDER BY v.checked_out_at DESC, v.id DESC LIMIT 50`,
+       ORDER BY v.checked_out_at ASC, v.id ASC LIMIT 50`,
       [tenantId, branchId, start.toJSDate(), start.plus({ days: 1 }).toJSDate()],
     );
   }
@@ -198,7 +198,7 @@ export class CheckinService {
     return `<!doctype html><html><head><style>
       .badge{width:320px;font-family:sans-serif;border:2px solid #0b3d91;padding:12px}
       .badge h2{margin:0 0 4px;color:#0b3d91}</style></head>
-      <body><div class="badge"><h2>Hatsoff — VISITOR</h2><b>${escape(name)}</b><br>${escape(company)}<br>Host: ${escape(host)}<br>
+      <body><div class="badge"><h2>HATSOFF — VISITOR</h2><b>${escape(name)}</b><br>${escape(company)}<br>Host: ${escape(host)}<br>
       Badge: ${badgeNo}<br>Valid until: ${new Date(until).toLocaleString()}</div></body></html>`;
   }
 }

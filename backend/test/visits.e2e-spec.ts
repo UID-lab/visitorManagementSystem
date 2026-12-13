@@ -70,8 +70,8 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({
         branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN',
-        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', phone: '+919111111176' }],
-        visitor: { fullName: visitorName, phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
+        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176' }],
+        visitor: { fullName: visitorName, email: checkinKey + '@example.test', phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
       })
@@ -85,12 +85,12 @@ describe('Visitor lifecycle (e2e)', () => {
   it('rejects missing or malformed identity images for walk-ins', async () => {
     const body = {
       branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', source: 'WALK_IN',
-      meeting, visitor: { fullName: 'Unverified visitor', phone: '+919000000111' },
+      meeting, visitor: { fullName: 'Unverified visitor', email: 'unverified@example.test', phone: '+919000000111' },
       scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString(),
     };
     const register = () => request(app.getHttpServer()).post('/v1/visits').set('Authorization', 'Bearer '+at);
     await register().send(body).expect(422);
-    await register().send({ ...body, companions: [{ fullName: 'Missing companion evidence' }], identityEvidence: [evidence] }).expect(422);
+    await register().send({ ...body, companions: [{ fullName: 'Missing companion evidence', email: 'companion@example.test' }], identityEvidence: [evidence] }).expect(422);
     await register().send({ ...body, identityEvidence: [{ ...evidence, face: 'data:image/jpeg;base64,AAAA' }] }).expect(422);
   });
 
@@ -118,7 +118,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .send({ visitId: created.visit.id, gateId: qr.gateId }).expect(403);
     const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
     const step = pending.body.find((row: any) => row.visitId === created.visit.id);
-    expect(pending.body[0].visitId).toBe(created.visit.id);
+    expect(pending.body.some((item: { visitId: string }) => item.visitId === created.visit.id)).toBe(true);
     const decide = (token: string) => routes.post(`/v1/approvals/${step.id}/decide`)
       .set('Authorization', 'Bearer '+token).send({ decision: 'APPROVED' });
     await decide(admin).expect(403);
@@ -194,7 +194,9 @@ describe('Visitor lifecycle (e2e)', () => {
       expect.arrayContaining([expect.objectContaining({ visitor_name: visitorName })]));
     const departures = await request(app.getHttpServer()).get('/v1/checkin/emergency/branch-blr/departures')
       .set('Authorization', 'Bearer '+guard).expect(200);
-    expect(departures.body[0]).toMatchObject({ visit_id: created.visit.id, checkedOutAt: expect.any(String) });
+    expect(departures.body).toContainEqual(expect.objectContaining({ visit_id: created.visit.id, checkedOutAt: expect.any(String) }));
+    const times = departures.body.map((row: { checkedOutAt: string }) => row.checkedOutAt);
+    expect(times).toEqual([...times].sort());
     await request(app.getHttpServer()).get('/v1/checkin/emergency/branch-nsk/departures')
       .set('Authorization', 'Bearer '+guard).expect(403);
   });
@@ -217,7 +219,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const schedule = { scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString() };
     const create = (division: string) => request(app.getHttpServer()).post('/v1/visits').set('Authorization','Bearer '+host)
       .send({branchId:'branch-blr',hostUserId:'user-host-ravi',hostEmployeeId:'EMP-0005',meeting,source:'PRE_REG',...schedule,
-        visitor:{fullName: 'Repeat visitor',phone,division}}).expect(201);
+        visitor:{fullName: 'Repeat visitor',email: 'repeat@example.test',phone,division}}).expect(201);
     const prior = (await create(originalDivision)).body;
     const current = (await create(currentDivision)).body;
     const review = await request(app.getHttpServer()).post('/v1/checkin/qr/review').set('Authorization','Bearer '+guard)
@@ -260,13 +262,13 @@ describe('Visitor lifecycle (e2e)', () => {
   });
 
   it('blocks entry until the correct reviewers approve every declared gadget', async () => {
-    const visitor = { fullName:'Approval fixture', phone:'+919'+String(Date.now()).slice(-9) };
+    const visitor = { fullName:'Approval fixture', email: 'approval@example.test', phone:'+919'+String(Date.now()).slice(-9) };
     const body = {
       branchId:'branch-blr', hostUserId:'user-host-ravi', hostEmployeeId:'EMP-0005',
       source:'PRE_REG', approvalPolicy:'HOST_THEN_APPROVER', meeting, visitor,
       scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
       gadgets:[{name:'Laptop',serialNumber:'SER-01'}],
-      vehicleNo: 'KA-02-BB-1234', companions: [{ fullName: 'Test Companion' }],
+      vehicleNo: 'KA-02-BB-1234', companions: [{ fullName: 'Test Companion', email: 'test-companion@example.test' }],
     };
     const routes = request(app.getHttpServer());
     const auth = (token: string) => 'Bearer '+token;

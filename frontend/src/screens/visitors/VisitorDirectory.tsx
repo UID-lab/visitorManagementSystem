@@ -27,7 +27,7 @@ function timeInside(start: string, end?: string) {
 const tone = (status: string) => ['CHECKED_IN', 'APPROVED'].includes(status) ? 'success' :
   status === 'PENDING_APPROVAL' ? 'pending' : status === 'REJECTED' ? 'danger' : 'neutral';
 interface Visit extends Booking {
-  id: string; status: string; visitor: string; company?: string; phone?: string; nationality?: string;
+  id: string; status: string; visitor: string; company?: string; phone?: string; email?: string; nationality?: string;
   host: string; division?: string; badgeNo?: string; starts: string; checkedInAt?: string; checkedOutAt?: string;
   gadgetNames?: string[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
 }
@@ -105,6 +105,7 @@ export function VisitorDirectory() {
     {selected && <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><Modal open title={selected.visitor} onCancel={() => setSelected(undefined)} footer={null} width={720}>
       <p>{label(selected.status)} · {selected.host} · {timestamp(selected.starts)}</p>
       <dl className="booking-review-grid">
+        <div><dt>Visitor email</dt><dd>{selected.email ?? '—'}</dd></div>
         <div><dt>Meeting subject</dt><dd>{selected.meeting?.subject ?? '—'}</dd></div>
         <div><dt>Location</dt><dd>{selected.meeting?.location ?? '—'}</dd></div>
         <div><dt>Agenda</dt><dd>{selected.meeting?.agenda ?? '—'}</dd></div>

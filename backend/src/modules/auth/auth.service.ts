@@ -5,7 +5,7 @@ import * as argon2 from 'argon2';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { PERMISSION_CODES } from '../../common/permissions';
-import { RedisService, ROLE_PERMISSIONS } from '../../common/redis.module';
+import { redisClient, RedisService, ROLE_PERMISSIONS } from '../../common/redis.module';
 import { AuthedUser } from '../../common/auth.types';
 import { AppConfig } from '../../config/config.service';
 
@@ -30,10 +30,17 @@ export class AuthService {
   private hash(t: string) { return createHash('sha256').update(t).digest('hex'); }
 
   async login(email: string, password: string) {
-    const user = await this.loadUserByEmail(email);
-    if (!user || !user.passwordHash) throw new UnauthorizedException('Invalid credentials');
-    const ok = await argon2.verify(user.passwordHash, password);
-    if (!ok) throw new UnauthorizedException('Invalid credentials');
+    const normalized = email.trim().toLowerCase();
+    const user = await this.loadUserByEmail(normalized);
+    const attemptKey = 'login:attempts:' + this.hash(normalized);
+    const fallbackHash = '$argon2id$v=19$m=65536,t=3,p=4$YnJhbmNoLWxvZ2luLXNhbHQ$frdlKGz3uXG8+VQrURhzNscKyEDc5wDKAHgRDpD0NvU';
+    if (!await argon2.verify(user?.passwordHash ?? fallbackHash, password) || !user) {
+      const failures = Number(await redisClient.eval(`local n=redis.call('INCR',KEYS[1])
+        if n==1 then redis.call('EXPIRE',KEYS[1],900) end return n`, 1, attemptKey));
+      throw new UnauthorizedException({ code: failures >= 3 ? 'PASSWORD_HELP' : 'UNAUTHORIZED', message: 'Invalid credentials' });
+    }
+    await this.redis.del(attemptKey);
+    if (user.mustChangePassword) throw new UnauthorizedException({ code: 'PASSWORD_HELP', message: 'Set a new password using your reset link.' });
     if (user.mfaEnabled) {
       // OTP issued and verified via /auth/mfa/verify before tokens are granted.
       return { mfaRequired: true as const };
@@ -42,21 +49,18 @@ export class AuthService {
   }
 
   async loadUserByEmail(email: string) {
-    const tenants = await this.ds.query(`SELECT id FROM tenants LIMIT 1`);
-    if (!tenants.length) return null;
-    const t = tenants[0].id;
     const rows = await this.ds.query(
-      `SELECT id, password_hash, mfa_enabled, auth_version FROM users WHERE tenant_id=? AND email=? AND is_active=TRUE LIMIT 1`,
-      [t, email],
+      `SELECT id, tenant_id, password_hash, mfa_enabled, auth_version, must_change_password
+       FROM users WHERE email=? AND is_active=TRUE ORDER BY id LIMIT 2`, [email],
     );
-    if (!rows.length) return null;
+    if (rows.length !== 1) return null;
     const roles = await this.ds.query(
       `SELECT r.code AS roleCode, ur.branch_id AS branchId
-       FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?`,
+       FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.code, ur.branch_id, ur.id`,
       [rows[0].id],
     );
     return {
-      id: rows[0].id, tenantId: t, passwordHash: rows[0].password_hash,
+      id: rows[0].id, tenantId: rows[0].tenant_id, mustChangePassword: Boolean(rows[0].must_change_password), passwordHash: rows[0].password_hash,
       mfaEnabled: !!rows[0].mfa_enabled, authVersion: Number(rows[0].auth_version),
       roles: roles.map((r: any) => ({ roleCode: r.roleCode, branchId: r.branchId })),
     };
@@ -108,7 +112,7 @@ export class AuthService {
       `SELECT DISTINCT u.id, u.full_name AS name, ur.branch_id AS branchId, u.employee_code AS employeeCode
        FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
        WHERE u.tenant_id=? AND u.is_active AND r.code='HOST' AND ur.branch_id IN (?)
-       ORDER BY u.full_name, u.id`, [user.tenantId, hostBranches],
+       ORDER BY u.full_name, u.id, ur.branch_id`, [user.tenantId, hostBranches],
     ) : [];
     return {
       userId: user.userId,
@@ -149,7 +153,7 @@ export class AuthService {
 
   private async loadUser(userId: string): Promise<AuthedUser & { authVersion: number }> {
     const rows = await this.ds.query(
-      `SELECT u.id, u.tenant_id AS tenantId, u.auth_version AS authVersion FROM users u WHERE u.id=? AND u.is_active=TRUE LIMIT 1`, [userId]);
+      `SELECT u.id, u.tenant_id AS tenantId, u.auth_version AS authVersion FROM users u WHERE u.id=? AND u.is_active=TRUE AND u.must_change_password=FALSE LIMIT 1`, [userId]);
     if (!rows.length) throw new UnauthorizedException('User no longer exists');
     const roles = await this.ds.query(
       `SELECT r.code AS roleCode, ur.branch_id AS branchId

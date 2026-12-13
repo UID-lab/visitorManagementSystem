@@ -14,14 +14,14 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Feature | Status | Current behavior |
 | --- | --- | --- |
 | Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One development tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
-| Employee directory and onboarding | Implemented | Scoped create, edit, deactivate, and CSV/XLSX bulk import as Hosts. Six newest results per page and generated initial passwords. |
+| Employee directory and onboarding | Implemented | Scoped create, edit, deactivate, and CSV/XLSX bulk import as Hosts. Six chronologically ordered results per page and generated initial passwords. |
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
 | Host pre-registration and walk-in records | Implemented | Both visit sources capture nationality and international phone numbers, create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
 | Group bookings and vehicle number | Implemented | Both registration forms support one lead, up to 49 companions, and an optional vehicle number. Review and confirm the details before creating the visit. The group uses one pass and one presence record. |
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
 | Face photo and government ID | Implemented for walk-ins | Reception captures a face photo and photographs the government ID for each walk-in guest. The API enforces complete evidence at registration and at both gate check-in paths. |
-| Visitor directory and local dictation | Implemented with browser dependencies | Authorized branch staff can browse newest-first visit records and identity images. Walk-in and pre-registration users can dictate supported text fields with the browser’s on-device language pack or type on any supported browser. |
+| Visitor directory and local dictation | Implemented with browser dependencies | Authorized branch staff can browse visit records oldest first and identity images. Walk-in and pre-registration users can dictate supported text fields with the browser’s on-device language pack or type on any supported browser. |
 | Phone OTP and S3 document storage | Scaffolded | The walk-in flow does not verify a phone. Its identity images are stored in MySQL. |
 | Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
@@ -334,7 +334,7 @@ END=$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datet
 
 create() {
   jq -nc --arg source "$1" --arg name "$2" --arg phone "$3" --arg start "$START" --arg end "$END" --arg image "$IMAGE" \
-    '{branchId:"branch-blr",hostUserId:"user-host-ravi",hostEmployeeId:"EMP-0005",meeting:{category:"MEETING",subject:"Demo visit",agenda:"Review the local visitor flow"},approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end} + (if $source=="WALK_IN" then {identityEvidence:[{face:$image,governmentId:$image}]} else {} end)' |
+    '{branchId:"branch-blr",hostUserId:"user-host-ravi",hostEmployeeId:"EMP-0005",meeting:{category:"MEETING",subject:"Demo visit",agenda:"Review the local visitor flow"},approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,email:("demo-" + ($phone|ltrimstr("+")) + "@example.test"),division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end} + (if $source=="WALK_IN" then {identityEvidence:[{face:$image,governmentId:$image}]} else {} end)' |
     curl -fsS "$API/visits" -H "Authorization: Bearer $4" -H 'Content-Type: application/json' --data-binary @-
 }
 
@@ -433,6 +433,8 @@ The Terraform draft describes Mumbai networking, ECS Fargate API and worker behi
 GitHub Actions defines lint/typecheck, unit and integration tests, security scans, AWS OIDC/ECR, ECS deployment, and a staging k6 job. Frontend deployment and referenced ECS helper files are incomplete. Check the current pull request for build and test results. See the [rollout plan](docs/rollout.md).
 
 ## 15. Known limitations and next steps
+
+See the [HATSOFF recovery and registration guide](docs/VMS_11_RECOVERY.md) for the admin reset workflow, chronological list rules, mandatory emails and the API contract smoke test.
 
 The full persistence walkthrough, startup timings, and release checks are in the [development journey](docs/VMS_10_PERSISTENCE_JOURNEY.md). Review the [bug register](bugs/README.md) before release. Single employee creation sends the welcome email after commit using `SMTP_URL` and `VISITOR_MAIL_FROM`. The response indicates whether SMTP accepted it. Visit entry uses live gadget capture, and phone dictation fills only a complete number.
 

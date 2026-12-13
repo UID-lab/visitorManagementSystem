@@ -72,7 +72,7 @@ export class ReportsService {
     return { branch, from, to, timezone: zone, ...totals,
       byDay: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, checkins]) => ({ day, checkins })),
       byHour: hours.map((checkins, index) => ({ hour: `${String(index).padStart(2, '0')}:00`, checkins })),
-      byDivision: [...divisions].map(([division, counts]) => ({ division, ...counts })),
+      byDivision: [...divisions].sort(([a], [b]) => (a ?? '').localeCompare(b ?? '')).map(([division, counts]) => ({ division, ...counts })),
     };
   }
 

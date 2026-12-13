@@ -29,7 +29,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor(), new IdempotencyInterceptor());
 
   SwaggerModule.setup('docs', app, createOpenApi(), {
-    customSiteTitle: 'Hatsoff VMS API reference',
+    customSiteTitle: 'HATSOFF VMS API reference',
     swaggerOptions: { docExpansion: 'list', filter: true, displayRequestDuration: true },
   });
 

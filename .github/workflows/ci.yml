@@ -90,6 +90,11 @@ jobs:
           ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-repeat.log"
           grep -F 'Reusing images for this source and Compose configuration.' "$RUNNER_TEMP/start-repeat.log"
           curl --fail --silent --show-error "http://$(docker compose port web 80)/v1/health" | jq -e '.status == "ok"'
+      - name: Exercise the live Swagger contract
+        run: |
+          VMS_VERIFY_URL="http://$(docker compose port web 80)" \
+          VMS_VERIFY_MAILPIT="http://$(docker compose port mailpit 8025)" \
+          python3 scripts/verify-api.py
       - name: Collect startup diagnostics
         if: failure()
         run: |

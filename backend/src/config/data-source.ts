@@ -10,6 +10,7 @@ import { VisitorNationality1735689600006 } from '../migrations/0007-visitor-nati
 import { WalkInIdentity1735689600007 } from '../migrations/0008-walk-in-identity';
 import { ChronologicalIndexes1735689600008 } from '../migrations/0009-chronological-indexes';
 import { VisitWriteReceipts1735689600009 } from '../migrations/0010-visit-write-receipts';
+import { RecoveryAndEmail1735689600010 } from '../migrations/0011-recovery-and-email';
 import { AppConfig } from './config.service';
 
-export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002, VisitBooking1735689600003, Operations1735689600004, EmployeeDirectory1735689600005, VisitorNationality1735689600006, WalkInIdentity1735689600007, ChronologicalIndexes1735689600008, VisitWriteReceipts1735689600009] });
+export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002, VisitBooking1735689600003, Operations1735689600004, EmployeeDirectory1735689600005, VisitorNationality1735689600006, WalkInIdentity1735689600007, ChronologicalIndexes1735689600008, VisitWriteReceipts1735689600009, RecoveryAndEmail1735689600010] });

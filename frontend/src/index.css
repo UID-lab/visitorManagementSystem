@@ -829,3 +829,16 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .approval-facts { border-inline-start: 0; border-block-start: 1px solid var(--line); padding: 12px 0 0; }
   .approval-actions { justify-content: flex-start; }
 }
+
+.recovery-screen { min-height: 100dvh; padding: 24px; display: grid; place-items: center; background: radial-gradient(ellipse at center, var(--raise), var(--canvas) 70%); }
+.recovery-card { width: min(100%, 460px); display: grid; gap: 16px; border: 1px solid var(--line); border-radius: 16px; padding: clamp(20px, 4vw, 36px); background: var(--surface); box-shadow: var(--shadow); }
+.recovery-brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.recovery-brand .brand { color: var(--ink); }
+.recovery-card h1 { font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 800; margin: 0; }
+.recovery-card p { color: var(--muted); margin: 0; }
+.recovery-card > a { justify-self: start; }
+.recovery-visibility { display: flex; gap: 8px; align-items: center; }
+.reset-queue { margin-bottom: 12px; }
+.reset-queue ul { display: grid; gap: 6px; padding: 0; list-style: none; }
+.reset-queue li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border-radius: 8px; background: var(--raise); }
+.reset-queue small { display: block; color: var(--muted); }

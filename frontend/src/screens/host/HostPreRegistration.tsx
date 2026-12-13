@@ -21,7 +21,7 @@ const schema = z.object({
   fullName: z.string().min(2),
   phone: z.string(),
   nationality: z.string(),
-  email: z.string().email().optional().or(z.literal('')),
+  email: z.string().trim().email().max(255),
   company: z.string().max(120).optional(),
   division: z.string().trim().max(120).optional(),
   branchId: z.string().min(1),
@@ -52,7 +52,7 @@ export function HostPreRegistration() {
     meta: { successToast: 'Visit registered.', errorToast: 'Could not register the visit.' },
     mutationFn: (d: z.infer<typeof schema>) => submitVisit({
       branchId: d.branchId, hostUserId: data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
-      visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email || undefined, company: d.company, division: d.division || undefined },
+      visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email, company: d.company, division: d.division || undefined },
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
       scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
       scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
@@ -79,13 +79,14 @@ export function HostPreRegistration() {
       <form onSubmit={form.handleSubmit(setReview)} className="form-stack booking-layout" aria-busy={create.isPending}>
         <BookingPanel booking={booking}>
           <LocalDictation label="Group lead input mode" targets={[
-            { label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
-            { label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
-            { label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
-            { label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
-            { label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
-            { label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
-            { label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
+            { id: 'pre-name', label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
+            { id: 'pre-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
+            { id: 'pre-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
+            { id: 'pre-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
+            { id: 'pre-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+            { id: 'entry-subject', label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
+            { id: 'entry-agenda', label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
+            { id: 'entry-location', label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
           ]} />
           <div className="form-grid">
             <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
@@ -95,8 +96,8 @@ export function HostPreRegistration() {
               setNationality={value => form.setValue('nationality', value)}
               setPhone={value => form.setValue('phone', value, { shouldValidate: Boolean(errors.phone) })}
               error={errors.phone?.message} />
-            <Field id="pre-email" label="Email (optional)" error={errors.email?.message}>
-              <input id="pre-email" placeholder="Email" inputMode="email" autoComplete="email" {...fieldError('pre-email', errors.email?.message)} {...form.register('email')} />
+            <Field id="pre-email" label="Visitor email" error={errors.email?.message}>
+              <input id="pre-email" type="email" required maxLength={255} placeholder="Email" inputMode="email" autoComplete="email" {...fieldError('pre-email', errors.email?.message)} {...form.register('email')} />
             </Field>
             <Field id="pre-division" label="Division" error={errors.division?.message}>
               <input id="pre-division" placeholder="e.g. Aerostructures" {...fieldError('pre-division', errors.division?.message)} {...form.register('division')} />

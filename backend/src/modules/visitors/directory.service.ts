@@ -28,14 +28,14 @@ export class DirectoryService {
     const [counts] = await this.ds.query(`SELECT COUNT(*) AS total,
       SUM(v.status='CHECKED_IN') AS inside, SUM(v.status='APPROVED') AS approved,
       SUM(v.status='INVITED') AS invited ${from}`, args);
-    const rows = await this.ds.query(`SELECT v.id, v.source, v.status, vi.full_name AS visitor, vi.company, vi.phone,
+    const rows = await this.ds.query(`SELECT v.id, v.source, v.status, vi.full_name AS visitor, vi.company, vi.phone, COALESCE(v.submitted_visitor->>'$.email',vi.email) AS email,
       vi.nationality, v.visitor_division AS division, u.full_name AS host, v.badge_no AS badgeNo,
       v.scheduled_start AS starts, v.checked_in_at AS checkedInAt, v.checked_out_at AS checkedOutAt,
       v.meeting_details AS meeting, v.vehicle_no AS vehicleNo, v.group_companions AS companions,
       JSON_LENGTH(v.declared_gadgets) AS gadgetCount,
       JSON_EXTRACT(v.declared_gadgets, '$[*].name') AS gadgetNames,
       (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount
-      ${from} ORDER BY v.created_at DESC, v.id DESC LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]);
+      ${from} ORDER BY v.created_at ASC, v.id ASC LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]);
     return { page, pageSize, total: Number(counts.total), inside: Number(counts.inside), approved: Number(counts.approved),
       invited: Number(counts.invited), rows: rows.map(({ gadgetCount, gadgetNames, ...row }: {
         evidenceCount: number | string; gadgetCount: number | string | null; gadgetNames: string[] | string | null;
