@@ -48,7 +48,20 @@ export function endTabSession() {
   void revokeSession(session);
 }
 
-function revokeSession(session: { refreshToken: string; accessToken: string }) {
+type SessionTokens = { refreshToken: string; accessToken: string };
+
+function postLogout(session: SessionTokens) {
   return axios.post('/v1/auth/logout', { refreshToken: session.refreshToken },
-    { headers: { Authorization: `Bearer ${session.accessToken}` } }).catch(() => undefined);
+    { headers: { Authorization: `Bearer ${session.accessToken}` } });
+}
+
+async function revokeSession(session: SessionTokens) {
+  try {
+    await postLogout(session);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      await axios.post<SessionTokens>('/v1/auth/refresh', { refreshToken: session.refreshToken })
+        .then(({ data }) => postLogout(data)).catch(() => undefined);
+    }
+  }
 }
