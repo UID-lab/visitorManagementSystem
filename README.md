@@ -1,8 +1,8 @@
-# HAL Visitor Management System
+# Hatsoff Visitor Management System
 
 ## 1. What this is
 
-HAL VMS tracks visits across branches so staff can see who is expected, who is inside, and when visitors leave.\
+Hatsoff VMS tracks visits across branches so staff can see who is expected, who is inside, and when visitors leave.\
 Visitors present a QR code at the gate.\
 Hosts pre-register visitors and can request another approval when needed.\
 Security and Reception register walk-ins, check visitors in and out, and print badges.\
@@ -13,14 +13,16 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 
 | Feature | Status | Current behavior |
 | --- | --- | --- |
-| Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One HAL tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
+| Seeded tenants, branches, departments, gates, and roles | Implemented for local development | One development tenant and Bengaluru, Nashik, and Hyderabad fixtures. |
 | Employee directory and onboarding | Implemented | Scoped create, edit, deactivate, and CSV/XLSX bulk import as Hosts. Six newest results per page and generated initial passwords. |
 | JWT login and RBAC | Implemented with gaps | Local sign-in, protected endpoints, scoped access on the gate write path, and basic refresh. Refresh replay detection and authorization across every resource are incomplete. |
 | Host pre-registration and walk-in records | Implemented | Both visit sources capture nationality and international phone numbers, create records and return signed QR codes. Host-created `HOST_ONLY` visits start as `INVITED` because registration serves as host approval. |
 | Group bookings and vehicle number | Implemented | Both registration forms support one lead, up to 49 companions, and an optional vehicle number. Review and confirm the details before creating the visit. The group uses one pass and one presence record. |
 | Check-in, checkout, badges, and presence | Implemented | Scan or paste a QR. The guard reviews submitted and stored details and branch visit history before issuing a printable badge. MySQL tracks presence and division. |
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
-| Photo, ID proof, and OTP | Scaffolded | Representative storage and OTP code exists. The current walk-in flow does not capture documents or verify a phone. |
+| Face photo and government ID | Implemented for walk-ins | Reception captures a face photo and photographs the government ID for each walk-in guest. The API enforces complete evidence at registration and at both gate check-in paths. |
+| Visitor directory and local dictation | Implemented with browser dependencies | Authorized branch staff can browse newest-first visit records and identity images. Walk-in and pre-registration users can dictate supported text fields with the browser’s on-device language pack or type on any supported browser. |
+| Phone OTP and S3 document storage | Scaffolded | The walk-in flow does not verify a phone. Its identity images are stored in MySQL. |
 | Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
 | Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Roll-call marks persist while a booking is inside. The checklist also shows today’s recent checkout times in IST. |
@@ -97,22 +99,24 @@ git clone https://github.com/UID-lab/visitorManagementSystem.git
 cd visitorManagementSystem
 ```
 
-1. From a checkout containing this change, open the repository root. Start Docker Desktop or Colima.
-2. Run **`./scripts/start-local.sh`**. The script validates the Compose configuration and runs `docker compose up -d --build --wait`. You can also run `docker compose up -d --build` directly. This starts MySQL, Redis, LocalStack, Mailpit, the API, the queue worker, and the frontend. Compose waits for the schema migration, development seed, and LocalStack resource initialization before starting the API. The API also runs the daily reporting schedule.
-3. Check startup with `docker compose ps -a`. Expect `migrate` and `seed` to exit with code 0. LocalStack becomes healthy after the readiness script creates its queues and bucket. Open [HAL VMS](http://localhost:5173/login) and [Mailpit](http://localhost:8025).
+1. From the repository root, run **`./scripts/start-local.sh`**.
+2. The script syncs the checked-out branch, clears local Vite output, checks the container runtime, and builds and starts the stack. On macOS it can start Docker Desktop or install and start Homebrew-based Colima. On Linux it can install Docker and Compose from supported apt or dnf repositories. On Windows run it in WSL 2, or launch it from Git Bash to start WSL setup. First-time OS installation, administrator prompts, or a Windows restart may require interaction.
+3. Open the application and Mailpit URLs printed by the script. Confirm startup with `docker compose ps -a`. Expect `migrate` and `seed` to exit with code 0, MySQL and LocalStack to be healthy, and API, web, and worker to be running.
 
    ```sh
-   curl -fsS http://localhost:3000/v1/health
+   curl -fsS "http://$(docker compose port api 3000)/v1/health"
    docker compose logs --tail=80 migrate seed localstack
    ```
 
-The Docker ports are loopback-only. If another VMS project already owns the default ports, stop the old stack or use new ports in one command.
+Git and curl are used on the host. The script installs missing copies on supported apt or dnf systems. On macOS, install Apple Command Line Tools if Git is unavailable. The startup script uses the current branch’s Git upstream and stops if tracked changes need to be committed or stashed. Git and Docker registry access is required when fetching changes or building missing images. If the distro has no Compose v2 package, use Docker’s official repository for that distro. If Git, curl, Docker, Compose and Buildx are usable, startup skips host installation. On macOS the script links existing Homebrew plugins when needed before installing missing packages. Node is built into the Docker images. Compose checks the build cache and reruns package installation inside the image only when the dependency layer needs rebuilding.
+
+The Docker ports are loopback-only. The startup script retries a bind conflict once per affected service with a free port and keeps existing volumes. If another VMS project already owns the default ports, stop the old stack or use new ports in one command.
 
 ```sh
 VMS_WEB_PORT=15173 VMS_API_PORT=13000 VMS_DB_PORT=13306 VMS_REDIS_PORT=16379 VMS_AWS_PORT=14566 VMS_MAIL_PORT=18025 docker compose up -d --build
 ```
 
-Keep those overrides for subsequent Compose startup commands. In this example, open `http://localhost:15173` for HAL VMS and `http://localhost:18025` for Mailpit.
+Keep those overrides for subsequent Compose startup commands. In this example, open `http://localhost:15173` for Hatsoff VMS and `http://localhost:18025` for Mailpit.
 
 All eight local accounts use **`Dev@12345`**.
 
@@ -184,6 +188,8 @@ You can inspect the result after registering a group.
 SELECT id, vehicle_no, no_of_persons, group_companions
 FROM visits ORDER BY created_at DESC LIMIT 10;
 ```
+
+For an isolated Mac run, use the [clean startup and full verification checklist](docs/VMS_10_MAC_VERIFICATION.md).
 
 ## 8. URLs and services
 
@@ -286,11 +292,15 @@ K6_BASE_URL=http://127.0.0.1:3000 K6_VUS=500 k6 run k6/load-test.js
 
 1. Sign in as **Host** (`host.ravi@hal.example.com`) and open **Pre-registration**. Choose Bengaluru and a visit window ending later today. Enter a synthetic visitor name, phone and email. Enter Ravi’s employee ID, **`EMP-0005`**, and fill in the meeting subject and agenda.
 2. Choose **2 visitors** to add a companion, and optionally enter **Vehicle No**. Select **Me + approver** and declare a gadget. Select **Register visit**. Confirm the review dialog shows the host, schedule, vehicle, companion and gadget. Use **Back to edit** to make a correction, then choose **Confirm and register**. Copy the QR token from the pending pass.
-3. Sign in as **Security** (`security.blr@hal.example.com`) and paste the token into **Gate operations**. Check the group roster and vehicle. **Confirm check-in** should be disabled while the visit is pending. Select **Trigger approval reminder**. In [Mailpit](http://localhost:8025), confirm Ravi received **HAL visitor approval reminder**.
+3. Sign in as **Security** (`security.blr@hal.example.com`) and paste the token into **Gate operations**. Check the group roster and vehicle. **Confirm check-in** should be disabled while the visit is pending. Select **Trigger approval reminder**. In [Mailpit](http://localhost:8025), confirm Ravi received **Hatsoff visitor approval reminder**.
 4. As **Host**, open **Visit approvals** and find the highlighted visitor card. Approve the host step. As **Security**, review the pass again and trigger a reminder for the next step. Check that Mailpit has an email for `approver.blr@hal.example.com`. Sign in as **Approver**, confirm the highlighted card, review the gadget, and approve the visit.
 5. Review the pass again as **Security**, by pasting the token or scanning the QR from another display. Compare visitor details and check in. Verify the host’s arrival email in Mailpit and the lead’s presence in **Emergency roll-call**. Mark the lead or entire booking accounted for and reload to confirm the mark persists. Print or export the muster sheet, then check out and confirm that the presence row disappears.
-6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, then review and confirm the booking. Try the pass in **Gate operations** and confirm entry is blocked. Sign in as **Approver** and approve the pending visit, then check it in and out. Use **Approvals history** to filter by date and decision, then open the record. Try a second walk-in and reject it to verify the rejected pass stays blocked.
+6. Sign in as **Reception** (`reception.blr@hal.example.com`) and open **Walk-in registration**. Select Ravi and confirm **Host employee ID** displays **`EMP-0005`** automatically. Add a companion, leave **Vehicle No** empty, and try submitting before capturing images. Capture a face photo and photograph the government ID for the lead and each companion. Then review and confirm the booking. Try the pass in **Gate operations** and confirm entry is blocked. Sign in as **Approver** and approve the pending visit, then check it in and out. Use **Approvals history** to filter by date and decision, then open the record. Try a second walk-in and reject it to verify the rejected pass stays blocked.
 7. As **Branch Admin** (`admin.blr@hal.example.com`), filter **Admin dashboard** by division, export a report, or send one to Mailpit. Reports count bookings. The roll-call summary counts everyone in the booking. Switch to **Super Admin** and send the daily digest to compare recipients and attachments.
+
+Open **Visitor directory** as Reception, Security, or an administrator. Search for the new booking and check its two circular previews, company, host, clearance, and entry/exit times. Use **View details** to inspect the full images and group roster. Reviewers see images while their step is actionable. Use synthetic images when testing.
+
+In walk-in and pre-registration, the group lead and every companion have their own **Voice mode**. Choose a field under **Dictate into** to start. The app requests the English (India) pack automatically where the browser supports it, and reuses an installed pack. Stay connected while the browser downloads it. The browser still controls microphone access. On browsers without local recognition, use **Type mode**.
 
 Use the sun or moon button on sign-in or in the workspace to change the theme. If **Start QR scan** cannot open your camera, use `http://localhost:<web port>` or HTTPS, allow camera access in Chrome and macOS settings, and close other apps using it. A pasted QR token uses the same review path.
 
@@ -314,12 +324,17 @@ HOST_TOKEN=$(token host.ravi@hal.example.com)
 RECEPTION_TOKEN=$(token reception.blr@hal.example.com)
 SECURITY_TOKEN=$(token security.blr@hal.example.com)
 APPROVER_TOKEN=$(token approver.blr@hal.example.com)
+# Supply a readable synthetic JPEG fixture when testing walk-in registration.
+TEST_JPEG=${TEST_JPEG:-./test-identity.jpg}
+test -r "$TEST_JPEG"
+IMAGE="data:image/jpeg;base64,$(base64 < "$TEST_JPEG" | tr -d '\r\n')"
+
 START=$(python3 -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')
 END=$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datetime.now(timezone.utc)+timedelta(hours=2)).isoformat())')
 
 create() {
-  jq -nc --arg source "$1" --arg name "$2" --arg phone "$3" --arg start "$START" --arg end "$END" \
-    '{branchId:"branch-blr",hostUserId:"user-host-ravi",hostEmployeeId:"EMP-0005",meeting:{category:"MEETING",subject:"Demo visit",agenda:"Review the local visitor flow"},approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end}' |
+  jq -nc --arg source "$1" --arg name "$2" --arg phone "$3" --arg start "$START" --arg end "$END" --arg image "$IMAGE" \
+    '{branchId:"branch-blr",hostUserId:"user-host-ravi",hostEmployeeId:"EMP-0005",meeting:{category:"MEETING",subject:"Demo visit",agenda:"Review the local visitor flow"},approvalPolicy:"HOST_ONLY",visitor:{fullName:$name,phone:$phone,division:"Flight Test"},source:$source,scheduledStart:$start,scheduledEnd:$end} + (if $source=="WALK_IN" then {identityEvidence:[{face:$image,governmentId:$image}]} else {} end)' |
     curl -fsS "$API/visits" -H "Authorization: Bearer $4" -H 'Content-Type: application/json' --data-binary @-
 }
 
@@ -415,19 +430,21 @@ For a browser smoke test, follow the visit walkthrough above. At 360, 768, and 1
 
 The Terraform draft describes Mumbai networking, ECS Fargate API and worker behind an ALB/WAF, Multi-AZ MySQL RDS and a replica, ElastiCache, SQS/DLQs, S3/KMS, Secrets Manager, CloudFront, and CloudWatch alarms. It has existing syntax and wiring gaps and has not been deployed.
 
-GitHub Actions defines lint/typecheck, unit and integration tests, security scans, AWS OIDC/ECR, ECS deployment, and a staging k6 job. Frontend deployment and referenced ECS helper files are incomplete. The previous GitHub Actions run stopped at lint. See the [rollout plan](docs/rollout.md).
+GitHub Actions defines lint/typecheck, unit and integration tests, security scans, AWS OIDC/ECR, ECS deployment, and a staging k6 job. Frontend deployment and referenced ECS helper files are incomplete. Check the current pull request for build and test results. See the [rollout plan](docs/rollout.md).
 
 ## 15. Known limitations and next steps
 
-Finish SMS delivery, document and OTP workflows, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval escalation, and evacuation marking. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
+The full persistence walkthrough, startup timings, and release checks are in the [development journey](docs/VMS_10_PERSISTENCE_JOURNEY.md). Review the [bug register](bugs/README.md) before release. Single employee creation sends the welcome email after commit using `SMTP_URL` and `VISITOR_MAIL_FROM`. The response indicates whether SMTP accepted it. Visit entry uses live gadget capture, and phone dictation fills only a complete number.
 
-### Verification notes
+Finish SMS delivery, S3-backed document storage, phone OTP, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval escalation, and retention enforcement. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
+
+### Historical verification notes
 
 - The Cloud stack passed a clean `docker compose down -v` followed by `docker compose up -d --build` with local build overrides. The builder used the Cloud CA for the backend, a primed npm cache for the frontend, and a locally flattened copy of the upstream LocalStack 3.8 image to fit the Docker storage driver. Compose ran MySQL, Redis, LocalStack, the real API and worker, and NGINX. The frontend, API health, and Swagger responded with HTTP 200.
 - The automatic seed completed before API startup. Two manual seed runs kept the same counts across 15 fixture tables, including eight users, eight role grants, and five sample visits. Production-mode seeding returned exit code 1.
 - All eight accounts logged in and the role status matrix matched. A host-only visit started as `INVITED`. A signed QR created a MySQL presence row, and checkout removed it. The browser and curl walkthroughs completed both visits. The browser also displayed seeded branch presence.
 - The TypeORM baseline migration, five backend unit tests, and four HTTP integration tests passed. In a separate production-mode login check with `LOGIN_RATE_LIMIT=200`, the first five invalid attempts returned 401 and the sixth returned 429. The k6 script passed inspection only.
-- Unverified items are a clean macOS/Colima run and an unmodified Cloud image pull, physical camera scanning and printer output, SES/SNS delivery, AWS deployment and post-change GitHub Actions, and 500-user load capacity.
+- Unverified items are a clean macOS/Colima run and an unmodified Cloud image pull, physical camera scanning and printer output, SES/SNS delivery, AWS deployment, and 500-user load capacity. For the new identity workflow, fresh cross-platform runtime installation and real offline speech recognition still need device verification.
 
 ### Branch and pull request names
 

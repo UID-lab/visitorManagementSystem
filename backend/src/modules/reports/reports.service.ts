@@ -86,7 +86,7 @@ export class ReportsService {
   @Cron(cron, { timeZone: zone, name: 'daily-branch-reports' })
   async deliverScheduled() {
     if (!process.env.SMTP_URL) return;
-    const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name');
+    const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name, id');
     const deliver = async (scope: string, group: Branch[], tenantWide: boolean) => {
       try { await this.deliver(scope, group, tenantWide, false); }
       catch (error) { this.logger.error(`Daily report failed for ${scope}`, (error as Error).message); }
@@ -103,7 +103,7 @@ export class ReportsService {
 
   async sendDaily(branch: Branch, tenantWide: boolean) {
     const branches: Branch[] = tenantWide
-      ? await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches WHERE tenant_id=? ORDER BY name', [branch.tenantId])
+      ? await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches WHERE tenant_id=? ORDER BY name, id', [branch.tenantId])
       : [branch];
     const scope = tenantWide ? `tenant:${branch.tenantId}` : `branch:${branch.id}`;
     return this.deliver(scope, branches, tenantWide, true);
@@ -136,7 +136,7 @@ export class ReportsService {
       await createTransport({ url: smtp, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }).sendMail({
         from: process.env.REPORTS_FROM || 'reports@hal.example.com',
         bcc: recipients.map(item => item.email),
-        subject: `HAL VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
+        subject: `Hatsoff VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
         text: [`${period} (${zone})`, ...reports.map(report =>
           `${report.branch.name} — Visits: ${report.total} · Check-ins: ${report.checkIns} · Checkouts: ${report.checkOuts} · Pending: ${report.pending} · Overstays: ${report.overstays}`)].join('\n'),
         attachments: reports.map(report => ({

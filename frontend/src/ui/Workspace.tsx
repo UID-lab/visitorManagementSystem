@@ -37,7 +37,11 @@ const workflows = [
     description: 'See who is currently inside your branch.', icon: SafetyCertificateOutlined,
   },
   {
-    to: '/admin/employees', permission: 'employee.manage', label: 'Employee management', title: 'Manage employees',
+    to: '/visitors', permission: 'visitor.directory', label: 'Visitor directory', title: 'Browse visitor records',
+    description: 'Review identity evidence, entry clearance and visit details.', icon: IdcardOutlined,
+  },
+  {
+    to: '/admin/employees' , permission: 'employee.manage', label: 'Employee management', title: 'Manage employees',
     description: 'Manage employee profiles and roles in your scope.', icon: TeamOutlined,
   },
   {
@@ -144,7 +148,7 @@ export function Home() {
     <>
       <section className="home-hero aviation-art">
         <div className="hero-content">
-          <h1 aria-label="HAL Visitor Management">Visitor<br className="hero-break" /> management</h1>
+          <h1 aria-label="Hatsoff Visitor Management">Visitor<br className="hero-break" /> management</h1>
           <p>Register guests, manage gate access, and see who’s on site from one workspace.</p>
           {first && <Link className="button button--hero" to={first.to}>
             {first.label} <ArrowRightOutlined aria-hidden="true" />

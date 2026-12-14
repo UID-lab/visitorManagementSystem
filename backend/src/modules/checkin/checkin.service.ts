@@ -42,7 +42,8 @@ export class CheckinService {
     if (!parsed || await redisClient.get(`qr:revoked:${parsed.visitId}`))
       throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
     const [record] = await this.ds.query(
-      `SELECT v.id AS visitId, v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
+      `SELECT v.id AS visitId, v.status, v.source, v.scheduled_start AS starts, v.scheduled_end AS ends,
+              (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount,
               v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted, v.meeting_details AS meeting, v.declared_gadgets AS gadgets,
               v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons,
               vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division, vi.nationality,
@@ -71,7 +72,8 @@ export class CheckinService {
        ORDER BY v.created_at DESC, v.id DESC LIMIT 50`,
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
-    return { visitId: record.visitId, status: record.status, host: record.host, branch: record.branch,
+    return { visitId: record.visitId, status: record.status, evidenceCount: Number(record.evidenceCount),
+      identityMissing: record.source === 'WALK_IN' && Number(record.evidenceCount) !== Number(record.noOfPersons), host: record.host, branch: record.branch,
       vehicleNo: record.vehicleNo, noOfPersons: record.noOfPersons,
       companions: typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [],
       branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
@@ -100,6 +102,14 @@ export class CheckinService {
       if (v.is_blacklisted && (!v.blacklist_until || new Date(v.blacklist_until) > new Date())) throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
       if (!['APPROVED', 'INVITED'].includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)))
         throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
+      if (v.source === 'WALK_IN') {
+        const [evidence] = await em.query(
+          'SELECT (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount, v.no_of_persons AS persons FROM visits v WHERE v.id=?',
+          [visitId],
+        );
+        if (Number(evidence.evidenceCount) !== Number(evidence.persons))
+          throw new ForbiddenException({ code: 'IDENTITY_EVIDENCE_REQUIRED', message: 'A face photo and government ID are required for every walk-in visitor' });
+      }
       if (new Date(v.scheduled_end).getTime() + 6 * 3600e3 < Date.now())
         throw new GoneException({ code: 'VISIT_EXPIRED', message: 'Scheduled window has passed' });
 
@@ -188,7 +198,7 @@ export class CheckinService {
     return `<!doctype html><html><head><style>
       .badge{width:320px;font-family:sans-serif;border:2px solid #0b3d91;padding:12px}
       .badge h2{margin:0 0 4px;color:#0b3d91}</style></head>
-      <body><div class="badge"><h2>HAL — VISITOR</h2><b>${escape(name)}</b><br>${escape(company)}<br>Host: ${escape(host)}<br>
+      <body><div class="badge"><h2>Hatsoff — VISITOR</h2><b>${escape(name)}</b><br>${escape(company)}<br>Host: ${escape(host)}<br>
       Badge: ${badgeNo}<br>Valid until: ${new Date(until).toLocaleString()}</div></body></html>`;
   }
 }

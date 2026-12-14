@@ -12,6 +12,7 @@ const EmergencyRollCall = lazy(() => import('./screens/emergency/EmergencyRollCa
 const ApprovalHistory = lazy(() => import('./screens/approvals/ApprovalHistory').then(module => ({ default: module.ApprovalHistory })));
 const Approvals = lazy(() => import('./screens/approvals/Approvals').then(module => ({ default: module.Approvals })));
 const SecurityCheckInOut = lazy(() => import('./screens/security/SecurityCheckInOut').then(module => ({ default: module.SecurityCheckInOut })));
+const VisitorDirectory = lazy(() => import('./screens/visitors/VisitorDirectory').then(module => ({ default: module.VisitorDirectory })));
 const Employees = lazy(() => import('./screens/employees/Employees').then(module => ({ default: module.Employees })));
 const AdminDashboard = lazy(() => import('./screens/admin/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
 
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="/approvals" element={<Approvals />} />
             <Route path="/approvals/history" element={<ApprovalHistory />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/visitors" element={<VisitorDirectory />} />
             <Route path="/admin/employees" element={<Employees />} />
           </Route>
         </Routes>

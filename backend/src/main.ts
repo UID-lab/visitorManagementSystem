@@ -5,6 +5,7 @@ import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { SwaggerModule } from '@nestjs/swagger';
 import { createOpenApi } from './docs/openapi';
 import helmet from 'helmet';
+import { json } from 'express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -13,6 +14,7 @@ import { IdempotencyInterceptor } from './common/interceptors/idempotency.interc
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
 
+  app.use('/v1/visits', json({ limit: '10mb' }));
   app.useBodyParser('json', { limit: '320kb' });
   app.use(helmet());
   app.enableCors({ origin: (process.env.CORS_ORIGINS || '').split(','), credentials: true });
@@ -27,7 +29,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor(), new IdempotencyInterceptor());
 
   SwaggerModule.setup('docs', app, createOpenApi(), {
-    customSiteTitle: 'HAL VMS API reference',
+    customSiteTitle: 'Hatsoff VMS API reference',
     swaggerOptions: { docExpansion: 'list', filter: true, displayRequestDuration: true },
   });
 

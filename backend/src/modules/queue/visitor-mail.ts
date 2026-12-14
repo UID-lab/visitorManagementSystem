@@ -16,7 +16,7 @@ export function createVisitorMailer(db: DataSource, smtp: string) {
       for (const { email, visitor, branch } of recipients) {
         await transport.sendMail({
           from, to: email, messageId: `<${eventId}@hal-vms>`,
-          subject: 'HAL visitor approval reminder',
+          subject: 'Hatsoff visitor approval reminder',
           text: `${visitor} is awaiting your approval at ${branch}. Open Visit approvals to review the request.
 Visit reference: ${payload.visitId}`,
         });
@@ -37,7 +37,7 @@ Visit reference: ${payload.visitId}`,
     const action = kind === 'checkin.notify' ? 'checked in' : 'checked out';
     await transport.sendMail({
       from, to, messageId: `<${eventId}@hal-vms>`,
-      subject: invitation ? 'HAL visitor pass' : `HAL visitor ${action}`,
+      subject: invitation ? 'Hatsoff visitor pass' : `Hatsoff visitor ${action}`,
       text: invitation
         ? `Your visit to ${visit.branch} is confirmed. Give this pass token to the gate officer:\n\n${payload.qrToken}`
         : `${visit.visitor} has ${action} at ${visit.branch}.\nVisit reference: ${payload.visitId}`,

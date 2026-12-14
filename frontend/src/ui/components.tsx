@@ -13,7 +13,7 @@ export function Brand() {
   return (
     <span className="brand">
       <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-      <span><strong>HAL</strong>{' '}<small>Visitor Management</small></span>
+      <span><strong>Hatsoff</strong>{' '}<small>Visitor Management</small></span>
     </span>
   );
 }

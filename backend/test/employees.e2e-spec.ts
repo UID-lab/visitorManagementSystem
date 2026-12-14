@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { WelcomeMailer } from '../src/modules/users/welcome-mailer';
 import { redisClient } from '../src/common/redis.module';
 
 describe('Employee directory (HTTP integration)', () => {
@@ -25,7 +26,7 @@ describe('Employee directory (HTTP integration)', () => {
   }
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).compile();
+    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.setGlobalPrefix('v1');
@@ -57,7 +58,10 @@ describe('Employee directory (HTTP integration)', () => {
   });
 
   it('creates an employee, rejects duplicate IDs, applies edits and revokes active sessions on deletion', async () => {
-    const { id } = (await http().post('/v1/employees').set('Authorization', bearer(branchToken)).send(input).expect(201)).body;
+    const { id, welcomeEmailSent } = (await http().post('/v1/employees').set('Authorization', bearer(branchToken)).send(input).expect(201)).body;
+    expect(welcomeEmailSent).toBe(false);
+    const visible = await list(branchToken, { search: input.employeeCode }).expect(200);
+    expect(visible.body.rows).toEqual([expect.objectContaining({ id, email: input.email, role: input.role, active: true })]);
     await http().post('/v1/employees').set('Authorization', bearer(branchToken))
       .send({ ...input, email: 'duplicate-' + input.email }).expect(409);
     const firstSession = (await login(input.email, input.password).expect(200)).body;

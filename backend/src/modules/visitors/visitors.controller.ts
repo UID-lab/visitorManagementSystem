@@ -1,7 +1,8 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Header, NotImplementedException, ParseIntPipe, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CreateVisitInput } from './visit.dto';
+import { DirectoryService } from './directory.service';
 import { VisitsService } from './visits.service';
 import { assertResourcePermission, RequirePermissions } from '../../common/guards/permissions.guard';
 import { AuthedUser } from '../../common/auth.types';
@@ -10,7 +11,23 @@ import { AuthedUser } from '../../common/auth.types';
 @ApiBearerAuth()
 @Controller()
 export class VisitorsController {
-  constructor(private visits: VisitsService) {}
+  constructor(private visits: VisitsService, private directory: DirectoryService) {}
+
+  @Get('visits/directory')
+  @RequirePermissions('visitor.directory')
+  @Header('Cache-Control', 'private, no-store')
+  list(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string,
+    @Query('page') page?: string, @Query('search') search?: string, @Query('status') status?: string) {
+    return this.directory.list(req.user, branchId, page, search, status);
+  }
+
+  @Get('visits/:id/identity/:index/:kind')
+  @RequirePermissions('visitor.read')
+  @Header('Cache-Control', 'private, no-store')
+  async image(@Req() req: Request & { user: AuthedUser }, @Param('id') id: string,
+    @Param('index', ParseIntPipe) index: number, @Param('kind') kind: string) {
+    return new StreamableFile(await this.directory.image(req.user, id, index, kind), { type: 'image/jpeg' });
+  }
 
   @Post('visits')
   @RequirePermissions('visit.create')
@@ -21,26 +38,27 @@ export class VisitorsController {
         !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN')) {
       throw new ForbiddenException('Pre-registration must be submitted by its host');
     }
-    return this.visits.createVisit(req.user.tenantId, input);
+    const key = req.get('Idempotency-Key');
+    return this.visits.createVisit(req.user.tenantId, input, key ? { actor: req.user.userId, key } : undefined);
   }
 
   @Post('visitors/:id/photo')
   @RequirePermissions('visitor.create')
-  uploadPhoto(@Req() req: Request, @Param('id') id: string, @Body() b: { base64: string }) { /* storage + documents row */ return { ok: true }; }
+  uploadPhoto(@Req() req: Request, @Param('id') id: string, @Body() b: { base64: string }) { throw new NotImplementedException('Use walk-in registration to capture identity evidence'); }
 
   @Get('visits/:id/invite/resend')
   @RequirePermissions('visit.update')
-  resend(@Param('id') id: string) { return { queued: true }; }
+  resend(@Param('id') id: string) { throw new NotImplementedException('Invite resend is unavailable'); }
 
   @Post('visits/:id/nda')
   @RequirePermissions('checkin.execute')
-  nda(@Param('id') id: string, @Body() b: { signatureDataUrl: string; agreedAt: string; ipAddress: string }) { return { ok: true }; }
+  nda(@Param('id') id: string, @Body() b: { signatureDataUrl: string; agreedAt: string; ipAddress: string }) { throw new NotImplementedException('This entry operation is unavailable'); }
 
   @Post('visits/:id/assets')
   @RequirePermissions('checkin.execute')
-  asset(@Param('id') id: string, @Body() b: { kind: string; description: string; serialNo?: string }) { return { ok: true }; }
+  asset(@Param('id') id: string, @Body() b: { kind: string; description: string; serialNo?: string }) { throw new NotImplementedException('This entry operation is unavailable'); }
 
   @Post('visits/:id/vehicle')
   @RequirePermissions('checkin.execute')
-  vehicle(@Param('id') id: string, @Body() b: { plateNo: string; makeModel?: string; driverName?: string }) { return { ok: true }; }
+  vehicle(@Param('id') id: string, @Body() b: { plateNo: string; makeModel?: string; driverName?: string }) { throw new NotImplementedException('This entry operation is unavailable'); }
 }
