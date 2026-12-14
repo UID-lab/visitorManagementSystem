@@ -101,9 +101,23 @@ use_free_port() {
 }
 
 compose_up() {
-  until docker compose up -d --wait --no-build "$@" >"$startup_log" 2>&1; do
+  recreate=
+  retry_dns=1
+  until docker compose up -d --wait --no-build ${recreate:+--force-recreate} "$@" >"$startup_log" 2>&1; do
     cat "$startup_log" >&2
-    use_free_port || startup_failed
+    if use_free_port; then
+      # A failed parallel start can leave other containers without usable network
+      # endpoints. Recreate this group while reusing its existing volumes.
+      recreate=1
+    elif [ "$#" -eq 0 ] && [ "$retry_dns" -eq 1 ] &&
+         grep -qE 'service .*migrate.*(exit|complete)' "$startup_log" &&
+         docker compose logs --no-color --tail=20 migrate 2>&1 | grep -qE 'getaddrinfo (ENOTFOUND|EAI_AGAIN) db([[:space:]]|$)'; then
+      printf '\nMigration could not resolve db. Recreating the local containers once to restore their network.\n' >&2
+      retry_dns=0
+      recreate=1
+    else
+      startup_failed
+    fi
   done
   cat "$startup_log"
 }
@@ -125,18 +139,23 @@ else
 fi
 mark_phase "Image preparation"
 
-# Let Compose start independent services in parallel and gate API startup on migrations.
+# Settle infrastructure port bindings before creating migration or application containers.
+ensure_published_ports() {
+  for mapping in "$@"; do
+    service_name=${mapping%:*}
+    container_port=${mapping#*:}
+    if ! docker compose port "$service_name" "$container_port" >/dev/null 2>&1; then
+      printf '\n%s has no published port. Recreating its container.\n' "$service_name" >&2
+      compose_up --force-recreate --no-deps "$service_name"
+      docker compose port "$service_name" "$container_port" >/dev/null || startup_failed
+      if [ "$service_name" = api ]; then compose_up --force-recreate --no-deps web; fi
+    fi
+  done
+}
+compose_up db redis localstack mailpit
+ensure_published_ports db:3306 redis:6379 localstack:4566 mailpit:8025
 compose_up
-for mapping in db:3306 redis:6379 localstack:4566 mailpit:8025 api:3000 web:8080; do
-  service_name=${mapping%:*}
-  container_port=${mapping#*:}
-  if ! docker compose port "$service_name" "$container_port" >/dev/null 2>&1; then
-    printf '\n%s has no published port. Recreating its container.\n' "$service_name" >&2
-    compose_up --force-recreate --no-deps "$service_name"
-    docker compose port "$service_name" "$container_port" >/dev/null || startup_failed
-    if [ "$service_name" = api ]; then compose_up --force-recreate --no-deps web; fi
-  fi
-done
+ensure_published_ports api:3000 web:8080
 mark_phase "Service readiness"
 
 binding=$(docker compose port web 8080)

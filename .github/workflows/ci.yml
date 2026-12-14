@@ -99,6 +99,21 @@ jobs:
           ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-repeat.log"
           grep -F 'Reusing images for this source and Compose configuration.' "$RUNNER_TEMP/start-repeat.log"
           curl --fail --silent --show-error "http://$(docker compose port web 8080)/v1/health" | jq -e '.status == "ok"'
+      - name: Start a second checkout's stack with an occupied LocalStack port
+        shell: bash
+        run: |
+          binding=$(docker compose port localstack 4566)
+          export VMS_AWS_PORT="${binding##*:}"
+          export COMPOSE_PROJECT_NAME=hatsoff-port-collision
+          trap 'docker compose down --volumes' EXIT
+          ./scripts/start-local.sh >"$RUNNER_TEMP/start-port-collision.log" 2>&1 || {
+            cat "$RUNNER_TEMP/start-port-collision.log"
+            exit 1
+          }
+          cat "$RUNNER_TEMP/start-port-collision.log"
+          grep -F 'localstack host port is occupied' "$RUNNER_TEMP/start-port-collision.log"
+          test "$(docker compose port localstack 4566)" != "$binding"
+          curl --fail --silent --show-error "http://$(docker compose port web 8080)/v1/health" | jq -e '.status == "ok"'
       - name: Exercise the live Swagger contract
         run: |
           VMS_VERIFY_URL="http://$(docker compose port web 8080)" \

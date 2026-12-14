@@ -51,6 +51,19 @@ test "$(git branch --show-current)" = hatsoffVMS && \
 
 If Git refuses the fast-forward, use the clean checkout above so your local commits remain available.
 
+### If another local stack is already running
+
+If you see a host port conflict followed by `getaddrinfo ENOTFOUND db`, update the branch and stop this checkout's containers before starting with free loopback ports. Docker keeps the database volume.
+
+```bash
+git pull --ff-only
+docker compose stop
+VMS_DB_PORT=0 VMS_REDIS_PORT=0 VMS_AWS_PORT=0 VMS_MAIL_PORT=0 \
+  VMS_API_PORT=0 VMS_WEB_PORT=0 ./scripts/start-local.sh
+```
+
+Use the new app and Mailpit URLs printed by the script.
+
 ## Which version to test
 
 | Branch | What you can test |
