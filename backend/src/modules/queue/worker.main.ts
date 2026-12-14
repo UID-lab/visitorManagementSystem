@@ -3,6 +3,7 @@ import { logger } from '../../common/logger';
 
 import Redis from 'ioredis';
 import datasource from '../../config/data-source';
+import { runVisitorPassDelivery } from './pass-email';
 import { createVisitorMailer } from './visitor-mail';
 
 // Delete an SQS job only after handling it. Failures can be delivered again by SQS.
@@ -63,5 +64,6 @@ export async function runWorker() {
   await Promise.all([
     poll(process.env.SQS_NOTIFICATIONS_URL!, dispatch),
     poll(process.env.SQS_JOBS_URL!, dispatch),
+    ...(smtp ? [runVisitorPassDelivery(datasource, smtp)] : []),
   ]);
 }

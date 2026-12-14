@@ -2,7 +2,7 @@ import { CloudUploadOutlined, PictureOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../lib/api';
-import { brandingDefaults, brandingKey, defaultHero, useBranding, type BrandingResponse, type BrandingSettings as Settings } from '../../lib/branding';
+import { brandingDefaults, defaultHero, useBranding, type BrandingResponse, type BrandingSettings as Settings } from '../../lib/branding';
 import { Callout, Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
 import { WorkspaceSelect } from '../../ui/Controls';
 
@@ -15,8 +15,9 @@ export function BrandingSettings() {
   const save = useMutation({
     mutationFn: (value: Settings) => api.patch<BrandingResponse>('/branding', value),
     onSuccess: async ({ data }) => {
-      await client.cancelQueries({ queryKey: brandingKey });
-      client.setQueryData(brandingKey, data);
+      await client.cancelQueries({ queryKey: branding.brandingKey });
+      client.setQueryData(branding.brandingKey, data);
+      void client.invalidateQueries({ queryKey: ['branding', 'public'] });
       setDraft(undefined);
     },
     meta: { successToast: 'Branding published.', errorToast: 'Could not publish branding.' },

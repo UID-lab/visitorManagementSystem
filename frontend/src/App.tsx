@@ -53,6 +53,7 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
+      <footer className="site-copyright">All rights reserved ©️ U!D LABS 2026</footer>
       <ToastRegion />
     </QueryClientProvider></ThemeProvider>
   );

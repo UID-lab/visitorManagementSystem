@@ -22,7 +22,11 @@ api.interceptors.response.use(undefined, async (error) => {
   if (refreshing?.id !== session.id) {
     const id = session.id;
     const promise = axios.post('/v1/auth/refresh', { refreshToken: session.refreshToken })
-      .then(({ data }) => replaceSession(id, data))
+      .then(({ data }) => {
+        const replaced = replaceSession(id, data);
+        if (!replaced) void revokeSession(data);
+        return replaced;
+      })
       .catch(() => {
         if (readSession()?.id === id) {
           clearSession(id);
@@ -41,6 +45,23 @@ export function endTabSession() {
   const session = readSession();
   if (!session) return;
   clearSession(session.id);
-  void axios.post('/v1/auth/logout', { refreshToken: session.refreshToken },
-    { headers: { Authorization: `Bearer ${session.accessToken}` } }).catch(() => undefined);
+  void revokeSession(session);
+}
+
+type SessionTokens = { refreshToken: string; accessToken: string };
+
+function postLogout(session: SessionTokens) {
+  return axios.post('/v1/auth/logout', { refreshToken: session.refreshToken },
+    { headers: { Authorization: `Bearer ${session.accessToken}` } });
+}
+
+async function revokeSession(session: SessionTokens) {
+  try {
+    await postLogout(session);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      await axios.post<SessionTokens>('/v1/auth/refresh', { refreshToken: session.refreshToken })
+        .then(({ data }) => postLogout(data)).catch(() => undefined);
+    }
+  }
 }

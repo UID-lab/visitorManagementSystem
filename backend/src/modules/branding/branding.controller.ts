@@ -36,14 +36,17 @@ export class BrandingController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
+  @Header('Vary', 'Authorization, Origin')
   async get(@Req() req: Request & { user?: AuthedUser }, @Query('revision') revision?: string) {
     if (req.headers.authorization && !req.user) throw new UnauthorizedException();
     const tenant = req.user?.tenantId ?? primaryTenant();
-    const [current] = await this.db.query('SELECT revision FROM tenant_branding WHERE tenant_id=?', [tenant]);
-    if (revision && revision === (current?.revision ?? 'default')) return { revision, unchanged: true };
-    const [row] = current ? await this.db.query('SELECT revision, settings, updated_at AS updatedAt FROM tenant_branding WHERE tenant_id=?', [tenant]) : [];
-    return row ? { revision: row.revision, settings: typeof row.settings === 'string' ? JSON.parse(row.settings) : row.settings, updatedAt: row.updatedAt }
-      : { revision: 'default', settings: null };
+    const [row] = await this.db.query(`SELECT revision,
+      CASE WHEN revision=? THEN NULL ELSE settings END AS settings, updated_at AS updatedAt
+      FROM tenant_branding WHERE tenant_id=?`, [revision ?? '', tenant]);
+    const current = row?.revision ?? 'default';
+    if (revision === current) return { revision: current, unchanged: true };
+    return row ? { revision: current, settings: typeof row.settings === 'string' ? JSON.parse(row.settings) : row.settings, updatedAt: row.updatedAt }
+      : { revision: current, settings: null };
   }
 
   @Patch()

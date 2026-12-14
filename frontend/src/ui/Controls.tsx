@@ -45,13 +45,14 @@ export function WorkspaceSelect({ id, options, value, onChange, invalid, disable
   /></ConfigProvider>;
 }
 
-export function CalendarField({ id, value, onChange, invalid }: {
-  id: string; value?: string; onChange: (value: string) => void; invalid?: boolean;
+export function CalendarField({ id, value, onChange, invalid, minDate }: {
+  id: string; value?: string; onChange: (value: string) => void; invalid?: boolean; minDate?: string;
 }) {
   const { dark } = useTheme();
   return <ConfigProvider theme={dark ? darkTheme : theme}><DatePicker
     id={id} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
-    getPopupContainer={popupHost} className="workspace-control vms-picker" popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
+    getPopupContainer={popupHost} className="workspace-control vms-picker"
+    disabledDate={minDate ? candidate => candidate.isBefore(dayjs(minDate), 'day') : undefined} popupClassName="vms-picker-menu" format="DD MMM YYYY" placeholder="Choose a date"
     suffixIcon={<CalendarOutlined className="vms-control-icon" aria-hidden="true" />}
     value={value ? dayjs(value) : null} onChange={selected => onChange(selected?.format('YYYY-MM-DD') ?? '')}
     status={invalid ? 'error' : undefined} aria-invalid={invalid || undefined}
@@ -59,11 +60,17 @@ export function CalendarField({ id, value, onChange, invalid }: {
   /></ConfigProvider>;
 }
 
-export function TimeField({ id, value, onChange, invalid }: {
-  id: string; value?: string; onChange: (value: string) => void; invalid?: boolean;
+export function TimeField({ id, value, onChange, invalid, minTime }: {
+  id: string; value?: string; onChange: (value: string) => void; invalid?: boolean; minTime?: string;
 }) {
   const { dark } = useTheme();
+  const [hour, minute] = minTime?.split(':').map(Number) ?? [];
+  const before = (number: number) => Array.from({ length: number }, (_, i) => i);
   return <ConfigProvider theme={dark ? darkTheme : theme}><TimePicker
+    disabledTime={minTime ? () => ({
+      disabledHours: () => before(hour),
+      disabledMinutes: value => value === hour ? before(minute) : [],
+    }) : undefined}
     id={id} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
     getPopupContainer={popupHost} className="workspace-control vms-picker vms-time" popupClassName="vms-picker-menu vms-time-menu"
     format={timeFormat} placeholder="HH:MM" showNow={false}

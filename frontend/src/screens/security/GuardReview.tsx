@@ -8,6 +8,7 @@ import { Panel, StatusMessage } from '../../ui/components';
 export interface Review extends Booking {
   visitId: string;
   status: string;
+  source: 'PRE_REG' | 'WALK_IN';
   evidenceCount: number;
   identityMissing: boolean;
   branch: string;

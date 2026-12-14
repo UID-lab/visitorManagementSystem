@@ -1,5 +1,5 @@
 import { visitorEmail } from '../lib/emailSpeech';
-import { LocalDictation } from './LocalDictation';
+import { DictationFlow, LocalDictation, type DictationTarget } from './LocalDictation';
 import { useRef, useState, type ReactNode } from 'react';
 import { CheckCircleOutlined, DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { ConfigProvider, Modal } from 'antd';
@@ -39,9 +39,15 @@ export function useBooking() {
   };
 }
 
-export function BookingPanel({ booking, children, companionDetails }: { booking: ReturnType<typeof useBooking>; children: ReactNode; companionDetails?: (id: number) => ReactNode }) {
+export function BookingPanel({ booking, children, companionDetails, lead, shared }: { booking: ReturnType<typeof useBooking>;
+  children: ReactNode; companionDetails?: (id: number) => ReactNode; lead: DictationTarget[]; shared: DictationTarget[] }) {
   const count = booking.draft.companions.length + 1;
-  return <Panel className="booking-panel" title="Group & visitor details" icon={<TeamOutlined />}
+  const companions = booking.draft.companions.map((person): DictationTarget[] => [
+        { id: `companion-name-${person.id}`, label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
+        { id: `companion-phone-${person.id}`, label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN', true)), apply: text => booking.update(person.id, { phone: text }) },
+        { id: `companion-email-${person.id}`, label: 'Visitor email', acceptsEmail: true, apply: email => booking.update(person.id, { email }) },
+      ]);
+  return <DictationFlow targets={[...lead, ...companions.flat(), ...shared]}><Panel className="booking-panel" title="Group & visitor details" icon={<TeamOutlined />}
     subtitle="Register one visitor or add a roster for the group.">
     <div className="booking-controls">
       <div role="group" aria-label="Number of visitors" className="booking-segments">
@@ -55,6 +61,7 @@ export function BookingPanel({ booking, children, companionDetails }: { booking:
     </div>
     <article className="booking-person">
       <h3>{count === 1 ? 'Visitor 01' : 'Visitor 01 · Group lead'}</h3>
+      <LocalDictation label="Group lead input mode" fields={[...lead, ...shared]} />
       {children}
       <Field id="booking-vehicle" label="Vehicle No (optional)">
         <input id="booking-vehicle" placeholder="e.g. KA 01 AB 1234" maxLength={24} pattern={/^[A-Za-z0-9][A-Za-z0-9 \-]{0,23}$/.source}
@@ -69,14 +76,10 @@ export function BookingPanel({ booking, children, companionDetails }: { booking:
           <DeleteOutlined aria-hidden="true" />
         </button>
       </div>
-      <LocalDictation label={`Visitor ${index + 2} input mode`} targets={[
-        { id: `companion-name-${person.id}`, label: 'Full name', apply: text => booking.update(person.id, { fullName: text }) },
-        { id: `companion-phone-${person.id}`, label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, person.nationality ?? 'IN')), apply: text => booking.update(person.id, { phone: text }) },
-        { id: `companion-email-${person.id}`, label: 'Visitor email', acceptsEmail: true, apply: email => booking.update(person.id, { email }) },
-      ]} />
+      <LocalDictation label={`Visitor ${index + 2} input mode`} fields={companions[index]} />
       <div className="form-grid">
         <Field id={`companion-name-${person.id}`} label="Full name">
-          <input id={`companion-name-${person.id}`} required maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
+          <input id={`companion-name-${person.id}`} required minLength={2} maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
             placeholder="Visitor full name" onChange={event => booking.update(person.id, { fullName: event.target.value })} />
         </Field>
         <VisitorPhoneFields id={`companion-phone-${person.id}`} nationality={person.nationality ?? 'IN'}
@@ -96,7 +99,7 @@ export function BookingPanel({ booking, children, companionDetails }: { booking:
     <button type="button" className="button button--secondary booking-add" disabled={count >= 50} onClick={() => booking.setCount(count + 1)}>
       <PlusOutlined aria-hidden="true" /> Add visitor
     </button>
-  </Panel>;
+  </Panel></DictationFlow>;
 }
 
 export function BookingSummary({ vehicleNo, companions, noOfPersons }: Booking) {

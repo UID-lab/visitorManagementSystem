@@ -92,11 +92,13 @@ export function Workspace() {
   const currentLink = links.find(link => link.to === pathname);
   if (currentLink && 'superAdmin' in currentLink && !access.data.isSuperAdmin) return <Navigate to="/" replace />;
   const name = currentLink?.label;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
   const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
 
-  const accountLink = (
-    <Link to="/login" className="nav-link account-link" onClick={() => { endTabSession(); client.clear(); setMenuOpen(false); }}>
-      <LogoutOutlined aria-hidden="true" /> Switch account
+  const signOut = (
+    <Link to="/login" className="nav-link account-link" replace onClick={() => { endTabSession(); client.clear(); setMenuOpen(false); }}>
+      <LogoutOutlined aria-hidden="true" /> Sign out
     </Link>
   );
 
@@ -109,12 +111,13 @@ export function Workspace() {
           <p className="nav-caption">Workspace</p>
           <Navigation />
         </div>
-        <div className="sidebar-footer">{accountLink}</div>
+        <div className="sidebar-footer">{signOut}</div>
       </aside>
       <div className="workspace-main">
         <header className="topbar">
           <Link to="/" className="mobile-brand brand-link" onClick={() => setMenuOpen(false)}><Brand /></Link>
           <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{name}</strong></div>
+          {access.data.fullName && <div className="topbar-greeting"><span>{greeting},</span>{' '}<strong>{access.data.fullName}!</strong></div>}
           <ThemeToggle />
           <div className="topbar-date"><ClockCircleOutlined aria-hidden="true" /> {day}</div>
           <button
@@ -134,7 +137,7 @@ export function Workspace() {
             }
           }}>
           <Navigation onNavigate={() => setMenuOpen(false)} />
-          {accountLink}
+          {signOut}
         </div>
         <main ref={mainRef} className="main-content" id="main-content" tabIndex={-1}>
           <Suspense fallback={<StatusMessage kind="loading">Loading workspace…</StatusMessage>}>
@@ -147,18 +150,18 @@ export function Workspace() {
 }
 
 export function Home() {
-  const { settings } = useBranding();
+  const { settings, ready } = useBranding();
   const { data } = useWorkspace();
   const visible = workflows.filter(workflow => data?.permissions.includes(workflow.permission));
   const first = visible[0];
   return (
     <>
       <section className="home-hero aviation-art">
-        <img className="aviation-media" src={(settings.syncHero ? settings.hero : settings.overview) || defaultHero} alt=""
-          style={{ objectPosition: settings.position }} />
+        {ready && <img className="aviation-media" src={(settings.syncHero ? settings.hero : settings.overview) || defaultHero} alt=""
+          style={{ objectPosition: settings.position }} />}
         <div className="hero-content">
           <h1 aria-label="HATSOFF Visitor Management">Visitor<br className="hero-break" /> management</h1>
-          {settings.announcement && <p>{settings.announcement}</p>}
+          {ready && settings.announcement && <p>{settings.announcement}</p>}
           {first && <Link className="button button--hero" to={first.to}>
             {first.label} <ArrowRightOutlined aria-hidden="true" />
           </Link>}

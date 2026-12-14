@@ -5,6 +5,7 @@ import { EntityManager, DataSource } from 'typeorm';
 import { Visitor, Visit } from './entities';
 import { signPass } from '../checkin/pass-token';
 import { CreateVisitInput } from './visit.dto';
+import { recordVisitorPass } from '../queue/pass-email';
 import { QueueProducer } from '../queue/queue.producer';
 import { ApprovalPlanService } from '../approvals/approval-plan.service';
 import { decodeIdentityEvidence } from './identity-evidence';
@@ -58,7 +59,7 @@ export class VisitsService {
     }
   }
 
-  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string }> {
+  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string; passEmailScheduled: boolean }> {
     this.assertPhone(input.visitor.phone, input.visitor.nationality);
     for (const person of input.companions ?? []) {
       if (person.phone) this.assertPhone(person.phone, person.nationality);
@@ -102,9 +103,12 @@ export class VisitsService {
         if (previous.body_hash !== bodyHash) throw new UnprocessableEntityException({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'Key reused with different payload' });
         if (previous.visit_id) {
           const visit = await em.findOneOrFail(Visit, { where: { id: previous.visit_id, tenantId }, lock: { mode: 'pessimistic_read' } });
-          return { result: response(visit), replay: true };
+          const [mail] = await em.query("SELECT 1 FROM notifications WHERE visit_id=? AND template IN ('VISITOR_PASS_pending','VISITOR_PASS_confirmed') LIMIT 1", [visit.id]);
+          return { result: { ...response(visit), passEmailScheduled: Boolean(mail) }, replay: true };
         }
       }
+      if (scheduledStart.getTime() < Math.floor(Date.now() / 60_000) * 60_000)
+        throw new UnprocessableEntityException('Choose a visit start in the current minute or later');
       if (assignedApprover) {
         const [eligible] = await em.query(`SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id
           JOIN roles r ON r.id=ur.role_id WHERE u.id=? AND u.tenant_id=? AND u.is_active
@@ -131,6 +135,13 @@ export class VisitsService {
         noOfPersons: input.companions ? input.companions.length + 1 : input.noOfPersons ?? 1, recurrenceRule: input.recurrenceRule,
       });
 
+      const companions = input.companions ?? [];
+      if (companions.length) {
+        await em.query('INSERT INTO visit_companions (visit_id, person_index, full_name, email, phone, nationality) VALUES ' +
+          companions.map(() => '(?,?,?,?,?,?)').join(','), companions.flatMap(({ fullName, email, phone, nationality }, index) =>
+            [visit.id, index + 1, fullName, email, phone ?? null, nationality ?? null]));
+      }
+
       if (evidence.length) {
         await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
           evidence.map(() => '(?,?,?,?)').join(','), evidence.flatMap(({ face, governmentId }, index) =>
@@ -151,13 +162,12 @@ export class VisitsService {
       }
 
       await em.update(Visit, visit.id, { status: visit.status });
+      const passEmailScheduled = await recordVisitorPass(em, visit.id, visit.status === 'PENDING_APPROVAL' ? 'pending' : 'confirmed');
       if (requestKey) await em.query('UPDATE visit_create_requests SET visit_id=? WHERE request_key=?', [visit.id, requestKey]);
-      return { result: response(visit), replay: false };
+      return { result: { ...response(visit), passEmailScheduled }, replay: false };
     });
     if (replay) return result;
-    const jobs = [this.queue.enqueueScreening(result.visit.id)];
-    if (result.visit.source === 'PRE_REG' && result.visit.status !== 'PENDING_APPROVAL') jobs.push(this.queue.enqueueInvite(result.visit.id, result.qrToken));
-    await Promise.allSettled(jobs);
+    await this.queue.enqueueScreening(result.visit.id).catch(() => undefined);
     return result;
   }
 }

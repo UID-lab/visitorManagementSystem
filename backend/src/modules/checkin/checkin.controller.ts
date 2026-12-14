@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsOptional, IsString, Length } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IdentityEvidenceInput } from '../visitors/visit.dto';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
 import { Request } from 'express';
 import { AuthedUser } from '../../common/auth.types';
 import { CheckinService } from './checkin.service';
@@ -13,6 +15,12 @@ class QrEntryInput extends PassInput {
   @IsString() @Length(1, 36) gateId!: string;
   @IsOptional() @IsString() @Length(1, 32) pin?: string;
 }
+class ArrivalInput extends PassInput {
+  @IsString() @Length(1, 36) gateId!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => IdentityEvidenceInput)
+  identityEvidence!: IdentityEvidenceInput[];
+}
+
 class ManualEntryInput {
   @IsString() @Length(1, 36) visitId!: string;
   @IsString() @Length(1, 36) gateId!: string;
@@ -36,6 +44,13 @@ export class CheckinController {
   @RequirePermissions('checkin.execute')
   checkInQr(@Req() req: Request & { user: AuthedUser }, @Body() b: QrEntryInput) {
     return this.checkin.checkInByQr(b.qrToken, b.gateId, b.pin, req.user);
+  }
+
+  @Post('qr/arrival')
+  @HttpCode(200)
+  @RequirePermissions('checkin.execute')
+  arrival(@Req() req: Request & { user: AuthedUser }, @Body() input: ArrivalInput) {
+    return this.checkin.captureArrival(input.qrToken, input.gateId, req.user, input.identityEvidence);
   }
 
   @Post('manual')

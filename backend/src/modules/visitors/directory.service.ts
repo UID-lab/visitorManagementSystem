@@ -12,6 +12,19 @@ const directoryStatuses = ['INVITED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'
 export class DirectoryService {
   constructor(private ds: DataSource, private audit: AuditService) {}
 
+  async returningProfile(user: AuthedUser, branchId: string, email: string) {
+    assertResourcePermission(user, user.tenantId, branchId, 'visit.pre_register');
+    const [profile] = await this.ds.query(`SELECT COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS fullName,
+      COALESCE(v.submitted_visitor->>'$.phone',vi.phone) AS phone,
+      COALESCE(v.submitted_visitor->>'$.company',vi.company) AS company,
+      COALESCE(v.submitted_visitor->>'$.nationality',vi.nationality) AS nationality,
+      v.visitor_division AS division
+      FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
+      WHERE v.tenant_id=? AND v.branch_id=? AND COALESCE(v.submitted_visitor->>'$.email',vi.email)=?
+      ORDER BY v.created_at DESC,v.id DESC LIMIT 1`, [user.tenantId, branchId, email.trim().toLowerCase()]);
+    return { profile: profile ?? null };
+  }
+
   async list(user: AuthedUser, branchId: string, rawPage = '1', search = '', status = '') {
     const page = Number(rawPage);
     if (typeof branchId !== 'string' || !branchId || typeof search !== 'string' || typeof status !== 'string' ||

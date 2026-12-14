@@ -1,15 +1,18 @@
 import { DateTime } from 'luxon';
-import { Injectable, ConflictException, ForbiddenException, GoneException } from '@nestjs/common';
+import { Injectable, ConflictException, ForbiddenException, GoneException, UnprocessableEntityException } from '@nestjs/common';
 import { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { DataSource } from 'typeorm';
 import { redisClient } from '../../common/redis.module';
-import { verifyPass } from './pass-token';
+import { decodeIdentityImage } from '../visitors/identity-evidence';
+import type { IdentityEvidenceInput } from '../visitors/visit.dto';
+import { recordVisitorPass } from '../queue/pass-email';
+import { signPass, verifyPass } from './pass-token';
 import { QueueProducer } from '../queue/queue.producer';
 
 export interface CheckInResult {
   visitId: string; status: string; badgeNo: string;
-  badgeHtml: string; hostNotified: boolean;
+  badgeHtml: string; hostNotified: boolean; qrToken?: string; passEmailScheduled?: boolean;
 }
 
 /**
@@ -35,6 +38,15 @@ export class CheckinService {
       throw new GoneException({ code: 'QR_REVOKED', message: 'This invite was cancelled' });
 
     return this.performCheckIn(parsed.visitId, gateId, pin, user);
+  }
+
+  async captureArrival(qrToken: string, gateId: string, user: AuthedUser, evidence: IdentityEvidenceInput[]) {
+    const pass = verifyPass(qrToken);
+    if (!pass || await redisClient.get(`qr:revoked:${pass.visitId}`))
+      throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
+    return this.performCheckIn(pass.visitId, gateId, undefined, user, evidence.map(({ face, governmentId }) => ({
+      face: decodeIdentityImage(face), governmentId: decodeIdentityImage(governmentId),
+    })));
   }
 
   async review(qrToken: string, user: AuthedUser) {
@@ -72,17 +84,19 @@ export class CheckinService {
        ORDER BY v.created_at DESC, v.id DESC LIMIT 50`,
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
-    return { visitId: record.visitId, status: record.status, evidenceCount: Number(record.evidenceCount),
+    return { visitId: record.visitId, status: record.status, source: record.source, evidenceCount: Number(record.evidenceCount),
       identityMissing: record.source === 'WALK_IN' && Number(record.evidenceCount) !== Number(record.noOfPersons), host: record.host, branch: record.branch,
       vehicleNo: record.vehicleNo, noOfPersons: record.noOfPersons,
       companions: typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [],
       branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
   }
 
-  async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
+  async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
+    arrival?: { face: Buffer; governmentId: Buffer }[]): Promise<CheckInResult> {
     const checkedIn = await this.ds.transaction(async (em) => {
       const rows = await em.query(
-        `SELECT v.id, v.status, v.source, v.scheduled_end,
+        `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons,
+                COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
                 EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode
          FROM visits v
@@ -100,7 +114,10 @@ export class CheckinService {
         if (!gates.length) throw new ForbiddenException('Gate is outside the visit branch or inactive');
       }
       if (v.is_blacklisted && (!v.blacklist_until || new Date(v.blacklist_until) > new Date())) throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
-      if (!['APPROVED', 'INVITED'].includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)))
+      if (arrival && (v.source !== 'PRE_REG' || !user))
+        throw new ForbiddenException('Gate capture is available only for pre-registered visits');
+      const allowedStatuses = arrival ? ['PENDING_APPROVAL', 'APPROVED', 'INVITED'] : ['APPROVED', 'INVITED'];
+      if (!allowedStatuses.includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)))
         throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
       if (v.source === 'WALK_IN') {
         const [evidence] = await em.query(
@@ -112,6 +129,19 @@ export class CheckinService {
       }
       if (new Date(v.scheduled_end).getTime() + 6 * 3600e3 < Date.now())
         throw new GoneException({ code: 'VISIT_EXPIRED', message: 'Scheduled window has passed' });
+
+      if (arrival) {
+        if (!v.visitor_email?.trim()) throw new UnprocessableEntityException('Visitor email is required before entry');
+        if (!arrival.length || arrival.length !== Number(v.no_of_persons))
+          throw new UnprocessableEntityException('Capture a face photo and government ID for every visitor in the booking');
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
+          arrival.map(() => '(?,?,?,?)').join(','), arrival.flatMap(({ face, governmentId }, index) =>
+            [visitId, index, face, governmentId]));
+        await em.query(`UPDATE approval_steps SET status='SKIPPED', decided_at=NOW(6), decided_by=?,
+          comment='Entry verified by gate staff' WHERE visit_id=? AND status='PENDING'`, [user!.userId, visitId]);
+        await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
+          VALUES (UUID(),?,?,?,'PRE_REG_GATE_VERIFIED','VISIT',?)`, [v.tenant_id, v.branch_id, user!.userId, visitId]);
+      }
 
       const badgeNo = `${v.tenant_id.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
 
@@ -128,7 +158,10 @@ export class CheckinService {
       );
 
       const badgeHtml = this.renderBadge(v.full_name, v.company, v.host_name, badgeNo, v.scheduled_end);
-      return { visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostUserId: v.host_user_id,
+      const pass = arrival ? {
+        qrToken: signPass(visitId, new Date(v.scheduled_end)), passEmailScheduled: await recordVisitorPass(em, visitId, 'active'),
+      } : {};
+      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostUserId: v.host_user_id,
         visitorName: v.full_name, branchId: v.branch_id };
     });
     const { hostUserId, visitorName, branchId, ...result } = checkedIn;
@@ -159,7 +192,7 @@ export class CheckinService {
               v.no_of_persons AS persons, vi.company
        FROM presence p JOIN branches b ON b.id = p.branch_id JOIN visits v ON v.id=p.visit_id
        JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
-       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since ASC, p.visit_id ASC`,
+       WHERE p.branch_id = ? AND b.tenant_id = ? ${division ? 'AND v.visitor_division = ?' : ''} ORDER BY p.since DESC, p.visit_id DESC`,
       division ? [branchId, tenantId, division] : [branchId, tenantId],
     );
     return rows.map((row: { accounted: string | number }) => ({ ...row, accounted: Number(row.accounted) }));
@@ -175,7 +208,7 @@ export class CheckinService {
        JOIN users h ON h.id=v.host_user_id AND h.tenant_id=v.tenant_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='CHECKED_OUT'
          AND v.checked_out_at>=? AND v.checked_out_at<?
-       ORDER BY v.checked_out_at ASC, v.id ASC LIMIT 50`,
+       ORDER BY v.checked_out_at DESC, v.id DESC LIMIT 50`,
       [tenantId, branchId, start.toJSDate(), start.plus({ days: 1 }).toJSDate()],
     );
   }

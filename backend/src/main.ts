@@ -16,6 +16,7 @@ async function bootstrap() {
 
   app.use('/v1/branding', json({ limit: '3mb' }));
   app.use('/v1/visits', json({ limit: '10mb' }));
+  app.use('/v1/checkin/qr/arrival', json({ limit: '10mb' }));
   app.useBodyParser('json', { limit: '320kb' });
   app.use(helmet());
   app.enableCors({ origin: (process.env.CORS_ORIGINS || '').split(','), credentials: true });

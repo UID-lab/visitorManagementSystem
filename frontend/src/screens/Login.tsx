@@ -10,7 +10,7 @@ import { ThemeToggle } from '../ui/Theme';
 import { Brand, Callout } from '../ui/components';
 
 export function Login() {
-  const { settings } = useBranding();
+  const { settings, ready } = useBranding(true);
   const navigate = useNavigate();
   const client = useQueryClient();
   const [recovery, setRecovery] = useState(false);
@@ -49,13 +49,13 @@ export function Login() {
   return (
     <main className="sign-in">
       <div className="sign-in-art aviation-art">
-        <img className="aviation-media" src={settings.hero || defaultHero} alt="" style={{ objectPosition: settings.position }} />
-        <Brand />
-        <p>{settings.headline}</p>
+        {ready && <img className="aviation-media" src={settings.hero || defaultHero} alt="" style={{ objectPosition: settings.position }} />}
+        <Brand publicOnly />
+        {ready && <p>{settings.headline}</p>}
       </div>
       <div className="sign-in-main">
         <ThemeToggle />
-        <div className="sign-in-mobile-brand"><Brand /></div>
+        <div className="sign-in-mobile-brand"><Brand publicOnly /></div>
         <div className="sign-in-content">
           <h1>Sign in to HATSOFF Visitor Management</h1>
           <p className="sign-in-description">Use your staff account to continue.</p>

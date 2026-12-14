@@ -10,11 +10,11 @@ import { useState, type ReactNode } from 'react';
 import { toast } from './Toast';
 import { QRCodeSVG } from 'qrcode.react';
 
-export function Brand() {
-  const { settings } = useBranding();
-  return <span className="brand brand--corporate">
-    <img src={settings.logo || '/hatsoff-logo.svg'} alt="HATSOFF" />
-    <small>Visitor Management</small>
+export function Brand({ publicOnly = false }: { publicOnly?: boolean }) {
+  const { settings } = useBranding(publicOnly);
+  return <span className={`brand brand--corporate${settings.logo ? '' : ' brand--default'}`}>
+    <img src={settings.logo || '/hatsoff-logo.svg'} alt="HATSOFF Visitor Management" />
+    {settings.logo && <small>Visitor Management</small>}
   </span>;
 }
 
@@ -101,6 +101,7 @@ export function StatusMessage({ kind, children }: { kind?: 'loading' | 'error'; 
 }
 
 export interface CreatedPass {
+  passEmailScheduled?: boolean;
   qrToken: string;
   hostName: string;
   branchName: string;
@@ -128,6 +129,7 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
   return (
     <div className="pass-summary">
       <PageHeader title={title} description={instructions} />
+      {pass.passEmailScheduled && <p className="muted" role="status">The QR pass is queued for email delivery.</p>}
       <div className="pass-stage">
         <RegistrationConfetti />
         <article className="visitor-pass" aria-label="Visitor pass">

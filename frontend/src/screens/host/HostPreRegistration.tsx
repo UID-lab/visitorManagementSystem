@@ -1,6 +1,6 @@
+import { api } from '../../lib/api';
 import { visitorEmail } from '../../lib/emailSpeech';
 import { refreshVisitLists } from '../../lib/visitQueries';
-import { LocalDictation } from '../../ui/LocalDictation';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from '../../ui/VisitorPhoneFields';
 import { BookingPanel, ReviewBooking, useBooking } from '../../ui/BookingDetails';
 import { EntryDetailsFields, emptyEntry, entryPayload } from '../../ui/EntryDetails';
@@ -8,13 +8,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRightOutlined, CalendarOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
 import { CalendarField, purposes, TimeField, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import type { CreatedPass } from '../../ui/components';
+import dayjs from 'dayjs';
+import { isPastVisitTime, minuteFloor, visitTime } from '../../lib/visitTime';
 import { useVisitSubmission } from '../../lib/visitSubmission';
 
 const schema = z.object({
@@ -34,7 +36,8 @@ const schema = z.object({
   assignedApproverId: z.string().max(36).optional(),
   meetingRoomId: z.string().uuid().optional().or(z.literal('')),
   recurring: z.string().optional(),
-}).refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] }).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
+}).refine(d => !isPastVisitTime(d.date, d.from), { message: 'Choose a start time in the current minute or later.', path: ['from'] })
+  .refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] }).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
 
 const approvalLabels = { AUTO: 'Automatic rules', HOST_ONLY: 'Host approval', HOST_THEN_APPROVER: 'Host and approver', APPROVER_ONLY: 'Approver only' };
 
@@ -45,6 +48,11 @@ export function HostPreRegistration() {
   const [review, setReview] = useState<z.output<typeof schema> | null>(null);
   const [entry, setEntry] = useState(emptyEntry);
   const [imageBusy, setImageBusy] = useState(false);
+  const [now, setNow] = useState(() => minuteFloor(Date.now()));
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(minuteFloor(Date.now())), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { nationality: 'IN', phone: '', branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY' } });
@@ -56,13 +64,30 @@ export function HostPreRegistration() {
       branchId: d.branchId, hostUserId: data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
       visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email, company: d.company, division: d.division || undefined },
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
-      scheduledStart: new Date(`${d.date}T${d.from}`).toISOString(),
-      scheduledEnd: new Date(`${d.date}T${d.to}`).toISOString(),
+      scheduledStart: visitTime(d.date, d.from).toISOString(),
+      scheduledEnd: visitTime(d.date, d.to).toISOString(),
       approvalPolicy: d.approvalPolicy, assignedApproverId: d.assignedApproverId || undefined, meetingRoomId: d.meetingRoomId || undefined,
       ...booking.payload(), recurrenceRule: d.recurring || undefined,
     }),
     onSuccess: result => { setInvite(result); return refreshVisitLists(client); },
     onSettled: () => setReview(null),
+  });
+
+  const lookup = useMutation({
+    mutationFn: (request: { email: string; branchId: string }) =>
+      api.post<{ profile: { fullName: string; phone: string; nationality: string | null; company: string | null; division: string | null } | null }>(
+        '/visits/returning-profile', request).then(({ data }) => data.profile),
+    onSuccess: (profile, request) => {
+      if (request.email !== form.getValues('email')?.trim() || request.branchId !== form.getValues('branchId') || !profile) return;
+      const fresh = form.getValues();
+      if (!fresh.fullName?.trim()) form.setValue('fullName', profile.fullName, { shouldValidate: true });
+      if (!fresh.phone?.trim() && !form.getFieldState('nationality').isDirty) {
+        if (profile.nationality) form.setValue('nationality', profile.nationality);
+        if (profile.phone) form.setValue('phone', profile.phone, { shouldValidate: true });
+      }
+      if (!fresh.company?.trim() && profile.company) form.setValue('company', profile.company);
+      if (!fresh.division?.trim() && profile.division) form.setValue('division', profile.division);
+    },
   });
 
   if (invite) {
@@ -73,6 +98,8 @@ export function HostPreRegistration() {
     );
   }
 
+  const today = dayjs(now).format('YYYY-MM-DD');
+  const minTime = form.watch('date') === today ? dayjs(now).format('HH:mm') : undefined;
   const chosenBranch = branches.find(branch => branch.id === form.watch('branchId'));
   const hosts = chosenBranch?.hosts;
   const approvers = chosenBranch?.approvers?.filter(option => option.value !== (form.watch('hostUserId') || data?.userId)) ?? [];
@@ -88,27 +115,37 @@ export function HostPreRegistration() {
     <>
       <PageHeader title="Pre-register a visitor" description="Schedule a visit and generate a QR pass for your guest." />
       <form onSubmit={form.handleSubmit(prepareReview)} className="form-stack booking-layout" aria-busy={create.isPending}>
-        <BookingPanel booking={booking}>
-          <LocalDictation label="Group lead input mode" targets={[
+        <BookingPanel booking={booking}
+          lead={[
             { id: 'pre-name', label: 'Visitor name', apply: text => form.setValue('fullName', text, { shouldValidate: true }) },
-            { id: 'pre-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'))), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
+            { id: 'pre-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'), true)), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { id: 'pre-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
             { id: 'pre-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
             { id: 'pre-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+          ]} shared={[
             { id: 'entry-subject', label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
             { id: 'entry-agenda', label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
             { id: 'entry-location', label: 'Meeting location', apply: text => setEntry(previous => ({ ...previous, location: text })) },
-          ]} />
+          ]}>
           <div className="form-grid">
             <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
               <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />
             </Field>
             <VisitorPhoneFields id="pre-phone" nationality={form.watch('nationality')} phone={form.watch('phone')}
-              setNationality={value => form.setValue('nationality', value)}
+              setNationality={value => form.setValue('nationality', value, { shouldDirty: true })}
               setPhone={value => form.setValue('phone', value, { shouldValidate: Boolean(errors.phone) })}
               error={errors.phone?.message} />
             <Field id="pre-email" label="Visitor email" error={errors.email?.message}>
               <input id="pre-email" type="email" required maxLength={255} placeholder="Email" inputMode="email" autoComplete="email" {...fieldError('pre-email', errors.email?.message)} {...form.register('email')} />
+              <button type="button" className="button button--secondary profile-lookup-button" disabled={lookup.isPending}
+                onClick={() => {
+                  const email = visitorEmail.safeParse(form.getValues('email'));
+                  if (!email.success) { form.setError('email', { message: 'Enter a valid visitor email to look up a profile.' }); return; }
+                  lookup.mutate({ email: email.data, branchId: form.getValues('branchId') });
+                }}>{lookup.isPending ? 'Finding visitor…' : 'Find returning visitor'}</button>
+              {lookup.isSuccess && lookup.variables.email === form.watch('email')?.trim() && lookup.variables.branchId === form.watch('branchId') &&
+                <p role="status">{lookup.data ? 'Saved details filled in where possible.' : 'No saved profile at this branch.'}</p>}
+              {lookup.isError && <p role="alert">Could not look up the visitor. You can continue typing.</p>}
             </Field>
             <Field id="pre-division" label="Division" error={errors.division?.message}>
               <input id="pre-division" placeholder="e.g. Aerostructures" {...fieldError('pre-division', errors.division?.message)} {...form.register('division')} />
@@ -123,7 +160,7 @@ export function HostPreRegistration() {
           <div className="form-grid">
             <Field id="pre-branch" label="Branch" error={errors.branchId?.message}>
               <Controller name="branchId" control={form.control} render={({ field }) => <WorkspaceSelect
-                id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); form.setValue('assignedApproverId', ''); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
+                id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); form.setValue('assignedApproverId', ''); lookup.reset(); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
                 invalid={Boolean(errors.branchId)} />} />
             </Field>
             {data?.permissions.includes('visit.walk_in') && <Field id="pre-host" label="Host">
@@ -137,16 +174,16 @@ export function HostPreRegistration() {
             </Field>
             <Field id="pre-date" label="Visit date" error={errors.date?.message}>
               <Controller name="date" control={form.control} render={({ field }) => <CalendarField
-                id="pre-date" value={field.value} onChange={field.onChange} invalid={Boolean(errors.date)} />} />
+                id="pre-date" minDate={today} value={field.value} onChange={field.onChange} invalid={Boolean(errors.date)} />} />
             </Field>
             <div className="form-grid form-grid--time">
               <Field id="pre-from" label="From" error={errors.from?.message}>
                 <Controller name="from" control={form.control} render={({ field }) => <TimeField
-                  id="pre-from" value={field.value} onChange={field.onChange} invalid={Boolean(errors.from)} />} />
+                  id="pre-from" minTime={minTime} value={field.value} onChange={field.onChange} invalid={Boolean(errors.from)} />} />
               </Field>
               <Field id="pre-to" label="To" error={errors.to?.message}>
                 <Controller name="to" control={form.control} render={({ field }) => <TimeField
-                  id="pre-to" value={field.value} onChange={field.onChange} invalid={Boolean(errors.to)} />} />
+                  id="pre-to" minTime={minTime} value={field.value} onChange={field.onChange} invalid={Boolean(errors.to)} />} />
               </Field>
             </div>
           </div>
@@ -183,7 +220,12 @@ export function HostPreRegistration() {
         </div>
       </form>
       {review && <ReviewBooking booking={booking.payload()} entry={entry} pending={create.isPending}
-        onClose={() => { if (!create.isPending) setReview(null); }} onConfirm={() => create.mutate(review)}
+        onClose={() => { if (!create.isPending) setReview(null); }} onConfirm={() => {
+          if (isPastVisitTime(review.date, review.from)) {
+            setReview(null);
+            form.setError('from', { message: 'The selected start time has passed. Choose a new time.' });
+          } else create.mutate(review);
+        }}
         summary={[
           ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name],

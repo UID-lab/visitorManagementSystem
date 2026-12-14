@@ -89,7 +89,7 @@ export class AuthService {
   async issueTokens(user: AuthedUser, authVersion = 0) {
     const accessToken = await this.jwt.signAsync(
       { sub: user.userId, tenantId: user.tenantId, roles: user.roles, authVersion },
-      { secret: AppConfig.jwt.accessSecret, expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer },
+      { secret: AppConfig.jwt.accessSecret, expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer, jwtid: randomBytes(16).toString('hex') },
     );
     const refreshToken = randomBytes(32).toString('base64url');
     const familyId = randomBytes(8).toString('hex');
@@ -119,8 +119,10 @@ export class AuthService {
        FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
        WHERE u.tenant_id=? AND u.is_active AND NOT u.must_change_password AND r.code='APPROVER'
        ORDER BY u.full_name,u.id,ur.branch_id`, [user.tenantId]);
+    const [profile] = await this.ds.query('SELECT full_name AS fullName FROM users WHERE id=? AND tenant_id=?', [user.userId, user.tenantId]);
     return {
       userId: user.userId,
+      fullName: profile?.fullName ?? '',
       isSuperAdmin: all,
       permissions: all ? PERMISSION_CODES : [...new Set(user.roles.flatMap(role => ROLE_PERMISSIONS[role.roleCode] ?? []))],
       branches: branches.filter(branch => all || heldBranches.includes(branch.id)).map(branch => ({
@@ -134,7 +136,14 @@ export class AuthService {
     };
   }
 
-  async logout(refreshToken: string) { await this.redis.del(`rt:${this.hash(refreshToken)}`); }
+  async logout(refreshToken: string, accessToken?: string) {
+    const expiration = accessToken ? this.jwt.decode<{ exp?: number }>(accessToken)?.exp : undefined;
+    const ttl = (expiration ?? 0) - Math.floor(Date.now() / 1000);
+    await Promise.all([
+      typeof refreshToken === 'string' ? this.redis.del(`rt:${this.hash(refreshToken)}`) : undefined,
+      accessToken && ttl > 0 ? this.redis.setex(`deny:${accessToken}`, ttl, '1') : undefined,
+    ]);
+  }
 
   // --- OTP (visitor phone verify, host MFA) ---
   async issueOtp(purpose: 'VISITOR_VERIFY' | 'HOST_LOGIN_MFA' | 'WALKIN_PHONE', target: string, visitId?: string) {

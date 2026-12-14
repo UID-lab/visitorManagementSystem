@@ -34,7 +34,7 @@ export function PasswordRecovery({ completing = false }: { completing?: boolean 
   }
   return <main className="recovery-screen">
     <section className="recovery-card" aria-labelledby="recovery-title">
-      <div className="recovery-brand"><Brand /><ThemeToggle /></div>
+      <div className="recovery-brand"><Brand publicOnly /><ThemeToggle /></div>
       <span className="icon-tile" aria-hidden="true">{done ? <CheckCircleOutlined /> : <LockOutlined />}</span>
       <h1 id="recovery-title">{title}</h1>
       <p>{done ? completing ? 'Sign in with your new password.' : 'If the email matches an eligible account, an administrator will review your request.'

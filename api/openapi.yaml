@@ -216,6 +216,8 @@ components:
       properties:
         userId:
           type: string
+        fullName:
+          type: string
         isSuperAdmin:
           type: boolean
         permissions:
@@ -275,6 +277,7 @@ components:
             - hosts
       required:
       - userId
+      - fullName
       - isSuperAdmin
       - permissions
       - branches
@@ -710,11 +713,15 @@ components:
           type: string
         branchName:
           type: string
+        passEmailScheduled:
+          type: boolean
+          description: The email with the QR image was queued in the same transaction as the visit.
       required:
       - visit
       - qrToken
       - hostName
       - branchName
+      - passEmailScheduled
     ApprovalHistory:
       type: object
       properties:
@@ -1096,6 +1103,11 @@ components:
           type: integer
           minimum: 1
           maximum: 50
+        source:
+          type: string
+          enum:
+          - PRE_REG
+          - WALK_IN
         evidenceCount:
           type: integer
           minimum: 0
@@ -1210,6 +1222,7 @@ components:
       - vehicleNo
       - companions
       - noOfPersons
+      - source
       - evidenceCount
       - identityMissing
       - visitId
@@ -1241,6 +1254,10 @@ components:
         hostNotified:
           type: boolean
           description: Notification was queued. SMTP delivery is asynchronous.
+        qrToken:
+          type: string
+        passEmailScheduled:
+          type: boolean
       required:
       - visitId
       - status
@@ -1691,7 +1708,7 @@ paths:
     post:
       tags:
       - Auth
-      summary: Revoke a refresh token
+      summary: Revoke this session's access and refresh tokens
       requestBody:
         required: true
         content:
@@ -2478,6 +2495,101 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/visits/returning-profile:
+    post:
+      tags:
+      - Visits
+      summary: Find a returning visitor in the booking branch
+      description: Requires pre-registration permission at the branch. Returns contact details from the latest matching
+        visit or a null profile.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                branchId:
+                  type: string
+                email:
+                  type: string
+                  format: email
+              required:
+              - branchId
+              - email
+            example:
+              branchId: branch-blr
+              email: visitor@example.test
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profile:
+                    type: object
+                    properties:
+                      fullName:
+                        type: string
+                      phone:
+                        type: string
+                        nullable: true
+                      company:
+                        type: string
+                        nullable: true
+                      nationality:
+                        type: string
+                        nullable: true
+                      division:
+                        type: string
+                        nullable: true
+                    required:
+                    - fullName
+                    - phone
+                    - company
+                    - nationality
+                    - division
+                    nullable: true
+                required:
+                - profile
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
   /v1/visits:
     post:
       tags:
@@ -2485,7 +2597,8 @@ paths:
       summary: Register a pre-booked visit or walk-in
       description: Requires visit.create and the matching visit.pre_register or visit.walk_in permission. The employee
         ID must match the selected host. Walk-ins and visits with declared gadgets require branch approval. A walk-in
-        also requires a face photo and government ID image for every visitor in the booking.
+        also requires a face photo and government ID image for every visitor in the booking. Start cannot precede the
+        current minute. The visitor and companions receive a QR pass by email; a pending pass does not permit entry.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -2516,8 +2629,8 @@ paths:
               gadgets:
               - name: Laptop
                 serialNumber: EX-1234
-              scheduledStart: '2026-12-13T13:55:30.997Z'
-              scheduledEnd: '2026-12-13T14:55:30.997Z'
+              scheduledStart: '2026-12-13T16:52:39.207Z'
+              scheduledEnd: '2026-12-13T17:52:39.207Z'
               approvalPolicy: HOST_THEN_APPROVER
               vehicleNo: KA 01 AB 1234
               companions:
@@ -3084,7 +3197,7 @@ paths:
               decision: APPROVED
               gadgetsReviewed: true
       description: Requires visit.approve and an eligible assignment. The branch reviewer must confirm gadget review
-        when approving declared gadgets.
+        when approving declared gadgets. Final approval queues a confirmed QR pass for email delivery.
       responses:
         '200':
           description: Successful response
@@ -3151,7 +3264,8 @@ paths:
       tags:
       - Check-in
       summary: Review a visitor pass without changing presence
-      description: Requires checkin.execute. A pending visit can be reviewed, but gate entry requires approval.
+      description: Requires checkin.execute. Check the visit source. Pending pre-registrations can be verified with photos
+        at arrival and walk-ins retain their approval requirement.
       requestBody:
         required: true
         content:
@@ -3297,6 +3411,132 @@ paths:
               example:
                 code: QR_INVALID_OR_EXPIRED
                 message: The pass is invalid, expired, or revoked
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: Too many requests
+  /v1/checkin/qr/arrival:
+    post:
+      tags:
+      - Check-in
+      summary: Verify pre-registered visitor arrival and issue an active pass
+      description: Gate staff only. Capture a face photo and government ID per visitor. Eligible pre-registrations are
+        marked inside, outstanding approval steps are skipped, and an active pass is queued for email. Rejected, revoked,
+        blacklisted, expired, and already checked-in visits remain blocked.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional. Reuse only when retrying the identical write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                qrToken:
+                  type: string
+                gateId:
+                  type: string
+                identityEvidence:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      face:
+                        type: string
+                        maxLength: 87500
+                        writeOnly: true
+                        description: JPEG data URL, up to 64,000 decoded bytes.
+                      governmentId:
+                        type: string
+                        maxLength: 87500
+                        writeOnly: true
+                        description: JPEG data URL, up to 64,000 decoded bytes.
+                    required:
+                    - face
+                    - governmentId
+                  maxItems: 50
+                  description: Required for walk-ins. One object per person in roster order, lead first. Omit for pre-registered
+                    visits.
+              required:
+              - qrToken
+              - gateId
+              - identityEvidence
+            example:
+              qrToken: paste-signed-qr-token
+              gateId: gate-blr-main
+              identityEvidence:
+              - face: data:image/jpeg;base64,paste-jpeg
+                governmentId: data:image/jpeg;base64,paste-jpeg
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateResult'
+        '400':
+          description: Invalid request fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Invalid request fields
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNAUTHENTICATED
+                message: Missing or invalid bearer token
+        '403':
+          description: Permission, branch scope, host identity, or visit status denied the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Permission, branch scope, host identity, or visit status denied the action
+        '409':
+          description: The visit or approval step is in a conflicting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: The visit or approval step is in a conflicting state
+        '410':
+          description: The pass is invalid, expired, or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: QR_INVALID_OR_EXPIRED
+                message: The pass is invalid, expired, or revoked
+        '422':
+          description: Invalid visit data or a key used with a different payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: IDEMPOTENCY_KEY_REUSED
+                message: Invalid visit data or a key used with a different payload
         '429':
           description: Too many requests
           content:
@@ -3563,7 +3803,7 @@ paths:
       tags:
       - Check-in
       summary: List today’s recent branch departures
-      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, oldest first.
+      description: Requires presence.read. Up to 50 checkouts for the current India Standard Time day, newest first.
       parameters:
       - name: branchId
         in: path
@@ -3620,7 +3860,7 @@ paths:
     get:
       tags:
       - Check-in
-      summary: List current branch presence
+      summary: List current branch presence newest first
       parameters:
       - name: branchId
         in: path

@@ -70,7 +70,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({
         branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN',
-        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176' }],
+        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }],
         visitor: { fullName: visitorName, email: checkinKey + '@example.test', phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
@@ -79,6 +79,10 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(res.body.qrToken).toMatch(/^v1\|/);
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
     expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2 });
+    expect(await app.get(DataSource).query(
+      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
+      [res.body.visit.id],
+    )).toEqual([{ personIndex: 1, fullName: 'Companion One', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }]);
     created = res.body;
   });
 
@@ -196,7 +200,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Authorization', 'Bearer '+guard).expect(200);
     expect(departures.body).toContainEqual(expect.objectContaining({ visit_id: created.visit.id, checkedOutAt: expect.any(String) }));
     const times = departures.body.map((row: { checkedOutAt: string }) => row.checkedOutAt);
-    expect(times).toEqual([...times].sort());
+    expect(times).toEqual([...times].sort().reverse());
     await request(app.getHttpServer()).get('/v1/checkin/emergency/branch-nsk/departures')
       .set('Authorization', 'Bearer '+guard).expect(403);
   });
@@ -277,6 +281,10 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body, companions:[{ fullName:'  ' }]}).expect(400);
     const pass = (await routes.post('/v1/visits').set('Authorization',auth(host)).send(body).expect(201)).body;
     expect(pass.visit.status).toBe('PENDING_APPROVAL');
+    expect(await app.get(DataSource).query(
+      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
+      [pass.visit.id],
+    )).toEqual([{ personIndex: 1, ...body.companions[0], phone: null, nationality: null }]);
     const directory = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
       .set('Authorization', auth(guard)).expect(200);
     expect(directory.body.rows.find((row: { id: string }) => row.id === pass.visit.id))
