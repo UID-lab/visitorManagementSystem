@@ -83,6 +83,12 @@ describe('Visitor lifecycle (e2e)', () => {
       'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
       [res.body.visit.id],
     )).toEqual([{ personIndex: 1, fullName: 'Companion One', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }]);
+    const captures: { marker: string }[] = await app.get(DataSource).query(
+      'SELECT HEX(LEFT(face, 7)) AS marker FROM visit_identity_evidence WHERE visit_id=? ORDER BY person_index',
+      [res.body.visit.id],
+    );
+    expect(captures).toHaveLength(2);
+    if (process.env.IDENTITY_DATA_KEY) expect(captures.every(row => row.marker === '4841542D494401')).toBe(true);
     created = res.body;
   });
 

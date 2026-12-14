@@ -119,10 +119,34 @@ jobs:
           exit-code: '1'
           skip-dirs: 'backend/node_modules,frontend/node_modules'
 
+  infra-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.11.4 }
+      - name: Validate the Bangalore stack
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
+      - name: Validate Compose and the release script
+        env:
+          API_IMAGE: example.com/api:validation-only
+          WEB_IMAGE: example.com/web:validation-only
+          APP_ENV_FILE: infra/deploy/runtime.env.example
+          MIGRATION_ENV_FILE: infra/deploy/runtime.env.example
+          RDS_CA_FILE: /tmp/validation-only.pem
+        run: |
+          bash -n scripts/start-local.sh infra/deploy/release.sh
+          docker compose config -q
+          docker compose -f compose.production.yml config -q
+
   images:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
-    needs: [test, security, compose-startup]
+    needs: [test, security, compose-startup, infra-validate]
     permissions:
       contents: read
     steps:

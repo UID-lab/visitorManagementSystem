@@ -43,7 +43,7 @@ export class AppConfig {
       synchronize: false, // migrations only, ever
       retryAttempts: 3,
       ssl,
-      extra: { connectionLimit: 12, allowPublicKeyRetrieval: !ssl },
+      extra: { connectionLimit: 12 },
       ...(replicaHost ? { replication: {
         master: { host, port, username: user, password },
         slaves: [{ host: replicaHost, port, username: user, password }],

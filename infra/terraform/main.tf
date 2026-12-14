@@ -295,7 +295,7 @@ resource "aws_iam_role_policy" "instance" {
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.private["documents"].arn}/identity-preview/*" },
       { Effect = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.private["releases"].arn}/releases/*" },
       { Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey"], Resource = aws_kms_key.data.arn, Condition = { StringEquals = { "kms:ViaService" = "s3.${var.region}.amazonaws.com" } } },
-      { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = [aws_secretsmanager_secret.runtime.arn, aws_secretsmanager_secret.migration.arn] },
+      { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = aws_secretsmanager_secret.runtime.arn },
       { Effect = "Allow", Action = "kms:Decrypt", Resource = aws_kms_key.data.arn, Condition = { StringEquals = { "kms:ViaService" = "secretsmanager.${var.region}.amazonaws.com" } } },
       { Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
       { Effect = "Allow", Action = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], Resource = [for r in aws_ecr_repository.image : r.arn] }
@@ -386,10 +386,8 @@ resource "aws_ssm_document" "deploy" {
         "install -d -m 700 /opt/hatsoff/releases /etc/hatsoff \"$dir\"",
         "umask 077",
         "aws secretsmanager get-secret-value --secret-id ${aws_secretsmanager_secret.runtime.arn} --query SecretString --output text --region ${var.region} > /etc/hatsoff/runtime.env.new",
-        "aws secretsmanager get-secret-value --secret-id ${aws_secretsmanager_secret.migration.arn} --query SecretString --output text --region ${var.region} > /etc/hatsoff/migration.env.new",
-        "test -s /etc/hatsoff/runtime.env.new && test -s /etc/hatsoff/migration.env.new",
+        "test -s /etc/hatsoff/runtime.env.new && test -s /etc/hatsoff/migration.env",
         "mv /etc/hatsoff/runtime.env.new /etc/hatsoff/runtime.env",
-        "mv /etc/hatsoff/migration.env.new /etc/hatsoff/migration.env",
         "aws s3 cp s3://${aws_s3_bucket.private["releases"].bucket}/releases/$sha.tar.gz \"$dir/release.tar.gz\" --region ${var.region} --only-show-errors",
         "tar -xzf \"$dir/release.tar.gz\" -C \"$dir\"",
         "AWS_REGION=${var.region} bash \"$dir/release.sh\" \"$dir\""
