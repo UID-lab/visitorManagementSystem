@@ -456,4 +456,6 @@ See the [branding, voice entry and shared approvals guide](docs/VMS_11_BRANDING_
 
 ### Bangalore staging and production
 
+For Mac troubleshooting and AWS Console setup, use the [Bangalore Setup Guide](docs/BANGALORE_MAC_AND_AWS_CONSOLE.md) or [download the Word document](docs/downloads/HATSOFF-Bangalore-Setup.docx).
+
 Use the production Compose definition and the Bangalore Terraform stack for a release. Stage runs from `hatsoffVms` and production promotes through `main`. See the [deployment runbook](reviews/DEPLOYMENT_RUNBOOK.md), [AWS plan](reviews/AWS_PLAN.md), [module review](reviews/MODULES.md), [CI/CD design](reviews/CI_CD.md), and [Swagger test guide](docs/SWAGGER_TEST_GUIDE.md).

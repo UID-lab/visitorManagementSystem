@@ -14,6 +14,7 @@
       "inputs": {
         "timeoutSeconds": "600",
         "runCommand": [
+          "#!/bin/bash",
           "set -eu",
           "sha='{{ revision }}'",
           "dir=/opt/hatsoff/releases/$sha",

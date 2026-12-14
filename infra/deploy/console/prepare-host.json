@@ -21,6 +21,7 @@
       "inputs": {
         "timeoutSeconds": "600",
         "runCommand": [
+          "#!/bin/bash",
           "set -euo pipefail",
           "umask 077",
           "export AWS_REGION=ap-south-1",
