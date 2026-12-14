@@ -20,6 +20,22 @@ variable "region" {
   type    = string
   default = "ap-south-1"
 }
+variable "deployment_slug" {
+  type    = string
+  default = "blr"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{1,11}$", var.deployment_slug))
+    error_message = "Use a short lowercase namespace for this independent site."
+  }
+}
+variable "branch_label" {
+  type    = string
+  default = "Bangalore"
+}
+variable "github_environment" {
+  type    = string
+  default = null
+}
 variable "vpc_cidr" { type = string }
 variable "app_dns" { type = string }
 variable "origin_dns" { type = string }
@@ -39,7 +55,7 @@ variable "origin_token" {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { Application = "hatsoff-vms", Environment = var.environment, Branch = "Bangalore" }
+    tags = { Application = "hatsoff-vms", Environment = var.environment, Branch = var.branch_label }
   }
 }
 provider "aws" {
@@ -55,7 +71,7 @@ data "aws_cloudfront_cache_policy" "disabled" { name = "Managed-CachingDisabled"
 data "aws_cloudfront_cache_policy" "assets" { name = "Managed-CachingOptimized" }
 data "aws_cloudfront_origin_request_policy" "api" { name = "Managed-AllViewerExceptHostHeader" }
 locals {
-  name = "hatsoff-blr-${var.environment}"
+  name = "hatsoff-${var.deployment_slug}-${var.environment}"
   buckets = {
     documents = "${local.name}-docs-${data.aws_caller_identity.current.account_id}-${var.region}"
     releases  = "${local.name}-releases-${data.aws_caller_identity.current.account_id}-${var.region}"
@@ -208,6 +224,12 @@ resource "aws_s3_bucket_policy" "private" {
     Version = "2012-10-17"
     Statement = [
       { Sid = "TLSOnly", Effect = "Deny", Principal = "*", Action = "s3:*", Resource = [each.value.arn, "${each.value.arn}/*"], Condition = { Bool = { "aws:SecureTransport" = "false" } } },
+      { Sid = "DenyExplicitNonKMS", Effect = "Deny", Principal = "*", Action = "s3:PutObject", Resource = "${each.value.arn}/*", Condition = {
+        Null = { "s3:x-amz-server-side-encryption" = "false" }, StringNotEquals = { "s3:x-amz-server-side-encryption" = "aws:kms" }
+      } },
+      { Sid = "DenyExplicitForeignKey", Effect = "Deny", Principal = "*", Action = "s3:PutObject", Resource = "${each.value.arn}/*", Condition = {
+        Null = { "s3:x-amz-server-side-encryption-aws-kms-key-id" = "false" }, StringNotEquals = { "s3:x-amz-server-side-encryption-aws-kms-key-id" = aws_kms_key.data.arn }
+      } },
       { Sid = "SignedPreviewExpiry", Effect = "Deny", Principal = "*", Action = "s3:GetObject", Resource = "${each.value.arn}/identity-preview/*", Condition = { NumericGreaterThan = { "s3:signatureAge" = "60000" } } }
     ]
   })
@@ -352,7 +374,7 @@ resource "aws_iam_role" "deploy" {
       Effect = "Allow", Principal = { Federated = var.github_oidc_provider_arn }, Action = "sts:AssumeRoleWithWebIdentity",
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub" = "repo:UID-lab/visitorManagementSystem:environment:${var.environment}"
+        "token.actions.githubusercontent.com:sub" = "repo:UID-lab/visitorManagementSystem:environment:${coalesce(var.github_environment, var.environment)}"
       } }
     }]
   })
