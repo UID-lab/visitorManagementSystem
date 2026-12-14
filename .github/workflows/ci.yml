@@ -21,8 +21,17 @@ jobs:
         working-directory: backend
 
   test:
+    name: test (MySQL ${{ matrix.mysql.version }})
     runs-on: ubuntu-latest
     needs: lint-typecheck
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql:
+          - version: "8.0"
+            image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+          - version: "8.4"
+            image: mysql:8.4.9@sha256:c36050afdca850f23cef85703f84c7531a5ae155a11b5ee1c60acb09937c4084
     env:
       DB_HOST: 127.0.0.1
       DB_USER: vms
@@ -32,7 +41,7 @@ jobs:
       IDENTITY_DATA_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     services:
       mysql:
-        image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        image: ${{ matrix.mysql.image }}
         env: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: hal_vms, MYSQL_USER: vms, MYSQL_PASSWORD: vms }
         ports: ["3306:3306"]
         options: >-

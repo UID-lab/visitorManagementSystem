@@ -30,7 +30,13 @@ export async function renderPrintBadge(badge: Badge) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Visitor pass</title>
 <style>
   *{box-sizing:border-box} body{margin:0;background:#edf0ef;color:#101a2b;font:16px Arial,Helvetica,sans-serif}
-  .sheet{container-type:inline-size;width:min(98vw,850px);margin:3vh auto;background:white;border-radius:24px;padding:2%;box-shadow:0 4px 18px #10223426}
+  .sheet{position:relative;container-type:inline-size;width:min(98vw,850px);margin:3vh auto;background:white;border-radius:24px;padding:2%;box-shadow:0 4px 18px #10223426}
+  .marks{position:absolute;inset:2%;pointer-events:none;color:#748089}
+  .marks i{position:absolute;width:1.15cqw;height:1.15cqw;border-top:1px solid;border-left:1px solid}
+  .marks i:nth-child(1){top:0;left:0;transform:translate(-75%,-75%)}
+  .marks i:nth-child(2){top:0;right:0;transform:translate(75%,-75%) rotate(90deg)}
+  .marks i:nth-child(3){bottom:0;right:0;transform:translate(75%,75%) rotate(180deg)}
+  .marks i:nth-child(4){bottom:0;left:0;transform:translate(-75%,75%) rotate(270deg)}
   .frame{position:relative;border:1.8cqw solid #101c2d;border-radius:4.1cqw;background:#101c2d;padding:1.2cqw;outline:1px solid #101c2d;aspect-ratio:1.30}
   .frame:before{content:"";position:absolute;inset:0;border:.34cqw solid #258976;border-radius:2.7cqw;pointer-events:none}
   .pass{position:relative;border:.3cqw solid #258976;isolation:isolate;border-radius:2.15cqw;height:100%;overflow:hidden;background:white;display:grid;grid-template-rows:29% 47% 7% 13% 4%}
@@ -54,16 +60,16 @@ export async function renderPrintBadge(badge: Badge) {
   footer{text-align:center;font-size:1.7cqw;display:flex;align-items:center;gap:1.2cqw;margin:0 5%;white-space:nowrap}
   footer:before,footer:after{content:"";flex:1;border-top:1px dotted #31566b}
   @page{size:100mm 78mm;margin:2mm}
-  @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white}.sheet{width:96mm;margin:0;padding:1.5mm;border-radius:0;box-shadow:none;break-inside:avoid}}
+  @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white}.sheet{width:96mm;margin:0;padding:1.25mm;border-radius:0;box-shadow:none;break-inside:avoid}.frame{aspect-ratio:auto;height:71mm}}
 </style></head>
-<body><main class="sheet"><div class="frame"><article class="pass">
+<body><main class="sheet"><div class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="frame"><article class="pass">
   <svg class="watermark" aria-hidden="true" viewBox="226 3 214 186"><path d="${rotor}"/></svg>
   <header class="header"><svg class="logo" role="img" aria-label="HATSOFF" viewBox="0 0 440 195"><path d="${wordmark}" transform="translate(0 117) scale(.92)"/><path d="${rotor}"/></svg>
   <div class="heading"><h1>VISITOR PASS</h1><div class="category">VISITOR</div></div></header>
   <div class="details"><div><div class="name">${escape(badge.name)}</div><div class="company">${escape(badge.company ?? '')}</div>
   <div class="facts"><strong>Host:</strong> ${escape(badge.host)}<br><strong>Location:</strong> ${escape(badge.branch)}</div></div>
   <div class="qr" role="img" aria-label="Visit QR code">${qr}</div></div>
-  <div class="expiry"><strong>⚠ EXPIRY</strong><span><b>Until:</b> ${escape(expires)} IST</span><small>ID: ${escape(badge.visitId.slice(0, 8).toUpperCase())}</small></div>
+  <div class="expiry"><strong>⚠︎ EXPIRY</strong><span><b>Until:</b> ${escape(expires)} IST</span><small>ID: ${escape(badge.visitId.slice(0, 8).toUpperCase())}</small></div>
   <div class="serial"><span><b>Badge:</b> ${escape(badge.badgeNo)}</span><div class="barcode" role="img" aria-label="Badge barcode">${barcode}</div></div>
   <footer>Security Verified / HATSOFF Aviation</footer><span class="side side-left" aria-hidden="true">VISITOR</span>
 </article><span class="side side-right" aria-hidden="true">VISITOR</span></div></main></body></html>`;

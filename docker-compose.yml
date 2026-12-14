@@ -60,7 +60,7 @@ services:
   migrate:
     image: hal-vms-api:local
     build: ./backend
-    command: ["npm", "run", "migration:run"]
+    command: ["node_modules/.bin/typeorm", "migration:run", "-d", "dist/config/data-source.js"]
     environment:
       DB_HOST: db
       DB_USER: vms
@@ -75,7 +75,7 @@ services:
   seed:
     image: hal-vms-api:local
     build: ./backend
-    command: ["npm", "run", "seed"]
+    command: ["node", "scripts/seed.mjs"]
     environment:
       NODE_ENV: development
       DB_HOST: db

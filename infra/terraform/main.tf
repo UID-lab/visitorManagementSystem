@@ -124,7 +124,7 @@ resource "aws_db_subnet_group" "main" {
 }
 resource "aws_db_parameter_group" "main" {
   name   = local.name
-  family = "mysql8.0"
+  family = "mysql8.4"
   parameter {
     name  = "require_secure_transport"
     value = "ON"
@@ -133,7 +133,8 @@ resource "aws_db_parameter_group" "main" {
 resource "aws_db_instance" "main" {
   identifier                    = local.name
   engine                        = "mysql"
-  engine_version                = "8.0"
+  engine_version                = "8.4"
+  engine_lifecycle_support      = "open-source-rds-extended-support-disabled"
   instance_class                = "db.t4g.micro"
   allocated_storage             = 20
   max_allocated_storage         = 50

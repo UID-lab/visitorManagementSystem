@@ -43,7 +43,11 @@ export class AppConfig {
       synchronize: false, // migrations only, ever
       retryAttempts: 3,
       ssl,
-      extra: { connectionLimit: 12 },
+      extra: {
+        connectionLimit: 12,
+        // MySQL's test image uses caching_sha2_password. Only permit retrieval on developer loopback.
+        allowPublicKeyRetrieval: !this.isProd && !ssl && ['127.0.0.1', 'localhost', '::1'].includes(host),
+      },
       ...(replicaHost ? { replication: {
         master: { host, port, username: user, password },
         slaves: [{ host: replicaHost, port, username: user, password }],

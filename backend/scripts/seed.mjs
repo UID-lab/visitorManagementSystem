@@ -17,8 +17,10 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const PWD = 'Dev@12345';
+const host = process.env.DB_HOST || 'localhost';
 const connection = {
-  host: process.env.DB_HOST || 'localhost',
+  host,
+  allowPublicKeyRetrieval: ['127.0.0.1', 'localhost', '::1'].includes(host),
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || 'vms',
   password: process.env.DB_PASSWORD || 'vms',
