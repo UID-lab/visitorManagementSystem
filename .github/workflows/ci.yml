@@ -176,10 +176,16 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
       - name: Preserve scanned images for an enabled release
-        if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
+        if: >-
+          github.event_name == 'push' &&
+          ((github.ref_name == 'hatsoffVms' && vars.STAGING_DEPLOY_ENABLED == 'true') ||
+           (github.ref_name == 'main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'))
         run: docker save hatsoff-api:ci hatsoff-web:ci | gzip -1 > /tmp/hatsoff-images.tgz
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
+        if: >-
+          github.event_name == 'push' &&
+          ((github.ref_name == 'hatsoffVms' && vars.STAGING_DEPLOY_ENABLED == 'true') ||
+           (github.ref_name == 'main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'))
         with:
           name: scanned-hatsoff-images
           path: /tmp/hatsoff-images.tgz
@@ -189,7 +195,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: images
-    if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
+    if: >-
+      github.event_name == 'push' &&
+      ((github.ref_name == 'hatsoffVms' && vars.STAGING_DEPLOY_ENABLED == 'true') ||
+       (github.ref_name == 'main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'))
     environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     concurrency:
       group: hatsoff-release-${{ github.ref_name }}
