@@ -42,7 +42,22 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
 fi
 
 printf 'Syncing %s from %s…\n' "$branch" "$remote"
-git fetch "$remote" "$upstream"
+if ! git fetch "$remote" "$upstream"; then
+  # Check the names advertised by the remote, since a case-insensitive disk may
+  # resolve an incorrectly cased remote-tracking ref locally.
+  if refs=$(git ls-remote --heads "$remote"); then
+    match=$(printf '%s\n' "$refs" |
+      awk -v ref="$upstream" 'tolower($2) == tolower(ref) { print $2 }')
+    if [ "$match" != "$upstream" ]; then
+      printf 'The upstream %s does not exist on %s. Branch names are case-sensitive on the remote.\n' "$upstream" "$remote" >&2
+      if [ -n "$match" ]; then
+        printf 'Matching remote branch: %s\n' "${match#refs/heads/}" >&2
+      fi
+      printf '%s\n' 'Keep this checkout for any local work and switch to the exact remote branch in a separate checkout, or correct the local upstream before retrying.' >&2
+    fi
+  fi
+  exit 1
+fi
 git merge --ff-only FETCH_HEAD
 
 mark_phase "Git sync"

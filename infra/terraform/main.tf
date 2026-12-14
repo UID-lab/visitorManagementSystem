@@ -40,8 +40,14 @@ variable "vpc_cidr" { type = string }
 variable "app_dns" { type = string }
 variable "origin_dns" { type = string }
 variable "viewer_certificate_arn" { type = string }
-variable "ses_domain" { type = string }
-variable "alert_email" { type = string }
+variable "ses_domain" {
+  type    = string
+  default = null
+}
+variable "alert_email" {
+  type    = string
+  default = null
+}
 variable "github_oidc_provider_arn" { type = string }
 variable "origin_token" {
   type      = string
@@ -266,9 +272,13 @@ resource "aws_sqs_queue" "queue" {
   sqs_managed_sse_enabled    = true
   redrive_policy             = jsonencode({ deadLetterTargetArn = each.value.arn, maxReceiveCount = 5 })
 }
-resource "aws_sns_topic" "alerts" { name = "${local.name}-alerts" }
+resource "aws_sns_topic" "alerts" {
+  count = var.alert_email != null ? 1 : 0
+  name  = "${local.name}-alerts"
+}
 resource "aws_sns_topic_subscription" "mail" {
-  topic_arn = aws_sns_topic.alerts.arn
+  count     = var.alert_email != null ? 1 : 0
+  topic_arn = aws_sns_topic.alerts[0].arn
   protocol  = "email"
   endpoint  = var.alert_email
 }
@@ -284,10 +294,16 @@ resource "aws_cloudwatch_metric_alarm" "dlq" {
   comparison_operator = "GreaterThanThreshold"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
+  alarm_actions       = aws_sns_topic.alerts[*].arn
 }
-resource "aws_ses_domain_identity" "mail" { domain = var.ses_domain }
-resource "aws_ses_domain_dkim" "mail" { domain = aws_ses_domain_identity.mail.domain }
+resource "aws_ses_domain_identity" "mail" {
+  count  = var.ses_domain != null ? 1 : 0
+  domain = var.ses_domain
+}
+resource "aws_ses_domain_dkim" "mail" {
+  count  = var.ses_domain != null ? 1 : 0
+  domain = aws_ses_domain_identity.mail[0].domain
+}
 
 resource "aws_ecr_repository" "image" {
   for_each             = toset(["api", "web"])
@@ -364,7 +380,7 @@ resource "aws_cloudwatch_metric_alarm" "instance" {
   evaluation_periods  = 2
   comparison_operator = "GreaterThanThreshold"
   threshold           = 0
-  alarm_actions       = [aws_sns_topic.alerts.arn]
+  alarm_actions       = aws_sns_topic.alerts[*].arn
 }
 
 resource "aws_iam_role" "deploy" {
@@ -433,5 +449,5 @@ output "runtime_secret" { value = aws_secretsmanager_secret.runtime.arn }
 output "migration_secret" { value = aws_secretsmanager_secret.migration.arn }
 output "jobs_url" { value = aws_sqs_queue.queue["jobs"].url }
 output "notifications_url" { value = aws_sqs_queue.queue["notifications"].url }
-output "ses_verification_token" { value = aws_ses_domain_identity.mail.verification_token }
-output "ses_dkim_tokens" { value = aws_ses_domain_dkim.mail.dkim_tokens }
+output "ses_verification_token" { value = try(aws_ses_domain_identity.mail[0].verification_token, null) }
+output "ses_dkim_tokens" { value = try(aws_ses_domain_dkim.mail[0].dkim_tokens, []) }

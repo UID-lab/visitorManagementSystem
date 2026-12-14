@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Release an immutable HATSOFF revision from the environment bucket",
+  "parameters": {
+    "revision": {
+      "type": "String",
+      "allowedPattern": "^[0-9a-f]{40}$"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "configureHatsoff",
+      "inputs": {
+        "timeoutSeconds": "600",
+        "runCommand": [
+          "set -eu",
+          "sha='{{ revision }}'",
+          "dir=/opt/hatsoff/releases/$sha",
+          "umask 077",
+          "install -d -m 700 /opt/hatsoff/releases /etc/hatsoff \"$dir\"",
+          "aws secretsmanager get-secret-value --secret-id REPLACE_RUNTIME_SECRET_ARN --query SecretString --output text --region ap-south-1 > /etc/hatsoff/runtime.env.new",
+          "test -s /etc/hatsoff/runtime.env.new && test -s /etc/hatsoff/migration.env",
+          "mv /etc/hatsoff/runtime.env.new /etc/hatsoff/runtime.env",
+          "aws s3 cp \"s3://REPLACE_RELEASE_BUCKET/releases/$sha.tar.gz\" \"$dir/release.tar.gz\" --region ap-south-1 --only-show-errors",
+          "tar -xzf \"$dir/release.tar.gz\" -C \"$dir\"",
+          "AWS_REGION=ap-south-1 bash \"$dir/release.sh\" \"$dir\""
+        ]
+      }
+    }
+  ]
+}
