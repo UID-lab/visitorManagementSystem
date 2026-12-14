@@ -63,7 +63,7 @@ export function AdminDashboard() {
       <BranchField id="report-branch" branches={branches} value={branch?.id ?? ''} onChange={id => { setSelected(id); weekly.reset(); }} />
       <Field id="report-from" label="From"><CalendarField id="report-from" value={range.from} onChange={from => setRange({ ...range, from })} /></Field>
       <Field id="report-to" label="To"><CalendarField id="report-to" value={range.to} onChange={to => setRange({ ...range, to })} /></Field>
-      <Field id="report-division" label="Division"><input id="report-division" placeholder="All divisions" value={division} onChange={event => setDivision(event.target.value)} /></Field>
+      <Field id="report-division" label="Division/Department"><input id="report-division" placeholder="All divisions/departments" value={division} onChange={event => setDivision(event.target.value)} /></Field>
     </div>
     {!valid && <StatusMessage kind="error">Choose a valid start and end date.</StatusMessage>}
     {valid && activity.isLoading && <StatusMessage kind="loading">Loading branch activity…</StatusMessage>}
@@ -77,10 +77,10 @@ export function AdminDashboard() {
         <Chart title="Daily footfall" rows={totals.byDay.map(row => ({ label: row.day, checkins: row.checkins }))} />
         <Chart title="Peak hours" rows={totals.byHour.map(row => ({ label: row.hour, checkins: row.checkins }))} />
       </div>
-      <div className="report-division-panel"><Panel title="Visits by division" icon={<BarChartOutlined />}>
-        {totals.byDivision.length ? <div className="comparison-grid" role="table" aria-label="Visits by division">
+      <div className="report-division-panel"><Panel title="Visits by Division/Department" icon={<BarChartOutlined />}>
+        {totals.byDivision.length ? <div className="comparison-grid" role="table" aria-label="Visits by Division/Department">
           <div role="row" className="comparison-row comparison-head">
-            <span role="columnheader">Division</span><span role="columnheader">Visits</span>
+            <span role="columnheader">Division/Department</span><span role="columnheader">Visits</span>
             <span role="columnheader">Check-ins</span><span role="columnheader">Checkouts</span>
           </div>
           {totals.byDivision.map(row => <div className="comparison-row" role="row" key={row.division ?? 'legacy'}>

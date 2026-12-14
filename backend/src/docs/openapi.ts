@@ -176,7 +176,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
             position: 'center', hero: null, overview: null, logo: null }),
         }),
       },
-      '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, []) },
+      '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, [503]) },
       '/v1/auth/login': { post: operation('Auth', 'Sign in with a staff account', 200, { oneOf: [ref('Session'), obj({ mfaRequired: bool })] }, {
         security: [], requestBody: body(obj({ email: { ...str, format: 'email' }, password: { ...str, format: 'password' } }),
           { email: 'host.ravi@hal.example.com', password: 'Dev@12345' }),
@@ -251,10 +251,16 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
           parameter('page', 'query', '1', false), parameter('status', 'query', 'CHECKED_IN', false, state)],
       }) },
       '/v1/visits/{id}/identity/{index}/{kind}': { get: operation('Visits', 'Read an authorized visitor identity image', 200, undefined, {
-        description: 'Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful reads are audited and responses are not cached.',
+        description: 'Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful reads are audited and responses are not cached. With S3 configured, sends a 302 to a 60-second signed URL. The app requests a JSON link with Accept: application/vnd.hatsoff.identity-link+json.',
         parameters: [parameter('id', 'path', 'visit-id'), parameter('index', 'path', '0', true, int),
           parameter('kind', 'path', 'face', true, enums('face', 'government-id'))],
-        responses: { 200: reply('Private identity image', { type: 'string', format: 'binary' }, 'image/jpeg') },
+        responses: {
+          200: { description: 'Private JPEG or a short-lived identity link', content: {
+            'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+            'application/json': { schema: obj({ url: { type: 'string', format: 'uri' }, expiresIn: int }) },
+          } },
+          302: { description: 'Short-lived private S3 location', headers: { Location: { schema: { type: 'string', format: 'uri' } } } },
+        },
       }, [400, 401, 403, 404, 429]) },
       '/v1/approvals/history': { get: operation('Approvals', 'List recorded approval decisions', 200, 'ApprovalHistory', {
         description: 'Requires visit.approve in the branch. Hosts and approvers see their own decisions, while administrators can see all decisions in the branch. The date range is inclusive in Asia/Kolkata and limited to 93 days.',

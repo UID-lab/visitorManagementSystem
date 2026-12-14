@@ -35,7 +35,7 @@ export class ReportsService {
       throw new BadRequestException('Choose a valid date range of up to 93 days');
     }
     const division = normalizeDivision(rawDivision);
-    if (division && division.length > 120) throw new BadRequestException('Division is too long');
+    if (division && division.length > 120) throw new BadRequestException('Division/Department is too long');
     const rows: VisitRow[] = await this.db.query(
       `SELECT visitor_division AS division, status, checked_in_at AS checkedIn,
               checked_out_at AS checkedOut, scheduled_end AS scheduledEnd
@@ -78,7 +78,7 @@ export class ReportsService {
 
   csv(report: Awaited<ReturnType<ReportsService['activity']>>) {
     const cell = (value: string) => `"${(/^[=+@\-\t\r]/.test(value) ? "'" + value : value).replaceAll('"', '""')}"`;
-    return ['Division,Visits,Check-ins,Checkouts,Inside,Pending,Overstays',
+    return ['Division/Department,Visits,Check-ins,Checkouts,Inside,Pending,Overstays',
       ...report.byDivision.map(row => [cell(row.division ?? 'Unspecified'), row.total, row.checkIns,
         row.checkOuts, row.inside, row.pending, row.overstays].join(','))].join('\r\n');
   }

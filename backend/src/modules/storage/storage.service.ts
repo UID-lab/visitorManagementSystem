@@ -13,7 +13,10 @@ import { createHash } from 'crypto';
  */
 @Injectable()
 export class StorageService {
-  private s3 = new S3Client({ region: process.env.AWS_REGION || 'ap-south-1' });
+  private s3 = new S3Client({
+    region: process.env.AWS_REGION || 'ap-south-1',
+    ...(process.env.AWS_ENDPOINT ? { endpoint: process.env.AWS_ENDPOINT, forcePathStyle: true } : {}),
+  });
   private bucket = process.env.DOCUMENTS_BUCKET!;
   private static readonly MAX_BYTES = 5 * 1024 * 1024;
   private static readonly ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -32,6 +35,17 @@ export class StorageService {
       Tagging: 'pii=true',
     }));
     return { key, sha256: createHash('sha256').update(file.buffer).digest('hex'), sizeBytes: file.size };
+  }
+
+  get enabled() { return Boolean(this.bucket); }
+
+  async signedIdentityPreview(bytes: Buffer, visitId: string, personIndex: number, kind: string) {
+    const key = `identity-preview/${visitId}/${personIndex}/${kind}.jpeg`;
+    await this.s3.send(new PutObjectCommand({
+      Bucket: this.bucket, Key: key, Body: bytes, ContentType: 'image/jpeg', CacheControl: 'private, no-store',
+      ServerSideEncryption: 'aws:kms', SSEKMSKeyId: process.env.DOCUMENTS_KMS_KEY,
+    }));
+    return this.signedReadUrl(key, 60);
   }
 
   async signedReadUrl(key: string, ttlSeconds = 300) {

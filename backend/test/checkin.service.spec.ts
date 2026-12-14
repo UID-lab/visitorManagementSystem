@@ -13,7 +13,7 @@ describe('CheckinService', () => {
   beforeEach(() => {
     const visit = { id: 'v1', status: 'APPROVED', scheduled_end: new Date(Date.now() + 3600e3),
       tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
-      is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert',
+      is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
       emergency_mode: 0 };
     tx = {
       query: jest.fn().mockImplementation((sql: string, params: any[]) => {
@@ -31,6 +31,7 @@ describe('CheckinService', () => {
     expect(r.status).toBe('CHECKED_IN');
     expect(r.badgeNo).toMatch(/-/);
     expect(r.badgeHtml).toContain('Ravi Kumar');
+    expect(r.badgeHtml).toContain('Bengaluru HQ');
     expect(queue.enqueueCheckInNotification).toHaveBeenCalled();
   });
 

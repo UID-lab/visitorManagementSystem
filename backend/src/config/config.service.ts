@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // Central typed config. Secrets come from AWS Secrets Manager (prod) / env (local).
 export class AppConfig {
   static env<T>(key: string, fallback?: T): T {
@@ -26,6 +28,7 @@ export class AppConfig {
     const host = this.str('DB_HOST', 'localhost');
     const user = this.str('DB_USER', 'vms');
     const password = this.str('DB_PASSWORD', 'vms');
+    const ssl = process.env.DB_TLS_CA ? { ca: readFileSync(process.env.DB_TLS_CA), rejectUnauthorized: true, verifyIdentity: true } : undefined;
     const replicaHost = process.env.DB_REPLICA_HOST;
     const port = Number(this.str('DB_PORT', '3306'));
     return {
@@ -39,7 +42,8 @@ export class AppConfig {
       entities: [__dirname + '/../modules/**/entities{.ts,.js}'],
       synchronize: false, // migrations only, ever
       retryAttempts: 3,
-      extra: { connectionLimit: 20, allowPublicKeyRetrieval: true },
+      ssl,
+      extra: { connectionLimit: 12, allowPublicKeyRetrieval: !ssl },
       ...(replicaHost ? { replication: {
         master: { host, port, username: user, password },
         slaves: [{ host: replicaHost, port, username: user, password }],

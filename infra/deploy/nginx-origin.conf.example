@@ -1,0 +1,19 @@
+# /etc/nginx/conf.d/hatsoff-vms.conf. Placeholders are rendered on the EC2 host.
+server {
+    listen 443 ssl;
+    server_name ORIGIN_DNS;
+    ssl_certificate /etc/hatsoff/tls/fullchain.pem;
+    ssl_certificate_key /etc/hatsoff/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    if ($http_x_hatsoff_origin_token != 'ORIGIN_TOKEN') { return 403; }
+    client_max_body_size 10m;
+    location / {
+        proxy_set_header Host $http_host;
+        # The EC2 security group and origin token restrict this hop to our CloudFront distribution.
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Hatsoff-Origin-Token "";
+        proxy_pass http://127.0.0.1:8088;
+    }
+}

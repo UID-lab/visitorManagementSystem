@@ -1,3 +1,4 @@
+import { evidenceRow } from './evidence-crypto';
 import { getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 import { Injectable, UnprocessableEntityException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
@@ -144,8 +145,7 @@ export class VisitsService {
 
       if (evidence.length) {
         await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
-          evidence.map(() => '(?,?,?,?)').join(','), evidence.flatMap(({ face, governmentId }, index) =>
-            [visit.id, index, face, governmentId]));
+          evidence.map(() => '(?,?,?,?)').join(','), evidence.flatMap((person, index) => evidenceRow(visit.id, index, person)));
       }
 
       // Resolve approval plan; AUTO rules can approve immediately.

@@ -79,7 +79,7 @@ export function WalkInRegistration() {
             { id: 'walk-in-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'), true)), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { id: 'walk-in-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
             { id: 'walk-in-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
-            { id: 'walk-in-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+            { id: 'walk-in-division', label: 'Division/Department', apply: text => form.setValue('division', text, { shouldValidate: true }) },
           ]} shared={[
             { id: 'entry-subject', label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
             { id: 'entry-agenda', label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
@@ -96,7 +96,7 @@ export function WalkInRegistration() {
             <Field id="walk-in-email" label="Visitor email" error={errors.email?.message}>
               <input id="walk-in-email" type="email" required maxLength={255} autoComplete="email" {...form.register('email')} />
             </Field>
-            <Field id="walk-in-division" label="Division" error={errors.division?.message}>
+            <Field id="walk-in-division" label="Division/Department" error={errors.division?.message}>
               <input id="walk-in-division" placeholder="e.g. Aerostructures" {...fieldError('walk-in-division', errors.division?.message)} {...form.register('division')} />
             </Field>
             <Field id="walk-in-company" label="Company" error={errors.company?.message}>
@@ -135,7 +135,7 @@ export function WalkInRegistration() {
       {review && <ReviewBooking booking={booking.payload()} entry={assignedEntry} pending={registration.isPending}
         onClose={() => { if (!registration.isPending) setReview(null); }} onConfirm={() => registration.mutate(review)}
         summary={[
-          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division', review.division],
+          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
           ['Identity', `Face photo and government ID for ${evidence.length} ${evidence.length === 1 ? 'visitor' : 'visitors'}`],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name], ['Host', host?.label],
           ['Host employee ID', assignedEntry.hostEmployeeId], ['Arrival', 'Walk-in · valid for four hours'],

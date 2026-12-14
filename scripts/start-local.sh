@@ -112,7 +112,7 @@ mark_phase "Image preparation"
 
 # Let Compose start independent services in parallel and gate API startup on migrations.
 compose_up
-for mapping in db:3306 redis:6379 localstack:4566 mailpit:8025 api:3000 web:80; do
+for mapping in db:3306 redis:6379 localstack:4566 mailpit:8025 api:3000 web:8080; do
   service_name=${mapping%:*}
   container_port=${mapping#*:}
   if ! docker compose port "$service_name" "$container_port" >/dev/null 2>&1; then
@@ -124,7 +124,7 @@ for mapping in db:3306 redis:6379 localstack:4566 mailpit:8025 api:3000 web:80; 
 done
 mark_phase "Service readiness"
 
-binding=$(docker compose port web 80)
+binding=$(docker compose port web 8080)
 port=${binding##*:}
 case "$port" in
   ''|*[!0-9]*)

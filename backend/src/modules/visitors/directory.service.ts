@@ -1,3 +1,4 @@
+import { openEvidence, type EvidenceKind } from './evidence-crypto';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AuthedUser } from '../../common/auth.types';
@@ -76,6 +77,6 @@ export class DirectoryService {
     if (!image) throw new NotFoundException('Identity image not found');
     await this.audit.record({ tenantId: user.tenantId, branchId: visit.branch_id, actorUserId: user.userId,
       action: 'VISIT_IDENTITY_READ', entityKind: 'VISIT', entityId: id, after: { personIndex, kind } });
-    return image.bytes as Buffer;
+    return openEvidence(image.bytes as Buffer, id, personIndex, kind as EvidenceKind);
   }
 }

@@ -1,20 +1,22 @@
-# Multi-stage; runtime is non-root. Same image runs API or worker (IS_WORKER).
-FROM node:20-alpine AS build
+# syntax=docker/dockerfile:1
+FROM node:22.22.3-alpine3.23@sha256:968df39aedcea65eeb078fb336ed7191baf48f972b4479711397108be0966920 AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
-COPY . .
-RUN npm run build && npm prune --omit=dev && npm cache clean --force
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit
 
-FROM node:20-alpine
-RUN addgroup -S app && adduser -S app -G app
+FROM dependencies AS build
+COPY src ./src
+COPY tsconfig.json ./
+RUN npm run build && npm prune --omit=dev --no-audit
+
+FROM node:22.22.3-alpine3.23@sha256:968df39aedcea65eeb078fb336ed7191baf48f972b4479711397108be0966920
 WORKDIR /app
-COPY --from=build --chown=app:app /app/node_modules ./node_modules
-COPY --from=build --chown=app:app /app/dist ./dist
-COPY --from=build --chown=app:app /app/scripts ./scripts
-COPY --from=build --chown=app:app /app/package.json ./
-USER app
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node scripts ./scripts
+COPY --chown=node:node package.json ./
+USER node
 ENV NODE_ENV=production
 EXPOSE 3000
-HEALTHCHECK --interval=10s --timeout=3s --start-period=15s CMD wget -Y off -qO- http://127.0.0.1:3000/v1/health || exit 1
+HEALTHCHECK --interval=15s --timeout=4s --start-period=30s CMD node -e "fetch(process.env.IS_WORKER==='true'?'http://127.0.0.1:3001/health':'http://127.0.0.1:3000/v1/health',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"
 CMD ["node", "dist/main.js"]

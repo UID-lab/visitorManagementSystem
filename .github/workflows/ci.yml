@@ -2,12 +2,11 @@ name: CI/CD
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, hatsoffVms]
   pull_request:
 
 env:
   AWS_REGION: ap-south-1
-  ECR_REPO: hal-vms-api
 
 jobs:
   lint-typecheck:
@@ -15,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+        with: { node-version: 22.22.3, cache: npm, cache-dependency-path: backend/package-lock.json }
       - run: npm ci
         working-directory: backend
       - run: npm run lint && npx tsc --noEmit
@@ -30,20 +29,21 @@ jobs:
       DB_PASSWORD: vms
       DB_NAME: hal_vms
       REDIS_URL: redis://127.0.0.1:6379
+      IDENTITY_DATA_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
         env: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: hal_vms, MYSQL_USER: vms, MYSQL_PASSWORD: vms }
         ports: ["3306:3306"]
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-retries=10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
         ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: 22.22.3 }
       - run: npm ci
         working-directory: backend
       - run: npm run build
@@ -67,7 +67,6 @@ jobs:
         working-directory: frontend
 
   compose-startup:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -80,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/heads/${{ github.head_ref }}
+          ref: ${{ github.head_ref || github.ref_name }}
       - name: Verify fresh and repeat one-command startup
         shell: bash
         run: |
@@ -89,10 +88,10 @@ jobs:
           ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-fresh.log"
           ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-repeat.log"
           grep -F 'Reusing images for this source and Compose configuration.' "$RUNNER_TEMP/start-repeat.log"
-          curl --fail --silent --show-error "http://$(docker compose port web 80)/v1/health" | jq -e '.status == "ok"'
+          curl --fail --silent --show-error "http://$(docker compose port web 8080)/v1/health" | jq -e '.status == "ok"'
       - name: Exercise the live Swagger contract
         run: |
-          VMS_VERIFY_URL="http://$(docker compose port web 80)" \
+          VMS_VERIFY_URL="http://$(docker compose port web 8080)" \
           VMS_VERIFY_MAILPIT="http://$(docker compose port mailpit 8025)" \
           python3 scripts/verify-api.py
       - name: Collect startup diagnostics
@@ -120,45 +119,110 @@ jobs:
           exit-code: '1'
           skip-dirs: 'backend/node_modules,frontend/node_modules'
 
-  build-push:
-    runs-on: ubuntu-latest
-    needs: [test, security]
-    if: github.event_name == 'push'
-    permissions: { id-token: write, contents: read }
+  images:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    needs: [test, security, compose-startup]
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Configure AWS (OIDC, no long-lived keys)
+      - run: |
+          docker build -t hatsoff-api:ci backend
+          docker build -t hatsoff-web:ci frontend
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: hatsoff-api:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: hatsoff-web:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Preserve scanned images for an enabled release
+        if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
+        run: docker save hatsoff-api:ci hatsoff-web:ci | gzip -1 > /tmp/hatsoff-images.tgz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
+        with:
+          name: scanned-hatsoff-images
+          path: /tmp/hatsoff-images.tgz
+          retention-days: 2
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: images
+    if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    concurrency:
+      group: hatsoff-release-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scanned-hatsoff-images
+          path: /tmp
+      - run: docker load < /tmp/hatsoff-images.tgz
+      - name: Authenticate to the environment account
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
-          aws-region: ap-south-1
-      - id: login
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build & push API/worker image
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: registry
+      - name: Publish images and release bundle by digest
+        env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
+          API_REPOSITORY: ${{ vars.API_REPOSITORY }}
+          WEB_REPOSITORY: ${{ vars.WEB_REPOSITORY }}
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
         run: |
-          IMAGE=${{ steps.login.outputs.registry }}/$ECR_REPO:${{ github.sha }}
-          docker build -t $IMAGE backend
-          docker push $IMAGE
-          echo "image=$IMAGE" >> $GITHUB_OUTPUT
-        id: build
-      - name: Build & push SPA (tag for CloudFront invalidation)
-        run: echo "frontend deployed by CodePipeline/S3 sync in deploy job"
-      - name: Deploy worker
+          set -euo pipefail
+          release=$(mktemp -d)
+          image() {
+            local name=$1 repository=$2 target digest
+            target="$REGISTRY/$repository"
+            digest=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$GITHUB_SHA"               --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)
+            if [[ ! $digest =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              docker tag "hatsoff-$name:ci" "$target:$GITHUB_SHA"
+              docker push "$target:$GITHUB_SHA" >&2
+              digest=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$GITHUB_SHA"                 --query 'imageDetails[0].imageDigest' --output text)
+            fi
+            [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s@%s' "$target" "$digest"
+          }
+          api=$(image api "${API_REPOSITORY:?Set API_REPOSITORY}")
+          web=$(image web "${WEB_REPOSITORY:?Set WEB_REPOSITORY}")
+          printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' "$api" "$web" > "$release/images.env"
+          cp compose.production.yml "$release/"
+          cp infra/deploy/release.sh "$release/"
+          mkdir "$release/db"
+          cp db/schema.sql "$release/db/"
+          tar -czf "/tmp/$GITHUB_SHA.tar.gz" -C "$release" .
+          aws s3 cp "/tmp/$GITHUB_SHA.tar.gz" "s3://${RELEASE_BUCKET:?Set RELEASE_BUCKET}/releases/$GITHUB_SHA.tar.gz"
+      - name: Roll out through the instance's SSM release document
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          RELEASE_DOCUMENT: ${{ vars.RELEASE_DOCUMENT }}
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
-          aws ecs update-service --cluster hal-vms --service hal-vms-worker \
-            --task-definition <(aws ecs register-task-definition \
-              --family hal-vms-worker --container-definitions "file://infra/terraform/worker-containers.json" \
-              --query 'taskDefinition.taskDefinitionArn' --output text)
-      - name: Deploy API (new task def, zero-downtime rolling with circuit breaker)
-        run: ./infra/scripts/deploy-api.sh ${{ steps.build.outputs.image }}
-
-  load-test:
-    runs-on: ubuntu-latest
-    needs: build-push
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-      - name: Smoke k6 against staging
-        run: |
-          docker run --rm -i grafana/k6 run - < k6/load-test.js
-        env: { K6_BASE_URL: https://staging-vms.hal.example.com, K6_VUS: 100 }
+          set -euo pipefail
+          command_id=$(aws ssm send-command --instance-ids "${INSTANCE_ID:?Set INSTANCE_ID}"             --document-name "${RELEASE_DOCUMENT:?Set RELEASE_DOCUMENT}"             --parameters "revision=$GITHUB_SHA" --query Command.CommandId --output text)
+          for attempt in {1..50}; do
+            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID"               --query Status --output text 2>/dev/null || true)
+            case "$status" in
+              Success) curl -fsS --max-time 15 "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}/v1/health" | jq -e '.status == "ok"'; exit 0 ;;
+              Cancelled|TimedOut|Failed|Cancelling) echo "SSM release $command_id reported $status"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "Timed out waiting for SSM release $command_id"
+          exit 1

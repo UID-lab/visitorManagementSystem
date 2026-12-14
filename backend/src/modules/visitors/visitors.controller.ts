@@ -1,6 +1,7 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Header, NotImplementedException, ParseIntPipe, StreamableFile } from '@nestjs/common';
+import { StorageService } from '../storage/storage.service';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res, Header, NotImplementedException, ParseIntPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString, Length, MaxLength } from 'class-validator';
 import { CreateVisitInput } from './visit.dto';
@@ -18,7 +19,7 @@ class ReturningVisitorInput {
 @ApiBearerAuth()
 @Controller()
 export class VisitorsController {
-  constructor(private visits: VisitsService, private directory: DirectoryService) {}
+  constructor(private visits: VisitsService, private directory: DirectoryService, private storage: StorageService) {}
 
   @Get('visits/directory')
   @RequirePermissions('visitor.directory')
@@ -32,8 +33,15 @@ export class VisitorsController {
   @RequirePermissions('visitor.read')
   @Header('Cache-Control', 'private, no-store')
   async image(@Req() req: Request & { user: AuthedUser }, @Param('id') id: string,
-    @Param('index', ParseIntPipe) index: number, @Param('kind') kind: string) {
-    return new StreamableFile(await this.directory.image(req.user, id, index, kind), { type: 'image/jpeg' });
+    @Param('index', ParseIntPipe) index: number, @Param('kind') kind: string,
+    @Res() response: Response) {
+    const bytes = await this.directory.image(req.user, id, index, kind);
+    if (this.storage.enabled) {
+      const url = await this.storage.signedIdentityPreview(bytes, id, index, kind);
+      if (req.get('Accept') === 'application/vnd.hatsoff.identity-link+json') return response.json({ url, expiresIn: 60 });
+      return response.redirect(302, url);
+    }
+    return response.type('jpeg').send(bytes);
   }
 
   @Post('visits/returning-profile')

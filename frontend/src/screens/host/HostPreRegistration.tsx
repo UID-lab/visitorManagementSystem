@@ -121,7 +121,7 @@ export function HostPreRegistration() {
             { id: 'pre-phone', label: 'Phone number (say the digits)', acceptsPhone: phone => Boolean(toVisitorPhone(phone, form.getValues('nationality'), true)), apply: text => form.setValue('phone', text, { shouldValidate: true }) },
             { id: 'pre-email', label: 'Visitor email', acceptsEmail: true, apply: text => form.setValue('email', text, { shouldValidate: true }) },
             { id: 'pre-company', label: 'Company', apply: text => form.setValue('company', text, { shouldValidate: true }) },
-            { id: 'pre-division', label: 'Division', apply: text => form.setValue('division', text, { shouldValidate: true }) },
+            { id: 'pre-division', label: 'Division/Department', apply: text => form.setValue('division', text, { shouldValidate: true }) },
           ]} shared={[
             { id: 'entry-subject', label: 'Meeting subject', apply: text => setEntry(previous => ({ ...previous, subject: text })) },
             { id: 'entry-agenda', label: 'Meeting agenda', apply: text => setEntry(previous => ({ ...previous, agenda: text })) },
@@ -147,7 +147,7 @@ export function HostPreRegistration() {
                 <p role="status">{lookup.data ? 'Saved details filled in where possible.' : 'No saved profile at this branch.'}</p>}
               {lookup.isError && <p role="alert">Could not look up the visitor. You can continue typing.</p>}
             </Field>
-            <Field id="pre-division" label="Division" error={errors.division?.message}>
+            <Field id="pre-division" label="Division/Department" error={errors.division?.message}>
               <input id="pre-division" placeholder="e.g. Aerostructures" {...fieldError('pre-division', errors.division?.message)} {...form.register('division')} />
             </Field>
             <Field id="pre-company" label="Company (optional)">
@@ -227,7 +227,7 @@ export function HostPreRegistration() {
           } else create.mutate(review);
         }}
         summary={[
-          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division', review.division],
+          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name],
           ['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'],
           ['Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],

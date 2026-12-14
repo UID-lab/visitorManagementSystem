@@ -13,7 +13,7 @@ export class VisitorInput {
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
   @Transform(trim) @IsEmail() @MaxLength(255) email!: string;
   @IsOptional() @Transform(trim) @IsString() @MaxLength(120) company?: string;
-  @IsOptional() @Transform(trim) @IsString() @Length(1, 120) division?: string;
+  @IsOptional() @Transform(trim) @IsString({ message: 'Division/Department must be text' }) @Length(1, 120, { message: 'Division/Department must be 1 to 120 characters' }) division?: string;
 }
 
 export class MeetingInput {

@@ -453,3 +453,7 @@ Finish SMS delivery, S3-backed document storage, phone OTP, branch and tenant au
 Use the next unused branch in the `feat/VMS-01`, `feat/VMS-02` sequence. Title its pull request `chore(feat/VMS-01): Short summary` using the branch number, and list the changes, files, and verification steps in the description.
 
 See the [branding, voice entry and shared approvals guide](docs/VMS_11_BRANDING_AND_APPROVALS.md) for Super Admin settings, named approvers and the gate reminder queue.
+
+### Bangalore staging and production
+
+Use the production Compose definition and the Bangalore Terraform stack for a release. Stage runs from `hatsoffVms` and production promotes through `main`. See the [deployment runbook](reviews/DEPLOYMENT_RUNBOOK.md), [AWS plan](reviews/AWS_PLAN.md), [module review](reviews/MODULES.md), [CI/CD design](reviews/CI_CD.md), and [Swagger test guide](docs/SWAGGER_TEST_GUIDE.md).

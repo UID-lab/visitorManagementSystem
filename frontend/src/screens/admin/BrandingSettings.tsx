@@ -1,4 +1,4 @@
-import { CloudUploadOutlined, PictureOutlined } from '@ant-design/icons';
+import { CameraOutlined, PictureOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../lib/api';
@@ -59,20 +59,20 @@ export function BrandingSettings() {
     <fieldset disabled={save.isPending} className="branding-grid">
       <Panel title="Sign-in & Overview media" icon={<PictureOutlined />} className="branding-panel">
         <img className="branding-preview" src={settings.hero || defaultHero} alt="Sign-in hero preview" style={{ objectPosition: settings.position }} />
-        <ImageField id="branding-hero" label="Replace hero image" onChange={file => void setImage('hero', file)} />
+        <ImageField id="branding-hero" label="Upload image (optional)" photo onChange={file => void setImage('hero', file)} />
         <Field id="branding-position" label="Image position"><WorkspaceSelect id="branding-position" value={settings.position}
           options={['center', 'left', 'right'].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }))}
           onChange={position => edit({ position: position as Settings['position'] })} /></Field>
         <label className="branding-toggle"><input type="checkbox" checked={settings.syncHero} onChange={event => edit({ syncHero: event.target.checked })} /> Use the same image on Overview</label>
         {!settings.syncHero && <>
           <img className="branding-preview" src={settings.overview || defaultHero} alt="Overview banner preview" />
-          <ImageField id="branding-overview" label="Replace Overview image" onChange={file => void setImage('overview', file)} />
+          <ImageField id="branding-overview" label="Upload Overview image (optional)" photo onChange={file => void setImage('overview', file)} />
         </>}
         <Field id="branding-headline" label="Sign-in headline"><input id="branding-headline" value={settings.headline} required maxLength={90} onChange={e => edit({ headline: e.target.value })} /></Field>
       </Panel>
       <Panel title="Corporate identity & announcements" icon={<PictureOutlined />} className="branding-panel">
         <img className="branding-logo-preview" src={settings.logo || '/hatsoff-logo.svg'} alt="Organization logo preview" />
-        <ImageField id="branding-logo" label="Replace logo" onChange={file => void setImage('logo', file)} />
+        <ImageField id="branding-logo" label="Upload logo (optional)" onChange={file => void setImage('logo', file)} />
         <Field id="branding-announcement" label="Overview announcement"><textarea id="branding-announcement" value={settings.announcement} maxLength={300} rows={5}
           onChange={e => edit({ announcement: e.target.value })} /></Field>
         {branding.data?.updatedAt && <small>Last published {new Date(branding.data.updatedAt).toLocaleString('en-IN')}</small>}
@@ -81,9 +81,10 @@ export function BrandingSettings() {
   </form>;
 }
 
-function ImageField({ id, label, onChange }: { id: string; label: string; onChange: (file?: File) => void }) {
+function ImageField({ id, label, photo, onChange }: { id: string; label: string; photo?: boolean; onChange: (file?: File) => void }) {
+  const Icon = photo ? CameraOutlined : UploadOutlined;
   return <label className="branding-upload" htmlFor={id}>
-    <CloudUploadOutlined aria-hidden="true" /><strong>{label}</strong><span>JPEG, PNG or WebP</span>
-    <input id={id} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => onChange(e.target.files?.[0])} />
+    <Icon aria-hidden="true" /><span>{label}</span>
+    <input id={id} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { onChange(e.target.files?.[0]); e.currentTarget.value = ''; }} />
   </label>;
 }
