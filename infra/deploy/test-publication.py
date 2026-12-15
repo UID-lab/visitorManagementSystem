@@ -22,7 +22,20 @@ state_path = Path(os.environ['MOCK_STATE'])
 state = json.loads(state_path.read_text())
 def save():
     state_path.write_text(json.dumps(state))
-if Path(sys.argv[0]).name == 'skopeo':
+if Path(sys.argv[0]).name == 'gh':
+    assert args[:4] == ['api', '--paginate', '--method', 'GET']
+    if args[4].endswith('/actions/workflows/ci.yml/runs'):
+        assert all(filter in args for filter in ('branch=main', 'event=push', 'head_sha=' + os.environ['GITHUB_SHA']))
+        assert '.conclusion == "success"' in args[-1]
+        print('1234')
+    elif args[4].endswith('/actions/runs/1234/jobs'):
+        assert 'filter=latest' in args
+        assert '.name == "publish" and .conclusion == "success"' in args[-1]
+        if state.get('publish_job') == 'success':
+            print('5678')
+    else:
+        sys.exit('Unexpected GitHub endpoint')
+elif Path(sys.argv[0]).name == 'skopeo':
     assert args[:2] == ['copy', '--preserve-digests']
     layout = Path(args[-2].removeprefix('oci:'))
     name = layout.name
@@ -58,6 +71,8 @@ elif args[:2] == ['s3api', 'put-object']:
     Path(os.environ['MOCK_BUNDLE']).write_bytes(body)
     state['bundle'] = checksum
     save()
+    if state.get('lose_bundle_response'):
+        sys.exit('RequestTimeout')
     print(json.dumps({'ChecksumSHA256': checksum}))
 elif args[:2] == ['s3api', 'head-object']:
     assert args[args.index('--checksum-mode') + 1] == 'ENABLED'
@@ -77,7 +92,7 @@ class PublicationTest(unittest.TestCase):
         self.state = self.root / "state.json"
         self.bundle = self.root / "bundle.tar.gz"
         self.state.write_text(json.dumps({"tags": {}, "copies": []}))
-        for cli in ("aws", "skopeo"):
+        for cli in ("aws", "skopeo", "gh"):
             mock = self.root / cli
             mock.write_text(MOCK)
             mock.chmod(0o700)
@@ -147,6 +162,28 @@ class PublicationTest(unittest.TestCase):
         self.update_state(fail_copy=None, lost_response="web")
         self.publish(True)
         self.assertEqual(json.loads(self.state.read_text())["copies"], ["api", "web", "redis"])
+
+    def test_recovers_from_lost_s3_put_response(self):
+        self.update_state(lose_bundle_response=True)
+        self.assertIn("RequestTimeout", self.publish(False).stderr)
+        original_bundle = self.bundle.read_bytes()
+        self.publish(True)
+        self.assertEqual(self.bundle.read_bytes(), original_bundle)
+        self.assertEqual(json.loads(self.state.read_text())["copies"], ["api", "web", "redis"])
+
+    def test_deploy_requires_successful_publish_job(self):
+        for publish_job in ("missing", "skipped", "failure", "success"):
+            with self.subTest(publish_job=publish_job):
+                self.update_state(publish_job=publish_job)
+                result = subprocess.run(
+                    ["bash", "infra/deploy/verify-publication.sh", "UID-lab/visitorManagementSystem", REVISION],
+                    cwd=ROOT, text=True, capture_output=True,
+                    env=os.environ | {
+                        "PATH": f"{self.root}:{os.environ['PATH']}",
+                        "MOCK_STATE": str(self.state), "GITHUB_SHA": REVISION,
+                    },
+                )
+                self.assertEqual(result.returncode == 0, publish_job == "success", result.stdout + result.stderr)
 
     def test_rejects_mismatched_immutable_tag(self):
         self.update_state(tags={"api": "sha256:" + "0" * 64})

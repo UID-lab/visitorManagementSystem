@@ -464,7 +464,7 @@ resource "aws_iam_role_policy" "build" {
     Version = "2012-10-17", Statement = concat([
       { Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
       { Effect = "Allow", Action = ["ecr:BatchCheckLayerAvailability", "ecr:CompleteLayerUpload", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart", "ecr:DescribeImages", "ecr:BatchGetImage"], Resource = [for r in aws_ecr_repository.image : r.arn] },
-      { Effect = "Allow", Action = "s3:PutObject", Resource = "${aws_s3_bucket.private["releases"].arn}/releases/*" },
+      { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject"], Resource = "${aws_s3_bucket.private["releases"].arn}/releases/*" },
       ], var.preserve_existing_customer_encryption ? [
       { Effect = "Allow", Action = ["kms:GenerateDataKey", "kms:Decrypt"], Resource = aws_kms_key.data.arn, Condition = { StringEquals = { "kms:ViaService" = "s3.${local.region}.amazonaws.com" } } },
     ] : [])

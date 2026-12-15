@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { fetch-depth: 0 }
-      - name: Verify an exact green main revision
+      - name: Verify successful publication of the exact main revision
         env:
           REVISION: ${{ inputs.revision }}
           GH_TOKEN: ${{ github.token }}
@@ -44,9 +44,7 @@ jobs:
           set -euo pipefail
           [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
           git merge-base --is-ancestor "$REVISION" HEAD
-          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch=main -f event=push -f head_sha="$REVISION" --jq '.workflow_runs[] | select(.conclusion == "success") | .id' > /tmp/green-runs
-          test -s /tmp/green-runs
+          bash infra/deploy/verify-publication.sh "$GITHUB_REPOSITORY" "$REVISION"
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
