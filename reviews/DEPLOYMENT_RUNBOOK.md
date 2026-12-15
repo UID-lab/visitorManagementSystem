@@ -139,7 +139,7 @@ Before live cutover, collect and verify the real egress destinations while still
 
 ## Phase 3 — Domain, HTTPS, SES and go-live
 
-1. Obtain the explicit change approval and request an **A record** for `vms.hatsoff-training.co.in` pointing to the existing Elastic IP. Leave the company website and mail records as they are. Disable the workflow deployment flag during the transition. Stop the bootstrap app and replace its enabled Nginx site with an ACME-only configuration **before** allowing public port 80. Confirm the old bootstrap server block is absent from `nginx -T`. Use the ACME-only site from the current approved bundle:
+1. Obtain the explicit change approval and request an **A record** for `www.hatsoff-training.co.in` pointing to the existing Elastic IP `16.4.16.104`. Confirm ownership of the existing `www` record and coordinate any website cutover with company IT. Preserve unrelated DNS and mail records. Disable the workflow deployment flag during the transition. Stop the bootstrap app and replace its enabled Nginx site with an ACME-only configuration **before** allowing public port 80. Confirm the old bootstrap server block is absent from `nginx -T`. Use the ACME-only site from the current approved bundle:
 
    ```sh
    for service in api worker web; do
@@ -154,25 +154,25 @@ Before live cutover, collect and verify the real egress destinations while still
    sudo systemctl reload nginx
    ```
 
-   During this step public HTTP must serve only ACME challenges and otherwise return 404. Update the reviewed Terraform input to `deployment_mode="live"`, empty the tester list and review the plan before an approved apply. Keep the same state, endpoint, EIP and storage. Reject unexpected replacements. The public security group now permits HTTP/HTTPS for ACME, redirection and TLS. Continue only once `dig +short vms.hatsoff-training.co.in A` matches the approved EIP.
+   During this step public HTTP must serve only ACME challenges and otherwise return 404. Update the reviewed Terraform input to `deployment_mode="live"`, empty the tester list and review the plan before an approved apply. Keep the same state, endpoint, EIP and storage. Reject unexpected replacements. The public security group now permits HTTP/HTTPS for ACME, redirection and TLS. Continue only once `dig +short www.hatsoff-training.co.in A` returns `16.4.16.104`.
 
 2. On the origin, issue the certificate through the webroot, install the TLS site, and enable unattended renewal. Verify the TLS-only marker before enabling releases:
 
    ```sh
-   sudo certbot certonly --webroot -w /var/www/acme -d vms.hatsoff-training.co.in
+   sudo certbot certonly --webroot -w /var/www/acme --cert-name www.hatsoff-training.co.in -d www.hatsoff-training.co.in
    sudo install -m 0644 /opt/hatsoff/current/nginx-production.conf.example /etc/nginx/sites-available/hatsoff-live
    sudo ln -sfn /etc/nginx/sites-available/hatsoff-live /etc/nginx/sites-enabled/hatsoff
    sudo nginx -t
    sudo systemctl reload nginx
    sudo systemctl enable --now certbot.timer
    sudo certbot renew --dry-run
-   curl -fsS -o /dev/null -w '%{http_code}\n' https://vms.hatsoff-training.co.in/__hatsoff_tls_ready
+   curl -fsS -o /dev/null -w '%{http_code}\n' https://www.hatsoff-training.co.in/__hatsoff_tls_ready
    ```
 
    The final command returns `204`. Add an executable Certbot deploy hook under `/etc/letsencrypt/renewal-hooks/deploy/` to run `systemctl reload nginx` after a successful renewal. Check that ordinary HTTP redirects to HTTPS and the challenge path stays reachable. If company IT approves a different hostname, update both templates and the configured URLs before the cutover.
 
 3. Follow [Live SES setup and acceptance](#live-ses-setup-and-acceptance). Keep bootstrap email disabled. Confirm the SES identity, SQS routes and live sender settings before enabling the live dispatch.
-4. In **Secrets Manager**, fill the live secret separately using `infra/deploy/runtime.env.example`. Use new signing keys and the approved live DB user. Set `RESET_PUBLIC_ORIGIN=https://vms.hatsoff-training.co.in`, the matching `PUBLIC_ORIGIN` GitHub variable and any exact `CORS_ORIGINS` allowlist. Existing sign-in uses tab-local tokens rather than app cookies. For future cookies use Secure and an appropriate SameSite setting. Test generated QR and email links using the approved HTTPS hostname. Prepare `/etc/hatsoff/migration-live.env` for `DB_NAME=hal_vms` with its own credentials. Set GitHub `PRODUCTION_RELEASE_MODE=live` and re-enable approved dispatch.
+4. In **Secrets Manager**, fill the live secret separately using `infra/deploy/runtime.env.example`. Use new signing keys and the approved live DB user. Set `RESET_PUBLIC_ORIGIN=https://www.hatsoff-training.co.in`, `PUBLIC_ORIGIN=https://www.hatsoff-training.co.in` in the GitHub production environment and `CORS_ORIGINS=https://www.hatsoff-training.co.in` in the live secret. Existing sign-in uses tab-local tokens rather than app cookies. For future cookies use Secure and an appropriate SameSite setting. Test generated QR and email links using the approved HTTPS hostname. Prepare `/etc/hatsoff/migration-live.env` for `DB_NAME=hal_vms` with its own credentials. Set GitHub `PRODUCTION_RELEASE_MODE=live` and re-enable approved dispatch.
 5. Deploy the exact scanned revision, initialize the live Super Admin as needed, then test the checklist with authorized test identities. The release verifies local TLS before migrations and application readiness after containers are up. GitHub verifies the external HTTPS endpoint. Record the release SHA, image digests, test evidence, owners and rollback decision. Remove tester access and temporary credentials per the approved procedure. Keep backups and originals under the approved retention policy.
 
 ### Live SES setup and acceptance
