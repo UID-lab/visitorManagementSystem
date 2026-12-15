@@ -131,16 +131,9 @@ Expect a nonempty cipher, TLS enforced, and grants restricted to the isolated sc
 
 ## 3. Prepare GitHub and verify the release after approval
 
-Follow [CI/CD configuration](CI_CD.md). Confirm `main` protection, required reviews and checks, and main-only `production` environment with independent approval. Keep publish and deploy flags off during review. Use `PRODUCTION_ARCH=arm64` and `PRODUCTION_RELEASE_MODE=bootstrap` with no `PUBLIC_ORIGIN`. Use the existing build and deploy role ARNs from Terraform outputs. Confirm their trust uses the exact repository, GitHub OIDC audience `sts.amazonaws.com`, and the respective main-ref or production-environment subject. Verify the three immutable ECR repositories and private release bucket, and check that GitHub variables match the corresponding outputs.
+Follow [CI/CD configuration](CI_CD.md). Confirm `main` protection, required reviews and checks, and main-only `production` environment with independent approval. Keep publish and deploy flags off during review. Use `PRODUCTION_ARCH=arm64` and `PRODUCTION_RELEASE_MODE=bootstrap` with no `PUBLIC_ORIGIN`. Validate the existing build and deployment roles using the [OIDC recovery checks below](#recover-github-oidc-trust). Verify the three immutable ECR repositories and private release bucket, and check that GitHub variables match the corresponding outputs.
 
 ```bash
-for output in build_role_arn deploy_role_arn; do
-  role_arn="$(terraform -chdir="$root" output -raw "$output")"
-  aws iam get-role --role-name "${role_arn##*/}" --query 'Role.AssumeRolePolicyDocument.Statement'
-done
-aws iam get-open-id-connect-provider \
-  --open-id-connect-provider-arn "arn:aws:iam::$account_id:oidc-provider/token.actions.githubusercontent.com" \
-  --query '{URL:Url,Audiences:ClientIDList}'
 aws ecr describe-repositories \
   --repository-names hatsoff-blr-production-api hatsoff-blr-production-web hatsoff-blr-production-redis \
   --query 'repositories[].{Name:repositoryName,Tags:imageTagMutability}'
@@ -183,3 +176,57 @@ curl -fsS http://localhost:15173/login >/dev/null
 ```
 
 Create the first synthetic Super Admin after migrations using [Phase 2, step 3](DEPLOYMENT_RUNBOOK.md#phase-2--production-cicd-and-synthetic-acceptance), and complete [synthetic acceptance](PRODUCTION_CHECKLIST.md) on localhost. Use only reserved test addresses. Use read-only SES and SQS checks during bootstrap. Do not send test mail to real addresses, enqueue notifications, or write visitor evidence. The first release has no prior installed healthy version to roll back to. If it fails, halt and review SSM and migration status, use the agreed database recovery process if necessary, and avoid automatic reverse migrations. Subsequent rollbacks require an installed healthy SHA with the same mode and migration fingerprint. Close the release window after verification.
+
+## Recover GitHub OIDC trust
+
+Run #70 failed before publication at `sts:AssumeRoleWithWebIdentity`. GitHub now includes immutable owner and repository IDs in the subject for this repository. Compare the current IAM trust and GitHub configuration before changing either. Keep `PRODUCTION_DEPLOY_ENABLED=false` and `PRODUCTION_RELEASE_MODE=bootstrap` throughout this recovery.
+
+On the approved AWS workstation, initialize `root` and use the existing private tfvars and backend as in [step 1](#1-reconcile-the-existing-terraform-workspace). Generate a fresh full plan with the correction checked out. The plan guard must pass. The deployment role must have three exact conditions in one `StringEquals` block: audience, immutable production subject, and `ref=refs/heads/main`. The build role keeps its audience and immutable main-branch subject. If the console already matches, the roles should have no trust changes. Otherwise, the only changes for this repair should be in-place trust updates on `aws_iam_role.build` and `aws_iam_role.deploy`. Review the changed trust attributes locally and stop on unrelated changes or any replacement. Keep the plan private and obtain approval before applying the reviewed plan.
+
+After reconciliation, this read-only check matches the role ARN to the Terraform output and verifies its trust without printing the ARN or the policy. Use the same region and account approved for the original apply.
+
+```bash
+(
+  set -euo pipefail
+  account_id="$(aws sts get-caller-identity --query Account --output text)"
+  provider="arn:aws:iam::$account_id:oidc-provider/token.actions.githubusercontent.com"
+  prefix='repo:UID-lab@230391551/visitorManagementSystem@1486781935'
+  aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$provider" |
+    jq -e '.Url == "token.actions.githubusercontent.com" and (.ClientIDList | index("sts.amazonaws.com") != null)' >/dev/null
+  for output in build_role_arn deploy_role_arn; do
+    case "$output" in
+      build_role_arn) subject="$prefix:ref:refs/heads/main"; ref="" ;;
+      deploy_role_arn) subject="$prefix:environment:production"; ref="refs/heads/main" ;;
+    esac
+    arn="$(terraform -chdir="$root" output -raw "$output")"
+    aws iam get-role --role-name "${arn##*/}" |
+      jq -e --arg arn "$arn" --arg provider "$provider" --arg subject "$subject" --arg ref "$ref" '
+        .Role.Arn == $arn and
+        (.Role.AssumeRolePolicyDocument.Statement | length == 1 and
+          .[0].Effect == "Allow" and
+          .[0].Principal == {Federated: $provider} and
+          .[0].Action == "sts:AssumeRoleWithWebIdentity" and
+          .[0].Condition == {StringEquals: ({
+            "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+            "token.actions.githubusercontent.com:sub": $subject
+          } + (if $ref == "" then {} else {"token.actions.githubusercontent.com:ref": $ref} end))})' >/dev/null
+    printf '%s and IAM trust match\n' "$output"
+  done
+)
+```
+
+GitHub exposes secret names and update times. Compare the operator's trusted record of the configured values to those Terraform outputs privately. If the recorded values are unavailable or differ, an authorized GitHub admin can set the existing repository and environment secrets directly from Terraform without echoing the values. Run the following only after verifying the account and outputs:
+
+```bash
+(
+  set -euo pipefail
+  terraform -chdir="$root" output -raw build_role_arn |
+    gh secret set BUILD_ROLE_ARN --repo UID-lab/visitorManagementSystem
+  terraform -chdir="$root" output -raw deploy_role_arn |
+    gh secret set DEPLOY_ROLE_ARN --repo UID-lab/visitorManagementSystem --env production
+)
+```
+
+If the optional plan role is configured, verify its `PLAN_ROLE_ARN` separately against the AWS-managed role and the exact [infrastructure-review subject](CI_CD.md#immutable-github-oidc-claims). Leave its permissions and approval controls intact.
+
+After the approved trust correction, confirm that the publish job on the approved main revision assumes the publisher role and uploads the ARM64 images and release bundle. A rerun of #70 still builds the original SHA. Select it only if that application revision is explicitly approved. Keep deployment disabled until artifact and runtime checks in [step 3](#3-prepare-github-and-verify-the-release-after-approval) pass.

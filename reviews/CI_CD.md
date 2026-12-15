@@ -2,7 +2,7 @@
 
 1. Protect `main` and require current CI checks, code review and branch rules. The draft feature branch is for review. Publication and deployment run from approved main commits.
 2. Create `production` and `infrastructure-review` environments. Restrict both to main and add independent reviewers where available. Record explicit release approval separately if environment reviewers are unavailable on your GitHub plan. Keep deployment and publication flags disabled during setup.
-3. Create the GitHub OIDC provider in the AWS account. The Terraform publisher trust is scoped to the main ref, and deploy trust to the production environment. Use approved short-lived signed identities only.
+3. Create the GitHub OIDC provider in the AWS account. Use the immutable GitHub OIDC subjects below for the publisher and deployment roles. Use approved short-lived signed identities only.
 
 | Where | Required values |
 |---|---|
@@ -14,7 +14,19 @@
 
 For the provisioned Mumbai instance, begin `PRODUCTION_TF_SIZING` with `{"origin_instance_type":"m6g.large","origin_architecture":"arm64"}` and add the sizing and pins confirmed from the existing deployment. The plan workflow is restricted to main. Before merging a reconciliation PR, run the authenticated plan from the approved workstation using the private inputs and existing backend as described in the [first-release guide](FIRST_APPLICATION_RELEASE.md).
 
-The infrastructure-review role is created separately by an AWS administrator. Trust `repo:UID-lab/visitorManagementSystem:environment:infrastructure-review` with audience `sts.amazonaws.com`, and grant read-only planning access plus state and lockfile access. Confirm the two GitHub environments restrict deployments to protected main.
+## Immutable GitHub OIDC claims
+
+Use the existing GitHub OIDC provider as the federated principal and `sts:AssumeRoleWithWebIdentity` as the action. Use `StringEquals` for both `token.actions.githubusercontent.com:aud` (value `sts.amazonaws.com`) and `token.actions.githubusercontent.com:sub` (exact value below).
+
+| Role | Exact subject | Additional `StringEquals` condition |
+|---|---|---|
+| Publisher from protected main | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:ref:refs/heads/main` | None |
+| Deployment with the protected `production` environment | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:production` | `token.actions.githubusercontent.com:ref = refs/heads/main` |
+| Optional planning with the protected `infrastructure-review` environment | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:infrastructure-review` | None |
+
+The publisher runs on pushes to `main`. The deployment workflow runs on `main` with the protected `production` environment, so its token supplies both the environment subject and branch ref. [AWS IAM condition keys for GitHub](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html#condition-keys-wif)
+
+The optional plan role is managed outside this Terraform root. If it exists, review its trust in AWS and have an authorized administrator update only the subject if needed. Keep its read-only planning permissions and scoped backend state and lockfile access. If it is unset, keep the plan workflow disabled and use the authenticated workstation plan. Restrict both environments to protected main. The edge infrastructure examples are historical and are outside the active production workflow.
 
 Use **Actions → Production release → Run workflow**. Choose **main**, the exact green and published full commit SHA, either `deploy` or `rollback`, and check the backup/schema review box after approval. SSM completion and origin checks must pass. Live also checks the external HTTPS endpoint. The protected environment, concurrent action group and host lock serialize the work. Rollback selects an installed healthy release with the same mode and compatible schema. Migrations are forward-only. The infrastructure plan workflow never applies changes.
 

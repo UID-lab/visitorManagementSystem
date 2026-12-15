@@ -1,6 +1,6 @@
 # Bangalore production deployment
 
-For the provisioned Mumbai environment, start with [First application release on existing infrastructure](FIRST_APPLICATION_RELEASE.md). Skip the new-infrastructure steps below.
+For the provisioned Mumbai environment, start with [First application release on existing infrastructure](FIRST_APPLICATION_RELEASE.md). Skip the new-infrastructure steps below. For `sts:AssumeRoleWithWebIdentity` failures, follow the [OIDC trust recovery steps](FIRST_APPLICATION_RELEASE.md#recover-github-oidc-trust).
 
 Use the same infrastructure for restricted bootstrap and live service. Work through the production checklist and secure approval at each phase. This runbook assumes federation or IAM Identity Center and a dedicated production account in Mumbai. Never paste keys, passwords, secret values, or state into GitHub.
 
@@ -171,9 +171,41 @@ Before live cutover, collect and verify the real egress destinations while still
 
    The final command returns `204`. Add an executable Certbot deploy hook under `/etc/letsencrypt/renewal-hooks/deploy/` to run `systemctl reload nginx` after a successful renewal. Check that ordinary HTTP redirects to HTTPS and the challenge path stays reachable. If company IT approves a different hostname, update both templates and the configured URLs before the cutover.
 
-3. In **SES → Verified identities** in Mumbai, verify the approved **email** domain or sender. Ask its owner to publish the SES-provided DKIM CNAMEs. Review SPF alignment and DMARC with the mail administrator. For a custom MAIL FROM, use a dedicated subdomain and the SES-provided MX and SPF for that subdomain only. During initial verification, an SES operator can run approved test sends to verified recipients or the SES mailbox simulator. Keep the bootstrap application disconnected from email. Request production access from the SES account dashboard in Mumbai and verify bounce, complaint and suppression handling before activating live mail.
+3. Follow [Live SES setup and acceptance](#live-ses-setup-and-acceptance). Keep bootstrap email disabled. Confirm the SES identity, SQS routes and live sender settings before enabling the live dispatch.
 4. In **Secrets Manager**, fill the live secret separately using `infra/deploy/runtime.env.example`. Use new signing keys and the approved live DB user. Set `RESET_PUBLIC_ORIGIN=https://vms.hatsoff-training.co.in`, the matching `PUBLIC_ORIGIN` GitHub variable and any exact `CORS_ORIGINS` allowlist. Existing sign-in uses tab-local tokens rather than app cookies. For future cookies use Secure and an appropriate SameSite setting. Test generated QR and email links using the approved HTTPS hostname. Prepare `/etc/hatsoff/migration-live.env` for `DB_NAME=hal_vms` with its own credentials. Set GitHub `PRODUCTION_RELEASE_MODE=live` and re-enable approved dispatch.
 5. Deploy the exact scanned revision, initialize the live Super Admin as needed, then test the checklist with authorized test identities. The release verifies local TLS before migrations and application readiness after containers are up. GitHub verifies the external HTTPS endpoint. Record the release SHA, image digests, test evidence, owners and rollback decision. Remove tester access and temporary credentials per the approved procedure. Keep backups and originals under the approved retention policy.
+
+### Live SES setup and acceptance
+
+1. **Confirm the region and sender.** Work in the existing Mumbai account (`ap-south-1`). Obtain company approval for one From address in the approved sending domain. Use that exact address for Terraform `ses_sender_email` and in the live secret. Review the current SES identity before any change. If the identity is already managed in production state, preserve it. If it is missing, use `ses_domain` and `ses_sender_email` in the separately approved live plan so Terraform can manage the identity and the EC2 role can send only from that address. Do not create a duplicate console-managed identity.
+2. **Verify ownership and authentication.** In **Amazon SES → Configuration → Verified identities**, select the approved domain in Mumbai. Give the DNS administrator the verification TXT record and Easy DKIM CNAMEs from SES. Wait for both identity and DKIM verification. Review SPF alignment and DMARC with the mail administrator. For an approved custom MAIL FROM, use a dedicated subdomain with the exact SES-provided MX and SPF. The VMS web hostname can differ from the sender domain.
+3. **Check SES account and event delivery before sending.** On **SES → Account dashboard** in Mumbai, confirm sending is enabled, check quotas, and request production access for approved external delivery if the account is in the sandbox. The existing configuration set `hatsoff-vms-production` suppresses bounces and complaints. Its enabled `mail-outcomes` destination must publish `DELIVERY`, `BOUNCE`, and `COMPLAINT` to the encrypted `hatsoff-blr-production-ses-events` SNS topic. Verify its raw subscription targets the encrypted SES outcomes SQS queue. Confirm the queue policy allows sends from that topic only and that its redrive policy points to its existing dead-letter queue. Check the jobs and notifications queues and dead-letter queues as well. Preserve their policies and the existing SNS key.
+
+   Run the read-only checks below from the approved workstation. Use the existing Terraform root and intended sender domain. These commands do not send or dequeue messages.
+
+   ```bash
+   read -r -p 'Approved SES sender domain: ' ses_domain
+   aws sesv2 get-account --region ap-south-1 \
+     --query '{Sending:SendingEnabled,ProductionAccess:ProductionAccessEnabled,Quota:SendQuota}'
+   aws sesv2 get-email-identity --region ap-south-1 --email-identity "$ses_domain" \
+     --query '{Verified:VerifiedForSendingStatus,DKIM:DkimAttributes.Status}'
+   aws sesv2 get-configuration-set --region ap-south-1 --configuration-set-name hatsoff-vms-production \
+     --query '{Sending:SendingOptions.SendingEnabled,Suppression:SuppressionOptions.SuppressedReasons}'
+   aws sesv2 get-configuration-set-event-destinations --region ap-south-1 \
+     --configuration-set-name hatsoff-vms-production \
+     --query 'EventDestinations[?Name==`mail-outcomes`].{Enabled:Enabled,Events:MatchingEventTypes,Topic:SnsDestination.TopicArn}'
+   for output in jobs_url notifications_url ses_events_url; do
+     queue_url="$(terraform -chdir="$root" output -raw "$output")"
+     aws sqs get-queue-attributes --region ap-south-1 --queue-url "$queue_url" \
+       --attribute-names QueueArn SqsManagedSseEnabled RedrivePolicy
+   done
+   ```
+
+4. **Set the live secret only.** With `infra/deploy/runtime.env.example`, use `AWS_REGION=ap-south-1`, `EMAIL_PROVIDER=ses`, and `SES_CONFIGURATION_SET=hatsoff-vms-production`. Set `VISITOR_MAIL_FROM` to the same address as `ses_sender_email`. Set `REPORTS_FROM` to that address as well if reports are enabled. Set `SQS_JOBS_URL`, `SQS_NOTIFICATIONS_URL`, and `SQS_SES_EVENTS_URL` to the `jobs_url`, `notifications_url`, and `ses_events_url` Terraform outputs. Leave `SMTP_URL` unset. The live instance profile supplies credentials for SES and SQS. Keep all external mail and queue settings unset in the bootstrap secret. Do not use permanent access keys.
+5. **Run approved live delivery tests.** Keep `PRODUCTION_DEPLOY_ENABLED=false` and GitHub in bootstrap mode until publication and bootstrap runtime readiness checks pass. After separately approved live cutover, use controlled synthetic records and the SES mailbox simulator. Exercise a real notification from the application to `success@simulator.amazonses.com`, then use separate controlled records for `bounce@simulator.amazonses.com` and `complaint@simulator.amazonses.com`. Verify provider acceptance and correlate the SES message IDs with one `Delivery`, `Bounce`, or `Complaint` record per message in `mail_provider_outcomes`. Check CloudWatch for `ses.outcome` logs, queue age, and zero unexpected dead-letter messages. Acceptance by SES alone does not prove delivery. Review suppression settings without suppressing a real address during testing. After SES production access is approved, send one application notification to an authorized company test mailbox and confirm arrival, authenticated headers and correct HTTPS links.
+6. **Stop on failure.** If sending, delivery, or outcome reporting fails, pause rollout and check the region, verified identity, matching From address, instance IAM, SNS/KMS and SQS policies, and the worker logs. Do not retry real recipients or manually drain shared queues as part of a smoke test. Record sanitized evidence and the approved release SHA.
+
+[SES mailbox simulator](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html) · [SES production access](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html)
 
 ## Troubleshooting
 

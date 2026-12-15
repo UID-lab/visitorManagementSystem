@@ -42,17 +42,24 @@ run "plans_bootstrap_vms_infrastructure" {
 
   assert {
     condition = (
-      jsondecode(aws_iam_role.build.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] ==
-      "repo:UID-lab/visitorManagementSystem:ref:refs/heads/main" &&
-      jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] ==
-      "repo:UID-lab/visitorManagementSystem:environment:production" &&
+      jsondecode(aws_iam_role.build.assume_role_policy).Statement[0].Condition.StringEquals == {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = "repo:UID-lab@230391551/visitorManagementSystem@1486781935:ref:refs/heads/main"
+      } &&
+      jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals == {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = "repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:production"
+        "token.actions.githubusercontent.com:ref" = "refs/heads/main"
+      } &&
       alltrue([for role in [aws_iam_role.build, aws_iam_role.deploy] : (
-        jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
+        length(jsondecode(role.assume_role_policy).Statement) == 1 &&
+        toset(keys(jsondecode(role.assume_role_policy).Statement[0].Condition)) == toset(["StringEquals"]) &&
+        jsondecode(role.assume_role_policy).Statement[0].Effect == "Allow" &&
         jsondecode(role.assume_role_policy).Statement[0].Principal.Federated == var.github_oidc_provider_arn &&
         jsondecode(role.assume_role_policy).Statement[0].Action == "sts:AssumeRoleWithWebIdentity"
       )])
     )
-    error_message = "Build and deployment must retain the exact approved OIDC subject, audience and provider."
+    error_message = "The build role requires the immutable main subject. The deploy role also requires the exact production environment and main ref."
   }
 
   assert {
@@ -159,4 +166,39 @@ run "rejects_duplicate_database_availability_zones" {
   }
 
   expect_failures = [var.rds_availability_zones]
+}
+
+run "plans_live_ses_outcome_delivery" {
+  command = plan
+
+  variables {
+    deployment_mode                     = "live"
+    bootstrap_allow_public_https_egress = false
+    origin_https_egress_cidrs           = ["1.1.1.1/32"]
+    ses_domain                          = "mail.example.test"
+    ses_sender_email                    = "visitors@mail.example.test"
+  }
+
+  assert {
+    condition = (
+      aws_ses_domain_identity.mail[0].domain == var.ses_domain &&
+      aws_ses_domain_dkim.mail[0].domain == var.ses_domain &&
+      aws_sesv2_configuration_set.mail.configuration_set_name == "hatsoff-vms-production" &&
+      toset(aws_sesv2_configuration_set.mail.suppression_options[0].suppressed_reasons) == toset(["BOUNCE", "COMPLAINT"]) &&
+      aws_sesv2_configuration_set_event_destination.outcomes.event_destination[0].enabled &&
+      toset(aws_sesv2_configuration_set_event_destination.outcomes.event_destination[0].matching_event_types) == toset(["DELIVERY", "BOUNCE", "COMPLAINT"])
+    )
+    error_message = "Live SES must use the approved domain, DKIM, suppression and delivery outcome configuration."
+  }
+
+  assert {
+    condition = (
+      aws_sns_topic_subscription.ses_events.protocol == "sqs" &&
+      aws_sns_topic_subscription.ses_events.raw_message_delivery &&
+      alltrue([for name in ["jobs", "notifications", "ses-events"] :
+        aws_sqs_queue.queue[name].sqs_managed_sse_enabled && aws_sqs_queue.dead[name].sqs_managed_sse_enabled
+      ])
+    )
+    error_message = "The live worker must receive raw SES events through the existing encrypted SQS topology."
+  }
 }

@@ -64,6 +64,7 @@ data "aws_partition" "current" {}
 locals {
   name                = "hatsoff-blr-production"
   region              = "ap-south-1"
+  github_oidc_subject = "repo:UID-lab@230391551/visitorManagementSystem@1486781935"
   origin_is_burstable = can(regex("^t[0-9][a-z0-9]*[.]", var.origin_instance_type))
   buckets = {
     documents = "${local.name}-docs-${data.aws_caller_identity.current.account_id}-${local.region}"
@@ -430,7 +431,8 @@ resource "aws_iam_role" "deploy" {
       Effect = "Allow", Principal = { Federated = var.github_oidc_provider_arn }, Action = "sts:AssumeRoleWithWebIdentity",
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub" = "repo:UID-lab/visitorManagementSystem:environment:production"
+        "token.actions.githubusercontent.com:sub" = "${local.github_oidc_subject}:environment:production"
+        "token.actions.githubusercontent.com:ref" = "refs/heads/main"
       } }
     }]
   })
@@ -451,7 +453,7 @@ resource "aws_iam_role" "build" {
       Effect = "Allow", Principal = { Federated = var.github_oidc_provider_arn }, Action = "sts:AssumeRoleWithWebIdentity",
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub" = "repo:UID-lab/visitorManagementSystem:ref:refs/heads/main"
+        "token.actions.githubusercontent.com:sub" = "${local.github_oidc_subject}:ref:refs/heads/main"
       } }
     }]
   })
