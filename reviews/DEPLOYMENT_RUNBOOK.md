@@ -1,6 +1,6 @@
 # Bangalore production deployment
 
-For the provisioned Mumbai environment, start with [First application release on existing infrastructure](FIRST_APPLICATION_RELEASE.md). Skip the new-infrastructure steps below.
+For the provisioned Mumbai environment, start with [First application release on existing infrastructure](FIRST_APPLICATION_RELEASE.md). Skip the new-infrastructure steps below. For `sts:AssumeRoleWithWebIdentity` failures, follow the [OIDC trust recovery steps](FIRST_APPLICATION_RELEASE.md#recover-github-oidc-trust).
 
 Use the same infrastructure for restricted bootstrap and live service. Work through the production checklist and secure approval at each phase. This runbook assumes federation or IAM Identity Center and a dedicated production account in Mumbai. Never paste keys, passwords, secret values, or state into GitHub.
 

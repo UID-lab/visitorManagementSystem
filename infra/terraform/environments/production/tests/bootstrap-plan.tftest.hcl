@@ -43,16 +43,19 @@ run "plans_bootstrap_vms_infrastructure" {
   assert {
     condition = (
       jsondecode(aws_iam_role.build.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] ==
-      "repo:UID-lab/visitorManagementSystem:ref:refs/heads/main" &&
+      "repo:UID-lab@230391551/visitorManagementSystem@1486781935:ref:refs/heads/main" &&
       jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] ==
-      "repo:UID-lab/visitorManagementSystem:environment:production" &&
+      "repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:production" &&
       alltrue([for role in [aws_iam_role.build, aws_iam_role.deploy] : (
+        length(jsondecode(role.assume_role_policy).Statement) == 1 &&
+        toset(keys(jsondecode(role.assume_role_policy).Statement[0].Condition)) == toset(["StringEquals"]) &&
+        jsondecode(role.assume_role_policy).Statement[0].Effect == "Allow" &&
         jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
         jsondecode(role.assume_role_policy).Statement[0].Principal.Federated == var.github_oidc_provider_arn &&
         jsondecode(role.assume_role_policy).Statement[0].Action == "sts:AssumeRoleWithWebIdentity"
       )])
     )
-    error_message = "Build and deployment must retain the exact approved OIDC subject, audience and provider."
+    error_message = "Build and deployment must retain one exact immutable OIDC subject, audience and provider without wildcard or alternate trust."
   }
 
   assert {
