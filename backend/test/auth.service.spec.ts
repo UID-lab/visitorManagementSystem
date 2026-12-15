@@ -8,10 +8,15 @@ describe('AuthService refresh rotation', () => {
   const tokens: Record<string, any> = {};
 
   beforeEach(() => {
+    for (const key of Object.keys(tokens)) delete tokens[key];
     jwt = { signAsync: jest.fn().mockResolvedValue('at') };
     redis = {
-      storeRefresh: jest.fn(async (h: string, v: any) => { tokens[h] = v; }),
-      getRefresh: jest.fn(async (h: string) => tokens[h] ?? null),
+      storeRefresh: jest.fn(async (h: string, v: any) => { tokens[h] = v; return 1; }),
+      consumeRefresh: jest.fn(async (h: string) => {
+        const token = tokens[h];
+        delete tokens[h];
+        return token ?? null;
+      }),
       del: jest.fn(async (k: string) => { delete tokens[k.slice(3)]; }),
       get: jest.fn(), setex: jest.fn(),
     };

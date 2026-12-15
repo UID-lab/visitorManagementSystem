@@ -42,6 +42,8 @@ export class ReportsController {
     document.fontSize(20).text(`Visitor activity: ${report.branch.name}`).moveDown();
     document.fontSize(12).text(`${report.from} to ${report.to} (${report.timezone})`).moveDown();
     document.text(`Visits: ${report.total}   Check-ins: ${report.checkIns}   Checkouts: ${report.checkOuts}`).moveDown();
+    document.fontSize(13).text('Division/Department').moveDown(.35);
+    document.fontSize(12);
     for (const row of report.byDivision) document.text(`${row.division ?? 'Unspecified'}: ${row.total} visits, ${row.checkIns} check-ins, ${row.checkOuts} checkouts`);
     document.end();
     return new StreamableFile(document, {

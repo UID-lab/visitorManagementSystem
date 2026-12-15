@@ -73,7 +73,7 @@ export function VisitorDirectory() {
       </div>
       <section className="directory-list" aria-label={`Visits at ${branch?.name ?? 'this branch'}`}>
         {result.rows.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label="Visitor records"><table className="ops-table directory-table">
-          <thead><tr><th>Identity evidence</th><th>Visitor & company</th><th>Contact & nationality</th><th>Host & division</th>
+          <thead><tr><th>Identity evidence</th><th>Visitor & company</th><th>Contact & nationality</th><th>Host & Division/Department</th>
             <th>Check-in / out</th><th>Equipment & pass</th><th>Entry clearance</th></tr></thead>
           <tbody>{result.rows.map(visit => <tr key={visit.id}>
             <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} showPlaceholder /></td>

@@ -1,17 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { createTransport } from 'nodemailer';
+import { createMailTransport, mailConfigured } from '../../common/mail/transport';
 import { logger } from '../../common/logger';
 
 @Injectable()
 export class WelcomeMailer {
   async send(id: string, name: string, email: string, password: string): Promise<boolean> {
     try {
-      const smtp = process.env.SMTP_URL;
       const from = process.env.VISITOR_MAIL_FROM;
-      if (!smtp || !from) throw Object.assign(new Error(), { code: 'SMTP_NOT_CONFIGURED' });
-      const result = await createTransport({ url: smtp, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 }).sendMail({
-        from, to: email, subject: 'Welcome to Hatsoff Visitor Management System',
-        text: `Greeting from Hatsoff Team,
+      if (!mailConfigured() || (!from && process.env.NODE_ENV !== 'production')) throw Object.assign(new Error(), { code: 'SMTP_NOT_CONFIGURED' });
+      const result = await createMailTransport().sendMail({
+        from: from || 'vms@hatsoff-training.com', to: email, subject: 'Welcome to Hatsoff Visitor Management System',
+        text: process.env.NODE_ENV === 'production' ? `Greeting from HATSOFF Team,
+
+Hi ${name},
+
+Your HATSOFF Visitor Management account (${email}) is ready. Ask your administrator for a password setup link, or select Forgot password on the sign-in page.
+
+Thank you` : `Greeting from Hatsoff Team,
 
 Hi ${name},
 

@@ -1,0 +1,29 @@
+vpc_cidr                = "10.0.0.0/16"
+ses_domain              = ""
+alert_email             = "replace-with-approved-operations-mailbox@example.com"
+github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+owner                   = "platform"
+cost_center             = "replace-me"
+
+# Supply real approved destination CIDRs, or opt in to the temporary bootstrap rule after approval.
+origin_https_egress_cidrs           = []
+bootstrap_allow_public_https_egress = false
+
+
+# Defaults below require cost, capacity and architecture approval.
+origin_architecture       = "arm64"
+origin_instance_type      = "t4g.large"
+origin_ebs_size_gib       = 50
+rds_instance_class        = "db.t4g.medium"
+rds_storage_gib           = 50
+rds_max_storage_gib       = 200
+rds_backup_retention_days = 14
+release_timeout_seconds   = 420
+
+# Bootstrap defaults to SSM port forwarding. For approved direct HTTP access, use public tester /32s.
+deployment_mode = "bootstrap"
+bootstrap_tester_cidrs = []
+ses_sender_email = ""
+
+# Fresh account default. Set true before planning against state already using the historical data CMK.
+preserve_existing_customer_encryption = false

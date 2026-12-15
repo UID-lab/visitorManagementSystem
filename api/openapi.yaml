@@ -1560,11 +1560,29 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/health/live:
+    get:
+      tags:
+      - Health
+      summary: Check API process liveness
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required:
+                - status
   /v1/health:
     get:
       tags:
       - Health
-      summary: Check API liveness
+      summary: Check API readiness
       security: []
       responses:
         '200':
@@ -1584,6 +1602,15 @@ paths:
                 - status
                 - service
                 - uptime
+        '503':
+          description: A required service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SERVICE_UNAVAILABLE
+                message: A required service is unavailable
   /v1/auth/login:
     post:
       tags:
@@ -2786,8 +2813,10 @@ paths:
       tags:
       - Visits
       summary: Read an authorized visitor identity image
-      description: Available to branch directory staff and the current assigned reviewer. Lead index is 0. Successful
-        reads are audited and responses are not cached.
+      description: 'Available to branch directory staff and the current assigned reviewer.
+        Lead index is 0. Successful reads are audited and responses are not cached.
+        With S3 configured, sends a 302 to a 60-second signed URL. The app requests
+        a JSON link with Accept: application/vnd.hatsoff.identity-link+json.'
       parameters:
       - name: id
         in: path
@@ -2813,12 +2842,32 @@ paths:
         example: face
       responses:
         '200':
-          description: Private identity image
+          description: Private JPEG or a short-lived identity link
           content:
             image/jpeg:
               schema:
                 type: string
                 format: binary
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expiresIn:
+                    type: integer
+                    minimum: 0
+                required:
+                - url
+                - expiresIn
+        '302':
+          description: Short-lived private S3 location
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
         '400':
           description: Invalid request fields
           content:
@@ -2838,14 +2887,16 @@ paths:
                 code: UNAUTHENTICATED
                 message: Missing or invalid bearer token
         '403':
-          description: Permission, branch scope, host identity, or visit status denied the action
+          description: Permission, branch scope, host identity, or visit status denied
+            the action
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 code: FORBIDDEN
-                message: Permission, branch scope, host identity, or visit status denied the action
+                message: Permission, branch scope, host identity, or visit status
+                  denied the action
         '404':
           description: Resource not found
           content:

@@ -50,13 +50,12 @@ export function Login() {
     <main className="sign-in">
       <div className="sign-in-art aviation-art">
         {ready && <img className="aviation-media" src={settings.hero || defaultHero} alt="" style={{ objectPosition: settings.position }} />}
-        <Brand publicOnly />
         {ready && <p>{settings.headline}</p>}
       </div>
       <div className="sign-in-main">
         <ThemeToggle />
-        <div className="sign-in-mobile-brand"><Brand publicOnly /></div>
         <div className="sign-in-content">
+          <div className="sign-in-brand"><Brand publicOnly /></div>
           <h1>Sign in to HATSOFF Visitor Management</h1>
           <p className="sign-in-description">Use your staff account to continue.</p>
           <form className="form-stack" onSubmit={submit} aria-busy={submitting}>

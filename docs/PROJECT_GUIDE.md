@@ -1,5 +1,7 @@
 # HAL VMS project guide
 
+> Historical deployment reference. For current AWS setup, use the [production-only runbook](../reviews/DEPLOYMENT_RUNBOOK.md).
+
 ## Part 1 — The big picture
 
 ### What happens to a visitor
@@ -846,3 +848,9 @@ Physical QR scanning and badge printing, external SMTP and SMS delivery, AWS dep
 ### Walk-in evidence and visitor directory
 
 `VisitsService.createVisit()` validates and stores JPEG evidence in `visit_identity_evidence` alongside each person’s visit. `CheckinService.performCheckIn()` checks the evidence count while holding the visit lock. The directory uses `ix_visit_directory (tenant_id, branch_id, created_at DESC, id DESC)` for scoped newest-first listings. MySQL does not promise a physical row order. The UI calls `GET /v1/visits/directory` and loads each image through `GET /v1/visits/:id/identity/:index/:kind`. Only authorized branch staff or actionable approval assignees can read the private images. [Migration](../backend/src/migrations/0008-walk-in-identity.ts) · [Directory service](../backend/src/modules/visitors/directory.service.ts) · [Walk-in guide](visitor-entry.md#walk-in-identity-and-voice-input)
+
+## Staging and production setup
+
+1. Start with a dedicated staging account or VPC, DNS names and SES sender. Check out `hatsoffVms` and follow the [Bangalore deployment runbook](../reviews/DEPLOYMENT_RUNBOOK.md) to provision infrastructure, prepare EC2 and enable staging releases.
+2. Verify the staging coordinates and roles using the [Swagger test guide](SWAGGER_TEST_GUIDE.md). Work through the runbook's go-live checklist, including image expiry, email, restoration and the gate print test.
+3. Provision production using its own Terraform state, credentials and certificates. Enable its deployment flag separately, promote the accepted release through `main`, and use the runbook's post-release health checks and rollback steps. Review the [CI/CD design](../reviews/CI_CD.md) before changing either deployment environment.

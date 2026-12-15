@@ -1,12 +1,12 @@
 import { randomUUID } from 'crypto';
 import type { DataSource, EntityManager } from 'typeorm';
-import { createTransport } from 'nodemailer';
+import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { toBuffer } from 'qrcode';
 import { signPass } from '../checkin/pass-token';
 import { logger } from '../../common/logger';
 
 type Stage = 'pending' | 'confirmed' | 'active';
-type Transport = ReturnType<typeof createTransport>;
+type Transport = ReturnType<typeof createMailTransport>;
 
 export async function recordVisitorPass(db: EntityManager, visitId: string, stage: Stage) {
   const [visit] = await db.query(`SELECT v.tenant_id AS tenantId,
@@ -25,7 +25,7 @@ const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;'
 const escape = (text: string) => text.replace(/[&<>"']/g, letter => escapes[letter]);
 
 export async function sendVisitorPass(transport: Transport, from: string, to: string, eventId: string, visit: {
-  visitor: string; host: string; branch: string; timezone: string; starts: Date; ends: Date;
+  visitor: string; host: string; hostEmail?: string; branch: string; timezone: string; starts: Date; ends: Date;
 }, qrToken: string, stage: Stage) {
   const dates = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: visit.timezone || 'Asia/Kolkata' });
   const window = `${dates.format(new Date(visit.starts))} – ${dates.format(new Date(visit.ends))}`;
@@ -36,7 +36,7 @@ export async function sendVisitorPass(transport: Transport, from: string, to: st
   const cid = `visitor-pass-${eventId}@hatsoff`;
   const qr = await toBuffer(qrToken, { type: 'png', width: 320, margin: 4, errorCorrectionLevel: 'M' });
   const result = await transport.sendMail({
-    from, to, messageId: `<${eventId}@hal-vms>`,
+    from, to, replyTo: replyAddress(visit.hostEmail), messageId: `<${eventId}@hal-vms>`,
     subject: pending ? 'Hatsoff visitor pass · Pending approval' : stage === 'active' ? 'Hatsoff active visitor pass' : 'Hatsoff visitor pass',
     text: `HATSOFF visitor pass · ${status}\n\n${guidance}\nVisitor: ${visit.visitor}\nHost: ${visit.host}\nValid: ${window}\nDoors: ${visit.branch}\n\nQR image attached. If the QR cannot be scanned, show this token at the gate:\n${qrToken}`,
     html: `<main style="background:#eaf0f7;padding:24px;font:16px Arial,sans-serif;color:#142b44">
@@ -52,14 +52,14 @@ export async function sendVisitorPass(transport: Transport, from: string, to: st
       <code style="word-break:break-all">${escape(qrToken)}</code></div></main>`,
     attachments: [{ filename, content: qr, contentType: 'image/png', cid }],
   });
-  if (!result.accepted.length) throw new Error('Visitor pass recipient was rejected by SMTP');
+  if (!result.accepted.length) throw new Error('Visitor pass recipient was rejected by the mail provider');
   return result.messageId;
 }
 
-export async function runVisitorPassDelivery(db: DataSource, smtp: string) {
-  const transport = createTransport({ url: smtp, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
-  const from = process.env.VISITOR_MAIL_FROM || 'visitors@hal.example.com';
-  for (;;) {
+export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSignal) {
+  const transport = createMailTransport();
+  const from = verifiedSender();
+  while (!signal?.aborted) {
     let worked = false;
     try {
       worked = await db.transaction(async em => {
@@ -68,7 +68,7 @@ export async function runVisitorPassDelivery(db: DataSource, smtp: string) {
           AND next_retry_at <= NOW(6) ORDER BY next_retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`);
         if (!job) return false;
         const [visit] = await em.query(`SELECT v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
-          COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor, u.full_name AS host, b.name AS branch,b.timezone
+          COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor, u.full_name AS host, u.email AS hostEmail, b.name AS branch,b.timezone
           FROM visits v JOIN visitors vi ON vi.id=v.visitor_id JOIN users u ON u.id=v.host_user_id
           JOIN branches b ON b.id=v.branch_id WHERE v.id=?`, [job.visitId]);
         const pending = job.template === 'VISITOR_PASS_pending';

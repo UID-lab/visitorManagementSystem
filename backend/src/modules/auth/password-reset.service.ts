@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
-import { createTransport } from 'nodemailer';
+import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { DataSource, EntityManager } from 'typeorm';
 import { AuthedUser } from '../../common/auth.types';
 import { logger } from '../../common/logger';
@@ -22,8 +22,7 @@ function scope(actor: AuthedUser) {
 }
 
 function transport() {
-  if (!process.env.SMTP_URL) throw new Error('SMTP unavailable');
-  return createTransport({ url: process.env.SMTP_URL, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 });
+  return createMailTransport();
 }
 function resetOrigin(origin?: string) {
   const configured = process.env.RESET_PUBLIC_ORIGIN || undefined;
@@ -108,7 +107,7 @@ export class PasswordResetService {
       const [branch] = await db.query('SELECT MIN(branch_id) AS branch_id FROM user_roles WHERE user_id=?', [id]);
       await this.audit(db, { ...user, branch_id: branch.branch_id }, 'PASSWORD_RESET_ISSUED', actor.userId);
       try {
-        const result = await transport().sendMail({ from: admin.email, to: user.email, subject: 'Set a new HATSOFF password',
+        const result = await transport().sendMail({ from: process.env.NODE_ENV === 'production' ? verifiedSender() : admin.email, replyTo: replyAddress(admin.email), to: user.email, subject: 'Set a new HATSOFF password',
           text: `Open this one-time link within 15 minutes:\n\n${publicOrigin}/set-password#${token}` });
         if (!result.accepted.length) throw new Error('Recipient rejected');
       } catch {

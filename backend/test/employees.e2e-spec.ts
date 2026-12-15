@@ -3,6 +3,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { WelcomeMailer } from '../src/modules/users/welcome-mailer';
+import { AuthService } from '../src/modules/auth/auth.service';
 import { redisClient } from '../src/common/redis.module';
 
 describe('Employee directory (HTTP integration)', () => {
@@ -45,6 +46,28 @@ describe('Employee directory (HTTP integration)', () => {
     await http().post('/v1/employees').set('Authorization', bearer(branchToken))
       .send({ ...input, role: 'BRANCH_ADMIN' }).expect(403);
     await http().delete('/v1/employees/user-super').set('Authorization', bearer(superToken)).expect(403);
+  });
+
+  it('revokes a rotated token family on reuse without revoking a separate sign-in', async () => {
+    const auth = app.get(AuthService);
+    const newSession = () => auth.issueTokens({
+      userId: 'user-host-ravi', tenantId: 'tenant-hal', roles: [{ roleCode: 'HOST', branchId: 'branch-blr' }],
+    });
+    const original = await newSession();
+    const independent = await newSession();
+    const rotate = (refreshToken: string) => http().post('/v1/auth/refresh').send({ refreshToken });
+    const rotated = (await rotate(original.refreshToken).expect(201)).body;
+    await rotate(original.refreshToken).expect(401);
+    await rotate(rotated.refreshToken).expect(401);
+    await http().get('/v1/auth/me').set('Authorization', bearer(rotated.accessToken)).expect(401);
+    await http().get('/v1/auth/me').set('Authorization', bearer(independent.accessToken)).expect(200);
+
+    const parallel = await newSession();
+    const attempted = await Promise.all([rotate(parallel.refreshToken), rotate(parallel.refreshToken)]);
+    expect(attempted.filter(response => response.status === 201).length).toBeLessThanOrEqual(1);
+    expect(attempted.some(response => response.status === 401)).toBe(true);
+    const issued = attempted.find(response => response.status === 201);
+    if (issued) await rotate(issued.body.refreshToken).expect(401);
   });
 
   it('paginates stable directory results with validated filters', async () => {

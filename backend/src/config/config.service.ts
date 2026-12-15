@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // Central typed config. Secrets come from AWS Secrets Manager (prod) / env (local).
 export class AppConfig {
   static env<T>(key: string, fallback?: T): T {
@@ -26,6 +28,7 @@ export class AppConfig {
     const host = this.str('DB_HOST', 'localhost');
     const user = this.str('DB_USER', 'vms');
     const password = this.str('DB_PASSWORD', 'vms');
+    const ssl = process.env.DB_TLS_CA ? { ca: readFileSync(process.env.DB_TLS_CA), rejectUnauthorized: true, verifyIdentity: true } : undefined;
     const replicaHost = process.env.DB_REPLICA_HOST;
     const port = Number(this.str('DB_PORT', '3306'));
     return {
@@ -39,7 +42,14 @@ export class AppConfig {
       entities: [__dirname + '/../modules/**/entities{.ts,.js}'],
       synchronize: false, // migrations only, ever
       retryAttempts: 3,
-      extra: { connectionLimit: 20, allowPublicKeyRetrieval: true },
+      ssl,
+      connectTimeout: 5000,
+      extra: {
+        queueLimit: 50,
+        connectionLimit: 12,
+        // MySQL's test image uses caching_sha2_password. Only permit retrieval on developer loopback.
+        allowPublicKeyRetrieval: !this.isProd && !ssl && ['127.0.0.1', 'localhost', '::1'].includes(host),
+      },
       ...(replicaHost ? { replication: {
         master: { host, port, username: user, password },
         slaves: [{ host: replicaHost, port, username: user, password }],

@@ -1,6 +1,6 @@
 services:
   db:
-    image: mysql:8.0
+    image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: hal_vms
@@ -17,7 +17,7 @@ services:
       - ./db/02-auth.sql:/docker-entrypoint-initdb.d/02-auth.sql:ro
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
     ports: ["127.0.0.1:${VMS_REDIS_PORT:-6379}:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -25,7 +25,7 @@ services:
       retries: 15
 
   localstack:
-    image: localstack/localstack:3.8
+    image: localstack/localstack:3.8.1@sha256:b279c01f4cfb8f985a482e4014cabc1e2697b9d7a6c8c8db2e40f4d9f93687c7
     environment:
       SERVICES: s3,sqs,sns
       AWS_DEFAULT_REGION: ap-south-1
@@ -49,13 +49,18 @@ services:
       start_period: 15s
 
   mailpit:
-    image: axllent/mailpit:v1.27.8
+    image: axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707
     ports: ["127.0.0.1:${VMS_MAIL_PORT:-8025}:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   migrate:
     image: hal-vms-api:local
     build: ./backend
-    command: ["npm", "run", "migration:run"]
+    command: ["node_modules/.bin/typeorm", "migration:run", "-d", "dist/config/data-source.js"]
     environment:
       DB_HOST: db
       DB_USER: vms
@@ -70,7 +75,7 @@ services:
   seed:
     image: hal-vms-api:local
     build: ./backend
-    command: ["npm", "run", "seed"]
+    command: ["node", "scripts/seed.mjs"]
     environment:
       NODE_ENV: development
       DB_HOST: db
@@ -118,8 +123,6 @@ services:
   worker:
     image: hal-vms-api:local
     build: ./backend
-    healthcheck:
-      disable: true
     environment:
       NODE_ENV: development
       IS_WORKER: "true"
@@ -147,6 +150,6 @@ services:
 
   web:
     build: ./frontend
-    ports: ["127.0.0.1:${VMS_WEB_PORT:-5173}:80"]
+    ports: ["127.0.0.1:${VMS_WEB_PORT:-5173}:8080"]
     depends_on:
       api: { condition: service_healthy }

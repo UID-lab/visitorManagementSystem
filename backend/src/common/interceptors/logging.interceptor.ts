@@ -8,13 +8,14 @@ import { logger } from '../logger';
 export class LoggingInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<any> {
     const req = ctx.switchToHttp().getRequest();
-    const requestId = (req.headers['x-request-id'] as string) || randomUUID();
+    const incoming = req.headers['x-request-id'];
+    const requestId = typeof incoming === 'string' && /^[a-f0-9-]{36}$/i.test(incoming) ? incoming : randomUUID();
     req.requestId = requestId;
     const start = Date.now();
     return next.handle().pipe(
       tap({
         next: () => logger.info({ requestId, route: req.route?.path, ms: Date.now() - start }, 'request.completed'),
-        error: (e) => logger.error({ requestId, route: req.route?.path, err: e.message, ms: Date.now() - start }, 'request.failed'),
+        error: (e) => logger.error({ requestId, route: req.route?.path, errorType: e?.constructor?.name, status: typeof e?.getStatus === 'function' ? e.getStatus() : 500, ms: Date.now() - start }, 'request.failed'),
       }),
     );
   }

@@ -1,3 +1,5 @@
+import { evidenceRow } from '../visitors/evidence-crypto';
+import { renderPrintBadge } from './print-badge';
 import { DateTime } from 'luxon';
 import { Injectable, ConflictException, ForbiddenException, GoneException, UnprocessableEntityException } from '@nestjs/common';
 import { AuthedUser } from '../../common/auth.types';
@@ -93,17 +95,17 @@ export class CheckinService {
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
     arrival?: { face: Buffer; governmentId: Buffer }[]): Promise<CheckInResult> {
-    const checkedIn = await this.ds.transaction(async (em) => {
+    return this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
                 EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
-                vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode
+                vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode, b.name AS branch_name
          FROM visits v
          JOIN visitors vi ON vi.id = v.visitor_id
          JOIN users u ON u.id = v.host_user_id
          JOIN branches b ON b.id = v.branch_id
-         WHERE v.id = ? FOR UPDATE`,
+         WHERE v.id = ? FOR UPDATE OF v`,
         [visitId],
       );
       const v = rows[0];
@@ -134,9 +136,8 @@ export class CheckinService {
         if (!v.visitor_email?.trim()) throw new UnprocessableEntityException('Visitor email is required before entry');
         if (!arrival.length || arrival.length !== Number(v.no_of_persons))
           throw new UnprocessableEntityException('Capture a face photo and government ID for every visitor in the booking');
-        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
-          arrival.map(() => '(?,?,?,?)').join(','), arrival.flatMap(({ face, governmentId }, index) =>
-            [visitId, index, face, governmentId]));
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id, archive_next_at) VALUES ' +
+          arrival.map(() => '(?,?,?,?,IF(?,NOW(6),NULL))').join(','), arrival.flatMap((person, index) => [...evidenceRow(visitId, index, person), Boolean(process.env.DOCUMENTS_BUCKET)]));
         await em.query(`UPDATE approval_steps SET status='SKIPPED', decided_at=NOW(6), decided_by=?,
           comment='Entry verified by gate staff' WHERE visit_id=? AND status='PENDING'`, [user!.userId, visitId]);
         await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
@@ -157,31 +158,30 @@ export class CheckinService {
         [visitId, v.branch_id, v.visitor_id, v.full_name, v.host_name, badgeNo],
       );
 
-      const badgeHtml = this.renderBadge(v.full_name, v.company, v.host_name, badgeNo, v.scheduled_end);
+      const expires = new Date(v.scheduled_end);
+      const qrToken = signPass(visitId, expires);
+      const badgeHtml = await renderPrintBadge({
+        name: v.full_name, company: v.company, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken,
+      });
       const pass = arrival ? {
-        qrToken: signPass(visitId, new Date(v.scheduled_end)), passEmailScheduled: await recordVisitorPass(em, visitId, 'active'),
+        qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active'),
       } : {};
-      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostUserId: v.host_user_id,
-        visitorName: v.full_name, branchId: v.branch_id };
+      await this.queue.enqueueCheckInNotification(visitId, em);
+      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostNotified: true };
     });
-    const { hostUserId, visitorName, branchId, ...result } = checkedIn;
-    const hostNotified = await this.queue.enqueueCheckInNotification(visitId, hostUserId, visitorName, branchId)
-      .then(() => true, () => false);
-    return { ...result, hostNotified };
   }
 
   async checkOut(visitId: string, user?: AuthedUser): Promise<CheckInResult> {
-    const result = await this.ds.transaction(async (em) => {
+    return this.ds.transaction(async (em) => {
       const v = (await em.query(`SELECT status, branch_id, badge_no, tenant_id FROM visits WHERE id=? FOR UPDATE`, [visitId]))[0];
       if (!v) throw new ConflictException('No such visit');
       if (user) assertResourcePermission(user, v.tenant_id, v.branch_id, 'checkout.execute');
       if (v.status !== 'CHECKED_IN') throw new ConflictException({ code: 'NOT_CHECKED_IN', message: 'Visitor is not checked in' });
       await em.query(`UPDATE visits SET status='CHECKED_OUT', checked_out_at=NOW(6) WHERE id=?`, [visitId]);
       await em.query(`DELETE FROM presence WHERE visit_id=?`, [visitId]);
-      return { visitId, status: 'CHECKED_OUT', badgeNo: v.badge_no, badgeHtml: '' };
+      await this.queue.enqueueCheckOutNotification(visitId, em);
+      return { visitId, status: 'CHECKED_OUT', badgeNo: v.badge_no, badgeHtml: '', hostNotified: true };
     });
-    const hostNotified = await this.queue.enqueueCheckOutNotification(visitId).then(() => true, () => false);
-    return { ...result, hostNotified };
   }
 
   /** Emergency roll-call (D9): single indexed read on the primary. */
@@ -223,15 +223,5 @@ export class CheckinService {
     );
     if (!result.affectedRows) throw new ConflictException('This visit is no longer inside the branch');
     return { accounted };
-  }
-
-  private renderBadge(name: string, company: string | null, host: string, badgeNo: string, until: Date): string {
-    const escape = (value: string | null) => (value ?? '')
-      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-    return `<!doctype html><html><head><style>
-      .badge{width:320px;font-family:sans-serif;border:2px solid #0b3d91;padding:12px}
-      .badge h2{margin:0 0 4px;color:#0b3d91}</style></head>
-      <body><div class="badge"><h2>HATSOFF — VISITOR</h2><b>${escape(name)}</b><br>${escape(company)}<br>Host: ${escape(host)}<br>
-      Badge: ${badgeNo}<br>Valid until: ${new Date(until).toLocaleString()}</div></body></html>`;
   }
 }

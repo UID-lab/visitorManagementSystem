@@ -222,8 +222,8 @@ export function SecurityCheckInOut() {
         </Panel>
         <Panel title={`Currently inside ${branch?.name ?? ''}`} icon={<TeamOutlined />}
           actions={today.data && <span className="status-pill"><i /> {today.data.length} inside</span>}>
-          <div className="presence-filter"><Field id="gate-division" label="Filter by division">
-            <input id="gate-division" value={division} onChange={event => setDivision(event.target.value)} placeholder="All divisions" />
+          <div className="presence-filter"><Field id="gate-division" label="Filter by Division/Department">
+            <input id="gate-division" value={division} onChange={event => setDivision(event.target.value)} placeholder="All divisions/departments" />
           </Field></div>
           {checkout.isError && <Callout tone="error">Checkout failed. Please try again.</Callout>}
           <PresenceTable visitors={today.data ?? []} loading={today.isLoading} error={today.isError} action={(visitor) => (
@@ -265,6 +265,9 @@ export function SecurityCheckInOut() {
 
 function openBadgeWindow(html: string) {
   const w = window.open('', '_blank');
-  w?.document.write(html);
-  w?.print();
+  if (!w) return;
+  w.opener = null;
+  w.document.write(html);
+  w.document.close();
+  w.setTimeout(() => w.print(), 0);
 }

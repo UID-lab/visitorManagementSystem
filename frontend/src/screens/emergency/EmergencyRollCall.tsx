@@ -60,7 +60,7 @@ export function EmergencyRollCall() {
         <div className="button-group">
           <button type="button" className="button button--secondary" disabled={!checklist.length} onClick={() => window.print()}><PrinterOutlined /> Print muster sheet</button>
           <button type="button" className="button button--secondary" disabled={!checklist.length} onClick={() => downloadCsv('muster-sheet.csv', [
-            ['Visitor', 'Company', 'Host', 'Division', 'Badge', 'Checked in at (ISO)', 'Checked out at (ISO)', 'People', 'Roll-call status'],
+            ['Visitor', 'Company', 'Host', 'Division/Department', 'Badge', 'Checked in at (ISO)', 'Checked out at (ISO)', 'People', 'Roll-call status'],
             ...checklist.map(row => [row.visitor_name, row.company, row.host_name, row.division, row.badge_no, row.since, row.checkedOutAt, row.persons, row.checkedOutAt ? 'Checked out' : row.accounted ? 'Accounted' : 'Unaccounted']),
           ])}><DownloadOutlined /> Export CSV</button>
         </div>
@@ -82,8 +82,8 @@ export function EmergencyRollCall() {
         <BranchField id="rollcall-branch" branches={branches} value={branch?.id ?? ''} onChange={id => { setSelected(id); setDivision(''); }} />
         <Field id="rollcall-search" label="Search muster checklist"><input id="rollcall-search" type="search" placeholder="Visitor, host, badge or group"
           value={search} onChange={event => setSearch(event.target.value)} /></Field>
-        <Field id="rollcall-division" label="Filter by division"><WorkspaceSelect id="rollcall-division" value={division || 'all'}
-          options={[{ value: 'all', label: 'All divisions' }, ...divisions.map(value => ({ value, label: value }))]}
+        <Field id="rollcall-division" label="Filter by Division/Department"><WorkspaceSelect id="rollcall-division" value={division || 'all'}
+          options={[{ value: 'all', label: 'All divisions/departments' }, ...divisions.map(value => ({ value, label: value }))]}
           onChange={value => setDivision(value === 'all' ? '' : value)} /></Field>
         <Field id="rollcall-status" label="Filter by roll-call status"><WorkspaceSelect id="rollcall-status" value={filter}
           options={[{ value: 'all', label: 'All bookings' }, { value: 'unaccounted', label: 'Unaccounted' }, { value: 'accounted', label: 'Accounted' }, { value: 'departed', label: 'Checked out today' }]} onChange={setFilter} /></Field>
@@ -97,7 +97,7 @@ export function EmergencyRollCall() {
         {departures.isError && <StatusMessage kind="error">Could not refresh today’s departures.</StatusMessage>}
         {presence.data && !filtered.length && <StatusMessage>No bookings match the current filters.</StatusMessage>}
         {filtered.length > 0 && <div className="ops-table-wrap"><table className="ops-table muster-table">
-          <thead><tr><th scope="col">Roll-call status</th><th scope="col">Visitor and company</th><th scope="col">Host</th><th scope="col">Division</th><th scope="col">Badge</th><th scope="col">Checked in (IST)</th><th scope="col">Checked out (IST)</th></tr></thead>
+          <thead><tr><th scope="col">Roll-call status</th><th scope="col">Visitor and company</th><th scope="col">Host</th><th scope="col">Division/Department</th><th scope="col">Badge</th><th scope="col">Checked in (IST)</th><th scope="col">Checked out (IST)</th></tr></thead>
           <tbody>{filtered.map(row => <tr key={row.visit_id} className={row.accounted ? 'muster-accounted' : ''}>
             <td>{row.checkedOutAt ? <span className="ops-pill muster-departed">Checked out</span> : canMark ? <label className={`ops-pill ops-pill--${row.accounted ? 'success' : 'danger'}`}>
               <input type="checkbox" checked={Boolean(row.accounted)} disabled={mark.isPending || presence.isError}

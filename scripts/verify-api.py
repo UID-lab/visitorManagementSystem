@@ -130,6 +130,7 @@ def run():
     spec = http("GET", "/docs-json", 200)
     expected = {(method, path) for path, value in spec["paths"].items()
                 for method in value if method in ("get", "post", "patch", "delete", "put")}
+    http("GET", "/v1/health/live", 200)
     http("GET", "/v1/health", 200)
     admin_email = "admin.blr@hal.example.com"
     users = {}

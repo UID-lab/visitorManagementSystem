@@ -1,0 +1,66 @@
+name: Production infrastructure plan
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_PLAN_ENABLED == 'true'
+    environment: infrastructure-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/terraform/environments/production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with: { terraform_version: 1.11.4, terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ secrets.PLAN_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Inspect operation types without publishing a plan
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          SIZING_JSON: ${{ vars.PRODUCTION_TF_SIZING }}
+          TF_VAR_origin_https_egress_cidrs: ${{ vars.ORIGIN_HTTPS_EGRESS_CIDRS || '[]' }}
+          TF_VAR_bootstrap_allow_public_https_egress: ${{ vars.BOOTSTRAP_ALLOW_PUBLIC_HTTPS_EGRESS || 'false' }}
+          TF_VAR_vpc_cidr: ${{ vars.VPC_CIDR }}
+          TF_VAR_preserve_existing_customer_encryption: ${{ vars.PRESERVE_EXISTING_CUSTOMER_ENCRYPTION || 'false' }}
+          TF_VAR_deployment_mode: ${{ vars.PRODUCTION_RELEASE_MODE || 'bootstrap' }}
+          TF_VAR_bootstrap_tester_cidrs: ${{ vars.BOOTSTRAP_TESTER_CIDRS || '[]' }}
+          TF_VAR_ses_sender_email: ${{ vars.SES_SENDER_EMAIL }}
+          TF_VAR_ses_domain: ${{ vars.SES_DOMAIN }}
+          TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+          TF_VAR_github_oidc_provider_arn: ${{ vars.AWS_OIDC_PROVIDER_ARN }}
+          TF_VAR_owner: ${{ vars.RESOURCE_OWNER }}
+          TF_VAR_cost_center: ${{ vars.COST_CENTER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$GITHUB_WORKSPACE/infra/terraform/environments/production"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=${TF_STATE_BUCKET:?}" \
+            -backend-config=region=ap-south-1 -backend-config=key=hatsoff/production.tfstate \
+            -backend-config=encrypt=true -backend-config=use_lockfile=true >"$tmp/init.log" 2>&1 ||
+            { echo 'Terraform initialization failed. Reproduce from an approved infrastructure workstation.'; exit 1; }
+          sizing_args=()
+          if [[ -n "$SIZING_JSON" ]]; then
+            jq -e 'type == "object" and ((keys - ["origin_architecture","origin_instance_type","origin_ebs_size_gib","rds_instance_class","rds_storage_gib","rds_max_storage_gib","rds_backup_retention_days","release_timeout_seconds","origin_ami_id","origin_availability_zone","origin_subnet_cidr","rds_availability_zones","rds_subnet_cidrs","ses_delivery_options"]) | length == 0)' <<< "$SIZING_JSON" >/dev/null
+            printf '%s\n' "$SIZING_JSON" > "$tmp/sizing.tfvars.json"
+            sizing_args=(-var-file="$tmp/sizing.tfvars.json")
+          fi
+          terraform plan -input=false "${sizing_args[@]}" -out="$tmp/review.tfplan" >"$tmp/plan.log" 2>&1 ||
+            { echo 'Terraform plan failed. Review from an approved infrastructure workstation.'; exit 1; }
+          terraform show -json "$tmp/review.tfplan" > "$tmp/review.json"
+          jq -r '.resource_changes[]? | [.address, (.change.actions | join(","))] | @tsv' "$tmp/review.json"
+          checks=$(jq -c -f "$GITHUB_WORKSPACE/infra/deploy/check-encryption-plan.jq" "$tmp/review.json")
+          if [[ "$checks" != '[]' ]]; then
+            echo 'Existing resources would be deleted, replaced, or have encryption changes. Stop for separate review.'
+            jq -r '.[]' <<< "$checks"
+            exit 1
+          fi

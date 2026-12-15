@@ -305,13 +305,13 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .chart-grid .status-message { min-height: 180px; }
 
 .sign-in { display: grid; min-height: 100vh; min-height: 100svh; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); background: var(--surface); }
-.sign-in-art { display: flex; position: relative; flex-direction: column; justify-content: space-between; align-items: flex-start; isolation: isolate; padding: clamp(28px, 4vw, 64px); color: white; }
+.sign-in-art { display: flex; position: relative; flex-direction: column; justify-content: flex-end; align-items: flex-start; isolation: isolate; padding: clamp(28px, 4vw, 64px); color: white; }
 .sign-in-art::before { background: linear-gradient(180deg, rgb(12 25 44 / 85%), transparent 40%, rgb(12 25 44 / 15%) 60%, #0c192c); }
 .sign-in-art p { font-size: clamp(1.8rem, 4.4vw, 4.5rem); font-weight: 800; letter-spacing: -.06em; line-height: 1.04; }
 .sign-in-main { display: grid; place-items: center; padding: clamp(22px, 5vw, 75px); }
 .sign-in-content { width: min(100%, 425px); }
 .sign-in-content .form-stack { margin-top: 29px; }
-.sign-in-mobile-brand { display: none; }
+.sign-in-brand { margin-bottom: clamp(18px, 2vw, 30px); }
 .input-with-icon { position: relative; }
 .input-with-icon .anticon { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: #547281; font-size: 17px; pointer-events: none; }
 .input-with-icon > input { padding-inline-start: 41px; }
@@ -335,7 +335,6 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .sign-in { display: block; }
   .sign-in-art { display: none; }
   .sign-in-main { display: block; padding: 26px 20px; }
-  .sign-in-mobile-brand { display: block; margin-bottom: 46px; }
   .sign-in-content { margin-inline: auto; }
   .chart-grid { grid-template-columns: 1fr; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -852,10 +851,10 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .branding-panel .field + .field { margin-top: 14px; }
 .branding-preview { display: block; width: 100%; max-height: 245px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
 .branding-logo-preview { display: block; width: min(240px, 100%); height: 86px; object-fit: contain; object-position: left; }
-.branding-upload { margin-block: 14px; padding: 18px; display: grid; justify-items: start; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; border: 1px dashed currentColor; border-radius: 10px; cursor: pointer; }
-.branding-upload > .anticon { grid-row: span 2; font-size: 1.5rem; }
-.branding-upload span:not(.anticon), .branding-upload input { grid-column: 2; }
-.branding-upload input { max-width: 100%; font-size: .82rem; }
+.branding-upload { position: relative; margin: 18px 0 32px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--muted); border-radius: 8px; cursor: pointer; text-align: center; }
+.branding-upload:hover { background: var(--canvas); border-color: var(--ink); }
+.branding-upload > .anticon { font-size: .95rem; }
+.branding-upload input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: inherit; }
 .branding-upload:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
 .branding-toggle { display: flex; align-items: center; gap: 8px; margin-block: 16px; }
 .gate-approval-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
@@ -867,7 +866,8 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 }
 
 .brand--corporate.brand--default img { width: clamp(106px, 11.5vw, 154px); height: auto; border-radius: 0; }
-.mobile-brand .brand--default img, .sign-in-mobile-brand .brand--default img, .branding-logo-preview { background-color: #14243a; border-radius: 6px; padding: 5px 8px; }
+.mobile-brand .brand--default img, .sign-in-brand .brand--default img, .branding-logo-preview { background-color: #14243a; border-radius: 6px; padding: 5px 8px; }
+[data-theme="dark"] .sign-in-brand .brand--default img { background: transparent; padding: 0; }
 
 #root { min-height: 100dvh; display: flex; flex-direction: column; }
 #root > :is(.workspace, .sign-in, .recovery-screen) { flex: 1; min-height: auto; }

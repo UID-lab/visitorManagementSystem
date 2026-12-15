@@ -23,27 +23,47 @@ esac
 . ./scripts/local-container-runtime.sh
 ensure_host_tools
 
-branch=$(git symbolic-ref --quiet --short HEAD) || {
-  printf '%s\n' 'Switch to a local branch before starting the app.' >&2
-  exit 1
-}
-remote=$(git config --get "branch.$branch.remote") || {
-  printf 'Branch %s has no upstream. Set its Git upstream, then retry.\n' "$branch" >&2
-  exit 1
-}
-upstream=$(git config --get "branch.$branch.merge") || {
-  printf 'Branch %s has no upstream ref. Set its Git upstream, then retry.\n' "$branch" >&2
-  exit 1
-}
+if [ "${VMS_SKIP_GIT_SYNC:-0}" = 1 ]; then
+  branch=$(git symbolic-ref --quiet --short HEAD || printf 'detached HEAD\n')
+  printf '%s\n' 'Starting the current checkout without Git sync.'
+else
+  branch=$(git symbolic-ref --quiet --short HEAD) || {
+    printf '%s\n' 'Switch to a local branch before starting the app.' >&2
+    exit 1
+  }
+  remote=$(git config --get "branch.$branch.remote") || {
+    printf 'Branch %s has no upstream. Set its Git upstream, then retry.\n' "$branch" >&2
+    exit 1
+  }
+  upstream=$(git config --get "branch.$branch.merge") || {
+    printf 'Branch %s has no upstream ref. Set its Git upstream, then retry.\n' "$branch" >&2
+    exit 1
+  }
 
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  printf '%s\n' 'Commit or stash your tracked changes before syncing the branch.' >&2
-  exit 1
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    printf '%s\n' 'Commit or stash your tracked changes before syncing the branch.' >&2
+    exit 1
+  fi
+
+  printf 'Syncing %s from %s…\n' "$branch" "$remote"
+  if ! git fetch "$remote" "$upstream"; then
+    # Check the names advertised by the remote, since a case-insensitive disk may
+    # resolve an incorrectly cased remote-tracking ref locally.
+    if refs=$(git ls-remote --heads "$remote"); then
+      match=$(printf '%s\n' "$refs" |
+        awk -v ref="$upstream" 'tolower($2) == tolower(ref) { print $2 }')
+      if [ "$match" != "$upstream" ]; then
+        printf 'The upstream %s does not exist on %s. Branch names are case-sensitive on the remote.\n' "$upstream" "$remote" >&2
+        if [ -n "$match" ]; then
+          printf 'Matching remote branch: %s\n' "${match#refs/heads/}" >&2
+        fi
+        printf '%s\n' 'Keep this checkout for any local work and switch to the exact remote branch in a separate checkout, or correct the local upstream before retrying.' >&2
+      fi
+    fi
+    exit 1
+  fi
+  git merge --ff-only FETCH_HEAD
 fi
-
-printf 'Syncing %s from %s…\n' "$branch" "$remote"
-git fetch "$remote" "$upstream"
-git merge --ff-only FETCH_HEAD
 
 mark_phase "Git sync"
 
@@ -86,15 +106,34 @@ use_free_port() {
 }
 
 compose_up() {
-  until docker compose up -d --wait --no-build "$@" >"$startup_log" 2>&1; do
+  recreate=
+  retry_dns=1
+  until docker compose up -d --wait --no-build ${recreate:+--force-recreate} "$@" >"$startup_log" 2>&1; do
     cat "$startup_log" >&2
-    use_free_port || startup_failed
+    if use_free_port; then
+      # A failed parallel start can leave other containers without usable network
+      # endpoints. Recreate this group while reusing its existing volumes.
+      recreate=1
+    elif [ "$#" -eq 0 ] && [ "$retry_dns" -eq 1 ] &&
+         grep -qE 'service .*migrate.*(exit|complete)' "$startup_log" &&
+         docker compose logs --no-color --tail=20 migrate 2>&1 | grep -qE 'getaddrinfo (ENOTFOUND|EAI_AGAIN) db([[:space:]]|$)'; then
+      printf '\nMigration could not resolve db. Recreating the local containers once to restore their network.\n' >&2
+      retry_dns=0
+      recreate=1
+    else
+      startup_failed
+    fi
   done
   cat "$startup_log"
 }
 
 build_key=$({ git rev-parse HEAD:backend HEAD:frontend; printf '%s' "$compose_config"; } | git hash-object --stdin)
 cache_file=$(git rev-parse --git-path "hatsoff-build-$build_key")
+cache_allowed=1
+if [ "${VMS_SKIP_GIT_SYNC:-0}" = 1 ] &&
+   [ -n "$(git status --porcelain --untracked-files=normal -- backend frontend)" ]; then
+  cache_allowed=0
+fi
 images=$(docker compose config --images | sort -u)
 image_ids() {
   # Compose image references are newline-delimited Docker names without spaces.
@@ -102,7 +141,7 @@ image_ids() {
   docker image inspect --format '{{.Id}}' $images 2>/dev/null
 }
 ids=$(image_ids) || ids=
-if [ -n "$ids" ] && [ -f "$cache_file" ] && [ "$(cat "$cache_file")" = "$ids" ]; then
+if [ "$cache_allowed" = 1 ] && [ -n "$ids" ] && [ -f "$cache_file" ] && [ "$(cat "$cache_file")" = "$ids" ]; then
   printf '%s\n' 'Reusing images for this source and Compose configuration.'
 else
   printf '%s\n' 'Building Hatsoff VMS images…'
@@ -110,21 +149,26 @@ else
 fi
 mark_phase "Image preparation"
 
-# Let Compose start independent services in parallel and gate API startup on migrations.
+# Settle infrastructure port bindings before creating migration or application containers.
+ensure_published_ports() {
+  for mapping in "$@"; do
+    service_name=${mapping%:*}
+    container_port=${mapping#*:}
+    if ! docker compose port "$service_name" "$container_port" >/dev/null 2>&1; then
+      printf '\n%s has no published port. Recreating its container.\n' "$service_name" >&2
+      compose_up --force-recreate --no-deps "$service_name"
+      docker compose port "$service_name" "$container_port" >/dev/null || startup_failed
+      if [ "$service_name" = api ]; then compose_up --force-recreate --no-deps web; fi
+    fi
+  done
+}
+compose_up db redis localstack mailpit
+ensure_published_ports db:3306 redis:6379 localstack:4566 mailpit:8025
 compose_up
-for mapping in db:3306 redis:6379 localstack:4566 mailpit:8025 api:3000 web:80; do
-  service_name=${mapping%:*}
-  container_port=${mapping#*:}
-  if ! docker compose port "$service_name" "$container_port" >/dev/null 2>&1; then
-    printf '\n%s has no published port. Recreating its container.\n' "$service_name" >&2
-    compose_up --force-recreate --no-deps "$service_name"
-    docker compose port "$service_name" "$container_port" >/dev/null || startup_failed
-    if [ "$service_name" = api ]; then compose_up --force-recreate --no-deps web; fi
-  fi
-done
+ensure_published_ports api:3000 web:8080
 mark_phase "Service readiness"
 
-binding=$(docker compose port web 80)
+binding=$(docker compose port web 8080)
 port=${binding##*:}
 case "$port" in
   ''|*[!0-9]*)
@@ -146,7 +190,7 @@ if ! curl --noproxy '*' --max-time 12 -fsS "http://localhost:${api_binding##*:}/
   startup_failed
 fi
 
-if ids=$(image_ids) && [ -n "$ids" ]; then
+if [ "$cache_allowed" = 1 ] && ids=$(image_ids) && [ -n "$ids" ]; then
   printf '%s\n' "$ids" >"$cache_file"
 fi
 mark_phase "HTTP verification"

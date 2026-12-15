@@ -63,10 +63,10 @@ export function ApprovalHistory() {
       {history.isError && <StatusMessage kind="error">Could not load decisions. Choose a range of up to 93 days and try again.</StatusMessage>}
       {result && !rows.length && <StatusMessage>No decisions match these filters.</StatusMessage>}
       {rows.length > 0 && <div className="ops-table-wrap"><table className="ops-table">
-        <thead><tr><th scope="col">Visitor and company</th><th scope="col">Host and division</th><th scope="col">Decision</th><th scope="col">Decided at</th><th scope="col">Equipment and vehicle</th><th scope="col">Details</th></tr></thead>
+        <thead><tr><th scope="col">Visitor and company</th><th scope="col">Host and Division/Department</th><th scope="col">Decision</th><th scope="col">Decided at</th><th scope="col">Equipment and vehicle</th><th scope="col">Details</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
           <th scope="row">{row.visitor}<small>{row.company ?? 'Company unspecified'} · {row.persons > 1 ? `Group of ${row.persons}` : 'Individual'}</small></th>
-          <td>{row.host}<small>{row.division ?? 'Division unspecified'}</small></td>
+          <td>{row.host}<small>{row.division ?? 'Division/Department unspecified'}</small></td>
           <td><span className={`ops-pill ops-pill--${row.status === 'APPROVED' ? 'success' : 'danger'}`}>{statusLabel(row.status)}</span></td>
           <td>{formatTime(row.decidedAt)}<small>{row.reviewer ?? 'Reviewer unavailable'}</small></td>
           <td>{row.vehicleNo || '—'}<small>{row.gadgets.length} declared</small></td>

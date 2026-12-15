@@ -1,0 +1,8 @@
+# Temporary certificate issuance configuration. Replace the hostname upon IT approval.
+server {
+    listen 80;
+    server_name vms.hatsoff-training.co.in;
+    access_log off;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/acme; }
+    location / { return 404; }
+}

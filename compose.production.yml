@@ -1,0 +1,100 @@
+name: hatsoff-vms
+x-runtime: &runtime
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777,size=128m"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-cloudwatch: &cloudwatch
+  driver: awslogs
+  options:
+    awslogs-region: ap-south-1
+    awslogs-group: /hatsoff/production/runtime
+    awslogs-create-group: "false"
+    mode: non-blocking
+    max-buffer-size: 4m
+
+x-api: &api
+  <<: *runtime
+  image: ${API_IMAGE:?pin the API image by digest}
+  env_file: ${APP_ENV_FILE:-./runtime.env}
+  environment:
+    NODE_ENV: production
+    VMS_DEPLOYMENT_MODE: ${VMS_DEPLOYMENT_MODE:?select bootstrap or live}
+    REDIS_URL: redis://redis:6379/${VMS_REDIS_DATABASE:-0}
+    DB_TLS_CA: /run/certs/rds-global-bundle.pem
+    TRUST_PROXY: "1"
+  volumes:
+    - ${RDS_CA_FILE:?set the RDS CA bundle path}:/run/certs/rds-global-bundle.pem:ro
+  init: true
+
+services:
+  redis:
+    <<: *runtime
+    image: ${REDIS_IMAGE:?pin the Redis image by digest}
+    user: redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+    restart: unless-stopped
+
+  migrate:
+    <<: *api
+    env_file: ${MIGRATION_ENV_FILE:-./migration.env}
+    command: ["node_modules/.bin/typeorm", "migration:run", "-d", "dist/config/data-source.js"]
+    volumes:
+      - ${RDS_CA_FILE:?set the RDS CA bundle path}:/run/certs/rds-global-bundle.pem:ro
+      - ./db/schema.sql:/db/schema.sql:ro
+    healthcheck: {disable: true}
+    restart: "no"
+
+  encrypt-evidence:
+    <<: *api
+    command: ["node", "dist/modules/visitors/encrypt-legacy-evidence.js"]
+    healthcheck: {disable: true}
+    restart: "no"
+
+  api:
+    <<: *api
+    logging: *cloudwatch
+    environment:
+      NODE_ENV: production
+      VMS_DEPLOYMENT_MODE: ${VMS_DEPLOYMENT_MODE:?select bootstrap or live}
+      REDIS_URL: redis://redis:6379/${VMS_REDIS_DATABASE:-0}
+      DB_TLS_CA: /run/certs/rds-global-bundle.pem
+      TRUST_PROXY: "1"
+      IS_WORKER: "false"
+    depends_on:
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  worker:
+    stop_grace_period: 90s
+    <<: *api
+    environment:
+      NODE_ENV: production
+      VMS_DEPLOYMENT_MODE: ${VMS_DEPLOYMENT_MODE:?select bootstrap or live}
+      REDIS_URL: redis://redis:6379/${VMS_REDIS_DATABASE:-0}
+      DB_TLS_CA: /run/certs/rds-global-bundle.pem
+      IS_WORKER: "true"
+    depends_on:
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  web:
+    <<: *runtime
+    image: ${WEB_IMAGE:?pin the frontend image by digest}
+    ports: ["127.0.0.1:8088:8080"]
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  redis-data:

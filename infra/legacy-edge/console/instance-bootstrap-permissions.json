@@ -1,0 +1,13 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": [
+        "REPLACE_SETUP_SECRET_ARN",
+        "REPLACE_RDS_ADMIN_SECRET_ARN"
+      ]
+    }
+  ]
+}

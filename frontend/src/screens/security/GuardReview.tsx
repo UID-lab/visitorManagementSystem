@@ -23,7 +23,7 @@ export interface Review extends Booking {
     checkedOutAt: string | null; division: string | null; host: string }[];
 }
 
-const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', email: 'Email', company: 'Company', division: 'Division', nationality: 'Nationality' };
+const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', email: 'Email', company: 'Company', division: 'Division/Department', nationality: 'Nationality' };
 const pretty = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('en-IN') : '—';
 
@@ -74,7 +74,7 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
         {review.history.length === 0 ? <StatusMessage>No other visits recorded at this branch.</StatusMessage>
           : <ul className="visit-history">{review.history.map(visit => <li key={visit.id}>
             <strong>{pretty(visit.purpose)} · {dateTime(visit.scheduledStart)}</strong>
-            <span>{visit.host} · {visit.division || 'Division unspecified'} · {pretty(visit.status)}</span>
+            <span>{visit.host} · {visit.division || 'Division/Department unspecified'} · {pretty(visit.status)}</span>
             <span>In {dateTime(visit.checkedInAt)} · Out {dateTime(visit.checkedOutAt)}</span>
           </li>)}</ul>}
       </Panel>}

@@ -1,3 +1,5 @@
+import { isRestrictedBootstrap } from '../../config/deployment-mode';
+import type { EntityManager } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
 
@@ -24,6 +26,7 @@ export class QueueProducer {
 
   private async send(queueUrl: string, type: string, payload: object, delaySeconds = 0) {
     const id = crypto.randomUUID();
+    if (isRestrictedBootstrap()) return id;
     await this.sqs.send(new SendMessageCommand({
       QueueUrl: queueUrl, DelaySeconds: delaySeconds,
       MessageBody: JSON.stringify({ eventId: id, type, payload, ts: Date.now() }),
@@ -33,13 +36,23 @@ export class QueueProducer {
   }
 
   enqueueInvite(visitId: string, qrToken: string) { return this.send(this.notificationsUrl, 'invite.send', { visitId, qrToken }); }
-  enqueueCheckInNotification(visitId: string, hostUserId: string, visitorName: string, branchId: string) {
-    return this.send(this.notificationsUrl, 'checkin.notify', { visitId, hostUserId, visitorName, branchId });
+  private async stage(em: EntityManager, type: JobType, visitId: string, stepId?: string) {
+    await em.query('INSERT INTO notification_outbox (id,job_type,visit_id,step_id) VALUES (?,?,?,?)',
+      [crypto.randomUUID(), type, visitId, stepId ?? null]);
   }
-  enqueueCheckOutNotification(visitId: string) { return this.send(this.notificationsUrl, 'checkout.notify', { visitId }); }
-  enqueueApprovalReminder(visitId: string, stepId: string) {
-    return this.send(this.notificationsUrl, 'approval.remind', { visitId, stepId });
+
+  enqueueCheckInNotification(visitId: string, em: EntityManager) {
+    return this.stage(em, 'checkin.notify', visitId);
   }
+
+  enqueueCheckOutNotification(visitId: string, em: EntityManager) {
+    return this.stage(em, 'checkout.notify', visitId);
+  }
+
+  enqueueApprovalReminder(visitId: string, stepId: string, em: EntityManager) {
+    return this.stage(em, 'approval.remind', visitId, stepId);
+  }
+
   enqueueScreening(visitId: string) { return this.send(this.jobsUrl, 'screening.run', { visitId }); }
   enqueueReport(job: object) { return this.send(this.jobsUrl, 'report.export', job, 0); }
   enqueueWebhook(event: string, payload: object) { return this.send(this.jobsUrl, 'webhook.emit', { event, payload }); }

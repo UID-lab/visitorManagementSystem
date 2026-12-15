@@ -129,7 +129,7 @@ export class ApprovalsService {
 
       await em.query('UPDATE approval_steps SET reminded_at=NOW(6) WHERE id=?', [step.id]);
       try {
-        await this.queue.enqueueApprovalReminder(visitId, step.id);
+        await this.queue.enqueueApprovalReminder(visitId, step.id, em);
       } catch {
         throw new ServiceUnavailableException('Could not queue the approval reminder. Try again.');
       }
