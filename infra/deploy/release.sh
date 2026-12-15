@@ -86,7 +86,7 @@ if [[ "$operation" == deploy ]]; then
   printf '%s\n' "$fingerprint" > "$state"
 fi
 "${compose[@]}" up -d --wait --wait-timeout 180 redis api worker web
-curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8088/v1/health
+curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8088/v1/health | jq -e '.status == "ok"'
 if [[ "$mode" == bootstrap ]]; then
   install -m 0644 nginx-upstream.conf /etc/nginx/snippets/hatsoff-upstream.conf
   install -m 0644 nginx-bootstrap.conf /etc/nginx/sites-available/hatsoff-bootstrap

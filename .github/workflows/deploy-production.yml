@@ -34,7 +34,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with: { fetch-depth: 0 }
       - name: Verify successful publication of the exact main revision
         env:
@@ -45,7 +45,7 @@ jobs:
           [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
           git merge-base --is-ancestor "$REVISION" HEAD
           bash infra/deploy/verify-publication.sh "$GITHUB_REPOSITORY" "$REVISION"
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
@@ -57,30 +57,4 @@ jobs:
           RELEASE_DOCUMENT: ${{ vars.RELEASE_DOCUMENT }}
           DEPLOYMENT_MODE: ${{ vars.PRODUCTION_RELEASE_MODE || 'bootstrap' }}
           PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
-        run: |
-          set -euo pipefail
-          case "$DEPLOYMENT_MODE" in
-            bootstrap) ;;
-            live) [[ "$PUBLIC_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]] ;;
-            *) exit 2 ;;
-          esac
-          command_id=$(aws ssm send-command --instance-ids "${INSTANCE_ID:?}" \
-            --document-name "${RELEASE_DOCUMENT:?}" --parameters "revision=$REVISION,operation=$OPERATION,mode=$DEPLOYMENT_MODE" \
-            --query Command.CommandId --output text)
-          for attempt in {1..100}; do
-            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
-              --query Status --output text 2>/dev/null || true)
-            case "$status" in
-              Success)
-                if [[ "$DEPLOYMENT_MODE" == live ]]; then
-                  curl -fsS --max-time 15 "$PUBLIC_ORIGIN/v1/health" | jq -e '.status == "ok"'
-                else
-                  echo 'SSM verified bootstrap via the restricted origin proxy'
-                fi
-                exit 0 ;;
-              Cancelled|TimedOut|Failed|Cancelling) echo "SSM release $command_id reported $status"; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "Timed out waiting for $command_id"
-          exit 1
+        run: bash infra/deploy/run-production-release.sh
