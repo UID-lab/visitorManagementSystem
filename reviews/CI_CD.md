@@ -18,11 +18,13 @@ For the provisioned Mumbai instance, begin `PRODUCTION_TF_SIZING` with `{"origin
 
 Use the existing GitHub OIDC provider as the federated principal and `sts:AssumeRoleWithWebIdentity` as the action. Use `StringEquals` for both `token.actions.githubusercontent.com:aud` (value `sts.amazonaws.com`) and `token.actions.githubusercontent.com:sub` (exact value below).
 
-| Role | Subject |
-|---|---|
-| Publisher from protected main | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:ref:refs/heads/main` |
-| Deployment with the protected `production` environment | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:production` |
-| Optional planning with the protected `infrastructure-review` environment | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:infrastructure-review` |
+| Role | Exact subject | Additional `StringEquals` condition |
+|---|---|---|
+| Publisher from protected main | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:ref:refs/heads/main` | None |
+| Deployment with the protected `production` environment | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:production` | `token.actions.githubusercontent.com:ref = refs/heads/main` |
+| Optional planning with the protected `infrastructure-review` environment | `repo:UID-lab@230391551/visitorManagementSystem@1486781935:environment:infrastructure-review` | None |
+
+The publisher runs on pushes to `main`. The deployment workflow runs on `main` with the protected `production` environment, so its token supplies both the environment subject and branch ref. [AWS IAM condition keys for GitHub](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html#condition-keys-wif)
 
 The optional plan role is managed outside this Terraform root. If it exists, review its trust in AWS and have an authorized administrator update only the subject if needed. Keep its read-only planning permissions and scoped backend state and lockfile access. If it is unset, keep the plan workflow disabled and use the authenticated workstation plan. Restrict both environments to protected main. The edge infrastructure examples are historical and are outside the active production workflow.
 

@@ -432,6 +432,7 @@ resource "aws_iam_role" "deploy" {
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com",
         "token.actions.githubusercontent.com:sub" = "${local.github_oidc_subject}:environment:production"
+        "token.actions.githubusercontent.com:ref" = "refs/heads/main"
       } }
     }]
   })

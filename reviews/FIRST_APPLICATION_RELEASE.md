@@ -181,7 +181,7 @@ Create the first synthetic Super Admin after migrations using [Phase 2, step 3](
 
 Run #70 failed before publication at `sts:AssumeRoleWithWebIdentity`. GitHub now includes immutable owner and repository IDs in the subject for this repository. Compare the current IAM trust and GitHub configuration before changing either. Keep `PRODUCTION_DEPLOY_ENABLED=false` and `PRODUCTION_RELEASE_MODE=bootstrap` throughout this recovery.
 
-On the approved AWS workstation, initialize `root` and use the existing private tfvars and backend as in [step 1](#1-reconcile-the-existing-terraform-workspace). Generate a fresh full plan with the correction checked out. The plan guard must pass. If the console already has the exact new subjects, the roles should have no trust changes. Otherwise, the only changes for this repair should be in-place trust updates on `aws_iam_role.build` and `aws_iam_role.deploy`. Review the changed trust attributes locally and stop on unrelated changes or any replacement. Keep the plan private and obtain approval before applying the reviewed plan.
+On the approved AWS workstation, initialize `root` and use the existing private tfvars and backend as in [step 1](#1-reconcile-the-existing-terraform-workspace). Generate a fresh full plan with the correction checked out. The plan guard must pass. The deployment role must have three exact conditions in one `StringEquals` block: audience, immutable production subject, and `ref=refs/heads/main`. The build role keeps its audience and immutable main-branch subject. If the console already matches, the roles should have no trust changes. Otherwise, the only changes for this repair should be in-place trust updates on `aws_iam_role.build` and `aws_iam_role.deploy`. Review the changed trust attributes locally and stop on unrelated changes or any replacement. Keep the plan private and obtain approval before applying the reviewed plan.
 
 After reconciliation, this read-only check matches the role ARN to the Terraform output and verifies its trust without printing the ARN or the policy. Use the same region and account approved for the original apply.
 
@@ -195,21 +195,21 @@ After reconciliation, this read-only check matches the role ARN to the Terraform
     jq -e '.Url == "token.actions.githubusercontent.com" and (.ClientIDList | index("sts.amazonaws.com") != null)' >/dev/null
   for output in build_role_arn deploy_role_arn; do
     case "$output" in
-      build_role_arn) subject="$prefix:ref:refs/heads/main" ;;
-      deploy_role_arn) subject="$prefix:environment:production" ;;
+      build_role_arn) subject="$prefix:ref:refs/heads/main"; ref="" ;;
+      deploy_role_arn) subject="$prefix:environment:production"; ref="refs/heads/main" ;;
     esac
     arn="$(terraform -chdir="$root" output -raw "$output")"
     aws iam get-role --role-name "${arn##*/}" |
-      jq -e --arg arn "$arn" --arg provider "$provider" --arg subject "$subject" '
+      jq -e --arg arn "$arn" --arg provider "$provider" --arg subject "$subject" --arg ref "$ref" '
         .Role.Arn == $arn and
         (.Role.AssumeRolePolicyDocument.Statement | length == 1 and
           .[0].Effect == "Allow" and
           .[0].Principal == {Federated: $provider} and
           .[0].Action == "sts:AssumeRoleWithWebIdentity" and
-          .[0].Condition == {StringEquals: {
+          .[0].Condition == {StringEquals: ({
             "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
             "token.actions.githubusercontent.com:sub": $subject
-          }})' >/dev/null
+          } + (if $ref == "" then {} else {"token.actions.githubusercontent.com:ref": $ref} end))})' >/dev/null
     printf '%s and IAM trust match\n' "$output"
   done
 )
