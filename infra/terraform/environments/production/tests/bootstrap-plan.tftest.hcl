@@ -8,6 +8,36 @@ mock_provider "aws" {
   }
 }
 
+override_resource {
+  target          = aws_s3_bucket.private["releases"]
+  override_during = plan
+  values          = { arn = "arn:aws:s3:::hatsoff-fixture-releases" }
+}
+
+override_resource {
+  target          = aws_ecr_repository.image["api"]
+  override_during = plan
+  values          = { arn = "arn:aws:ecr:ap-south-1:123456789012:repository/hatsoff-blr-production-api" }
+}
+
+override_resource {
+  target          = aws_ecr_repository.image["web"]
+  override_during = plan
+  values          = { arn = "arn:aws:ecr:ap-south-1:123456789012:repository/hatsoff-blr-production-web" }
+}
+
+override_resource {
+  target          = aws_ecr_repository.image["redis"]
+  override_during = plan
+  values          = { arn = "arn:aws:ecr:ap-south-1:123456789012:repository/hatsoff-blr-production-redis" }
+}
+
+override_resource {
+  target          = aws_kms_key.data
+  override_during = plan
+  values          = { arn = "arn:aws:kms:ap-south-1:123456789012:key/00000000-0000-0000-0000-000000000001" }
+}
+
 variables {
   vpc_cidr                            = "10.0.0.0/16"
   alert_email                         = "ops@example.test"
@@ -69,6 +99,54 @@ run "plans_bootstrap_vms_infrastructure" {
       length(aws_ses_domain_identity.mail) == 0
     )
     error_message = "Bootstrap must plan immutable ECR repositories without requiring a verified SES domain."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.build.policy).Statement == [
+        {
+          Effect   = "Allow"
+          Action   = "ecr:GetAuthorizationToken"
+          Resource = "*"
+        },
+        {
+          Effect = "Allow"
+          Action = [
+            "ecr:BatchCheckLayerAvailability", "ecr:CompleteLayerUpload", "ecr:InitiateLayerUpload",
+            "ecr:PutImage", "ecr:UploadLayerPart", "ecr:DescribeImages", "ecr:BatchGetImage",
+          ]
+          Resource = [for repo in aws_ecr_repository.image : repo.arn]
+        },
+        {
+          Effect   = "Allow"
+          Action   = ["s3:PutObject", "s3:GetObject"]
+          Resource = "arn:aws:s3:::hatsoff-fixture-releases/releases/*"
+        },
+      ] &&
+      one(one(aws_s3_bucket_server_side_encryption_configuration.private["releases"].rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256"
+    )
+    error_message = "The publisher must be scoped to the ECR repositories and the release object prefix. SSE-S3 requires no KMS grants."
+  }
+}
+
+run "keeps_existing_release_kms_checksum_access" {
+  command = plan
+
+  variables {
+    preserve_existing_customer_encryption = true
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.build.policy).Statement[3] == {
+        Effect    = "Allow"
+        Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+        Resource  = aws_kms_key.data.arn
+        Condition = { StringEquals = { "kms:ViaService" = "s3.ap-south-1.amazonaws.com" } }
+      } &&
+      one(one(aws_s3_bucket_server_side_encryption_configuration.private["releases"].rule).apply_server_side_encryption_by_default).kms_master_key_id == aws_kms_key.data.arn
+    )
+    error_message = "Legacy SSE-KMS checksum verification must reuse the existing key and Mumbai S3 grant."
   }
 }
 

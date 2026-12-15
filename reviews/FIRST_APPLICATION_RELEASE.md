@@ -114,7 +114,7 @@ aws rds describe-db-instances --db-instance-identifier hatsoff-blr-production \
   --query 'DBInstances[0].{Status:DBInstanceStatus,Public:PubliclyAccessible,Encrypted:StorageEncrypted,Retention:BackupRetentionPeriod,LatestRestore:LatestRestorableTime,ParameterGroups:DBParameterGroups}'
 ```
 
-If anything is missing, have the authorized DBA or secret custodian follow [Phase 1, steps 4 and 5](DEPLOYMENT_RUNBOOK.md#phase-1--new-infrastructure-only) for the isolated `hal_vms_bootstrap` schema and its two users. Use the exact RDS DNS endpoint. Save the bootstrap runtime secret with the keys from [runtime-bootstrap.env.example](../infra/deploy/runtime-bootstrap.env.example). Install `/etc/hatsoff/migration-bootstrap.env` as root-owned mode `0600` with a distinct, schema-scoped migration identity. The release helper fetches the runtime secret through the instance role. Keep cloud queues, storage and email fields unset for bootstrap. Do not run the demo seed or use the live database.
+If anything is missing, have the authorized DBA or secret custodian follow [Phase 1, steps 4 and 5](DEPLOYMENT_RUNBOOK.md#phase-1--new-infrastructure-only) for the isolated `hal_vms_bootstrap` schema and its two users. On the origin, check `mysql --version` before connecting. If the client is absent, obtain approval to install the Ubuntu `mysql-client` package through the existing HTTPS package path. Use `VERIFY_IDENTITY`, the exact RDS DNS endpoint and the installed RDS CA bundle. Save the bootstrap runtime secret with the keys from [runtime-bootstrap.env.example](../infra/deploy/runtime-bootstrap.env.example). Install `/etc/hatsoff/migration-bootstrap.env` as root-owned mode `0600` with a distinct, schema-scoped migration identity. The release helper fetches the runtime secret through the instance role. Keep cloud queues, storage and email fields unset for bootstrap. Do not run the demo seed or use the live database.
 
 Using the approved MySQL client on the private path, run this twice, once as each DB user. Supply credentials through the password prompt outside a recorded session and follow your approved credential-handling procedure.
 
@@ -131,7 +131,7 @@ Expect a nonempty cipher, TLS enforced, and grants restricted to the isolated sc
 
 ## 3. Prepare GitHub and verify the release after approval
 
-Follow [CI/CD configuration](CI_CD.md). Confirm `main` protection, required reviews and checks, and main-only `production` environment with independent approval. Keep publish and deploy flags off during review. Use `PRODUCTION_ARCH=arm64` and `PRODUCTION_RELEASE_MODE=bootstrap` with no `PUBLIC_ORIGIN`. Validate the existing build and deployment roles using the [OIDC recovery checks below](#recover-github-oidc-trust). Verify the three immutable ECR repositories and private release bucket, and check that GitHub variables match the corresponding outputs.
+Follow [CI/CD configuration](CI_CD.md). Confirm `main` protection, required reviews and checks, and main-only `production` environment with independent approval. Keep `PRODUCTION_PUBLISH_ENABLED=true` and `PRODUCTION_DEPLOY_ENABLED=false` throughout publication and bootstrap preflight. Use `PRODUCTION_ARCH=arm64` and `PRODUCTION_RELEASE_MODE=bootstrap` with no `PUBLIC_ORIGIN`. Verify the [publisher IAM policy](CI_CD.md#aws-policy-checklist-for-the-publisher). Validate the existing build and deployment roles using the [OIDC recovery checks below](#recover-github-oidc-trust). Verify the three immutable ECR repositories and private release bucket, and check that GitHub variables match the corresponding outputs.
 
 ```bash
 aws ecr describe-repositories \
@@ -154,7 +154,9 @@ read -r -p 'Published and approved full main SHA: ' approved_sha
 printf '%s\n' "$approved_sha" | grep -Eq '^[a-f0-9]{40}$'
 gh run list --repo UID-lab/visitorManagementSystem --workflow ci.yml \
   --branch main --event push --commit "$approved_sha"
-aws s3api head-object --bucket "$release_bucket" --key "releases/$approved_sha.tar.gz" >/dev/null
+bash "$repo/infra/deploy/verify-publication.sh" UID-lab/visitorManagementSystem "$approved_sha"
+aws s3api head-object --bucket "$release_bucket" --key "releases/$approved_sha.tar.gz" \
+  --checksum-mode ENABLED --query '{SHA256:ChecksumSHA256,Encryption:ServerSideEncryption}'
 ```
 
 **Manual release command. Run only after explicit deployment approval and the preceding checks pass.** Set repository variable `PRODUCTION_DEPLOY_ENABLED=true` for the approved release window and review the GitHub environment prompt. Do not substitute a direct SSM command for the protected workflow.

@@ -17,7 +17,7 @@ flowchart LR
 - A Branch Admin can act on staff with a single role assignment in the admin's branch. Super Admins can act across their tenant. Self-reset through the admin queue and recovery for protected primary accounts are blocked. Configure a comma-separated list of primary addresses with `VMS_RESET_PROTECTED_EMAILS`. The seeded primary account is always protected.
 - The admin's registered email is the reset message sender. The SMTP relay must authorize that address. A relay failure rolls back token issuance, the session change and the audit entry. Requests, successful issuance and completion are audited. Raw tokens and passwords are excluded from those records.
 - Links expire after 15 minutes, are single-use and carry the token in the URL fragment. Baseline password policy is 12–128 characters with an uppercase letter and a number or symbol. Once a link is issued, access and refresh sessions are revoked and normal sign-in is blocked until the password is changed. An administrator may reissue an expired link.
-- Set `VMS_RESET_PUBLIC_ORIGIN` for Compose or `RESET_PUBLIC_ORIGIN` for the API. Production requires a configured HTTPS origin. Local development recognizes a localhost origin, including a dynamically assigned web port.
+- Set `VMS_RESET_PUBLIC_ORIGIN` for Compose or `RESET_PUBLIC_ORIGIN` for the API. Live production uses `RESET_PUBLIC_ORIGIN=https://www.hatsoff-training.co.in`. Keep it unset in restricted bootstrap. Local development recognizes a localhost origin, including a dynamically assigned web port.
 - Login and recovery address lookups reject ambiguity when the same active email belongs to multiple tenants. Tenant-specific login selection is outside the current UI.
 
 ## Visitor entry and ordering

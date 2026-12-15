@@ -176,6 +176,7 @@ jobs:
         run: |
           sh -n scripts/start-local.sh
           bash -n infra/deploy/release.sh
+          python3 infra/deploy/test-publication.py
           bash -n infra/terraform/environments/production/bootstrap-host.sh
           docker compose config -q
           docker compose -f compose.production.yml config -q
@@ -194,33 +195,41 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: |
-          docker build -t hatsoff-api:ci backend
-          docker build -t hatsoff-web:ci frontend
-          docker build -t hatsoff-redis:ci infra/redis
+      - name: Build single-platform OCI layouts
+        run: |
+          set -euo pipefail
+          docker buildx create --name workflow-oci --driver docker-container --use
+          mkdir -p /tmp/scanned-images
+          for pair in api:backend web:frontend redis:infra/redis; do
+            name=${pair%%:*}
+            layout="/tmp/scanned-images/$name"
+            docker buildx build --platform "linux/${{ matrix.arch }}" --provenance=false --sbom=false \
+              --output "type=oci,tar=false,dest=$layout" "${pair#*:}"
+            bash infra/deploy/image-digest.sh "$layout" "${{ matrix.arch }}" > "$layout.digest"
+          done
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: hatsoff-api:ci
+          input: /tmp/scanned-images/api
           severity: HIGH,CRITICAL
           exit-code: "1"
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: hatsoff-web:ci
+          input: /tmp/scanned-images/web
           severity: HIGH,CRITICAL
           exit-code: "1"
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: hatsoff-redis:ci
+          input: /tmp/scanned-images/redis
           severity: HIGH,CRITICAL
           exit-code: "1"
       - name: Preserve scanned images
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_PUBLISH_ENABLED == 'true'
-        run: docker save hatsoff-api:ci hatsoff-web:ci hatsoff-redis:ci | gzip -1 > /tmp/hatsoff-images.tgz
+        run: tar -cf /tmp/hatsoff-images.tar -C /tmp/scanned-images .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_PUBLISH_ENABLED == 'true'
         with:
           name: scanned-hatsoff-images-${{ matrix.arch }}
-          path: /tmp/hatsoff-images.tgz
+          path: /tmp/hatsoff-images.tar
           retention-days: 2
 
   publish:
@@ -237,7 +246,12 @@ jobs:
         with:
           name: scanned-hatsoff-images-${{ vars.PRODUCTION_ARCH || 'arm64' }}
           path: /tmp
-      - run: docker load < /tmp/hatsoff-images.tgz
+      - name: Prepare digest-preserving registry copy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+          mkdir /tmp/scanned-images
+          tar -xf /tmp/hatsoff-images.tar -C /tmp/scanned-images
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.BUILD_ROLE_ARN }}
@@ -252,48 +266,4 @@ jobs:
           REDIS_REPOSITORY: ${{ vars.REDIS_REPOSITORY }}
           RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
           PRODUCTION_ARCH: ${{ vars.PRODUCTION_ARCH || 'arm64' }}
-        run: |
-          set -euo pipefail
-          release=$(mktemp -d)
-          [[ "$PRODUCTION_ARCH" == arm64 || "$PRODUCTION_ARCH" == amd64 ]]
-          for image in hatsoff-api:ci hatsoff-web:ci hatsoff-redis:ci; do
-            [[ "$(docker image inspect "$image" --format '{{.Architecture}}')" == "$PRODUCTION_ARCH" ]]
-          done
-          printf '%s\n' "$PRODUCTION_ARCH" > "$release/architecture"
-          image() {
-            local name=$1 repository=$2 target digest scanned_config stored_config
-            target="$REGISTRY/$repository"
-            scanned_config=$(docker image inspect "hatsoff-$name:ci" --format '{{.Id}}')
-            digest=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$GITHUB_SHA" \
-              --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)
-            if [[ ! $digest =~ ^sha256:[a-f0-9]{64}$ ]]; then
-              docker tag "hatsoff-$name:ci" "$target:$GITHUB_SHA"
-              docker push "$target:$GITHUB_SHA" >&2
-              digest=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$GITHUB_SHA" \
-                --query 'imageDetails[0].imageDigest' --output text)
-            fi
-            [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
-            stored_config=$(aws ecr batch-get-image --repository-name "$repository" --image-ids "imageDigest=$digest" \
-              --query 'images[0].imageManifest' --output text | jq -er '.config.digest')
-            [[ "$stored_config" == "$scanned_config" ]] || { echo "Stored image differs from the scanned image" >&2; exit 1; }
-            printf '%s@%s' "$target" "$digest"
-          }
-          api=$(image api "${API_REPOSITORY:?Set API_REPOSITORY}")
-          web=$(image web "${WEB_REPOSITORY:?Set WEB_REPOSITORY}")
-          redis=$(image redis "${REDIS_REPOSITORY:?Set REDIS_REPOSITORY}")
-          printf 'API_IMAGE=%s\nWEB_IMAGE=%s\nREDIS_IMAGE=%s\n' "$api" "$web" "$redis" > "$release/images.env"
-          cp compose.production.yml "$release/"
-          cp infra/deploy/{release.sh,nginx-bootstrap.conf,nginx-upstream.conf,nginx-production.conf.example,nginx-acme-only.conf.example} "$release/"
-          mkdir "$release/db"
-          cp db/schema.sql "$release/db/"
-          printf '%s\n' "$GITHUB_SHA" > "$release/revision"
-          git ls-files -z backend/src/migrations db/schema.sql | sort -z | xargs -0 sha256sum |
-            sha256sum | cut -d' ' -f1 > "$release/schema-fingerprint"
-          tar -czf "/tmp/$GITHUB_SHA.tar.gz" -C "$release" .
-          if ! aws s3api put-object --bucket "${RELEASE_BUCKET:?Set RELEASE_BUCKET}" \
-              --key "releases/$GITHUB_SHA.tar.gz" --body "/tmp/$GITHUB_SHA.tar.gz" --if-none-match '*' > /dev/null 2>/tmp/publish-error; then
-            if ! grep -q 'PreconditionFailed' /tmp/publish-error; then
-              cat /tmp/publish-error >&2
-              exit 1
-            fi
-          fi
+        run: bash infra/deploy/publish.sh /tmp/scanned-images
