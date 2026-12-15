@@ -14,11 +14,12 @@ run "allows_only_the_approved_https_destinations" {
   command = plan
 
   plan_options {
-    target = [aws_vpc_security_group_egress_rule.origin_https]
+    target = [aws_vpc_security_group_egress_rule.origin_https, aws_vpc_security_group_egress_rule.bootstrap_public_https]
   }
 
   assert {
     condition = (
+      length(aws_vpc_security_group_egress_rule.bootstrap_public_https) == 0 &&
       toset(keys(aws_vpc_security_group_egress_rule.origin_https)) == var.origin_https_egress_cidrs &&
       alltrue([for cidr, rule in aws_vpc_security_group_egress_rule.origin_https :
         rule.cidr_ipv4 == cidr && rule.ip_protocol == "tcp" && rule.from_port == 443 && rule.to_port == 443
@@ -146,5 +147,66 @@ run "preserves_existing_release_bucket_encryption" {
       one(one(aws_s3_bucket_server_side_encryption_configuration.private["releases"].rule).apply_server_side_encryption_by_default).sse_algorithm == "aws:kms"
     )
     error_message = "An already-provisioned release bucket can retain its existing KMS configuration."
+  }
+}
+
+run "allows_approved_bootstrap_https_without_placeholder_cidrs" {
+  command = plan
+  plan_options {
+    target = [
+      aws_vpc_security_group_egress_rule.bootstrap_public_https,
+      aws_vpc_security_group_egress_rule.origin_https,
+      aws_vpc_security_group_egress_rule.origin_mysql,
+      aws_vpc_security_group_ingress_rule.bootstrap_http,
+      aws_vpc_security_group_ingress_rule.live_web,
+    ]
+  }
+  variables {
+    origin_https_egress_cidrs           = []
+    bootstrap_allow_public_https_egress = true
+  }
+  assert {
+    condition = (
+      length(aws_vpc_security_group_egress_rule.origin_https) == 0 &&
+      length(aws_vpc_security_group_ingress_rule.bootstrap_http) == 0 &&
+      length(aws_vpc_security_group_ingress_rule.live_web) == 0 &&
+      one(aws_vpc_security_group_egress_rule.bootstrap_public_https).cidr_ipv4 == "0.0.0.0/0" &&
+      one(aws_vpc_security_group_egress_rule.bootstrap_public_https).ip_protocol == "tcp" &&
+      one(aws_vpc_security_group_egress_rule.bootstrap_public_https).from_port == 443 &&
+      one(aws_vpc_security_group_egress_rule.bootstrap_public_https).to_port == 443 &&
+      aws_vpc_security_group_egress_rule.origin_mysql.ip_protocol == "tcp" &&
+      aws_vpc_security_group_egress_rule.origin_mysql.from_port == 3306 &&
+      aws_vpc_security_group_egress_rule.origin_mysql.to_port == 3306
+    )
+    error_message = "Approved bootstrap opens only HTTPS egress, with private MySQL and no default ingress."
+  }
+}
+
+run "rejects_public_bootstrap_egress_in_live_mode" {
+  command = plan
+  plan_options {
+    target = [aws_vpc_security_group_egress_rule.bootstrap_public_https, aws_vpc_security_group_egress_rule.origin_https]
+  }
+  variables {
+    deployment_mode                     = "live"
+    bootstrap_allow_public_https_egress = true
+  }
+  expect_failures = [var.bootstrap_allow_public_https_egress]
+}
+
+run "removes_the_temporary_rule_with_restricted_live_egress" {
+  command = plan
+  plan_options {
+    target = [aws_vpc_security_group_egress_rule.bootstrap_public_https, aws_vpc_security_group_egress_rule.origin_https]
+  }
+  variables {
+    deployment_mode = "live"
+  }
+  assert {
+    condition = (
+      length(aws_vpc_security_group_egress_rule.bootstrap_public_https) == 0 &&
+      toset(keys(aws_vpc_security_group_egress_rule.origin_https)) == var.origin_https_egress_cidrs
+    )
+    error_message = "Live mode must use only the approved destination rules."
   }
 }

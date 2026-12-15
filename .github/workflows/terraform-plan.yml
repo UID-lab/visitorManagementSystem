@@ -26,7 +26,8 @@ jobs:
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
           SIZING_JSON: ${{ vars.PRODUCTION_TF_SIZING }}
-          TF_VAR_origin_https_egress_cidrs: ${{ vars.ORIGIN_HTTPS_EGRESS_CIDRS }}
+          TF_VAR_origin_https_egress_cidrs: ${{ vars.ORIGIN_HTTPS_EGRESS_CIDRS || '[]' }}
+          TF_VAR_bootstrap_allow_public_https_egress: ${{ vars.BOOTSTRAP_ALLOW_PUBLIC_HTTPS_EGRESS || 'false' }}
           TF_VAR_vpc_cidr: ${{ vars.VPC_CIDR }}
           TF_VAR_preserve_existing_customer_encryption: ${{ vars.PRESERVE_EXISTING_CUSTOMER_ENCRYPTION || 'false' }}
           TF_VAR_deployment_mode: ${{ vars.PRODUCTION_RELEASE_MODE || 'bootstrap' }}

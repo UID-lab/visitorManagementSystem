@@ -9,6 +9,18 @@ variable "deployment_mode" {
   }
 }
 
+variable "bootstrap_allow_public_https_egress" {
+  description = "Operator-approved temporary public TCP/443 egress. This option is valid only in bootstrap mode."
+  type        = bool
+  nullable    = false
+  default     = false
+
+  validation {
+    condition     = !var.bootstrap_allow_public_https_egress || var.deployment_mode == "bootstrap"
+    error_message = "Disable bootstrap_allow_public_https_egress before entering live mode."
+  }
+}
+
 variable "bootstrap_tester_cidrs" {
   description = "Approved public IPv4 tester networks. Empty permits SSM testing only."
   type        = set(string)

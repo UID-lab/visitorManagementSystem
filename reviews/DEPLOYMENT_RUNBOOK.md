@@ -58,7 +58,7 @@ flowchart LR
      jq -e 'length == 0'
    ```
 
-   For existing infrastructure already using the customer-managed key for RDS, EC2, Secrets Manager or release storage, set `preserve_existing_customer_encryption=true` before the plan. Stop on key or destructive changes. The only normal phase-change deletions are removal of explicitly approved bootstrap ingress rules. Record those separately in the reviewed plan. Expect a bootstrap-mode plan with one ARM64 EC2 and EIP, private RDS, private buckets, ECR, SES configuration, queues and scoped roles. SES domain and sender may be blank during bootstrap. Confirm no unintended replacement or deletion and that tester ingress is restricted. The outbound allowlist must cover approved AWS APIs and host package endpoints. See the [AWS plan](AWS_PLAN.md). Only the approved operator applies the reviewed plan.
+   For existing infrastructure already using the customer-managed key for RDS, EC2, Secrets Manager or release storage, set `preserve_existing_customer_encryption=true` before the plan. Stop on key or destructive changes. The only normal phase-change deletions are removal of explicitly approved bootstrap ingress rules. Record those separately in the reviewed plan. Expect a bootstrap-mode plan with one ARM64 EC2 and EIP, private RDS, private buckets, ECR, SES configuration, queues and scoped roles. SES domain and sender may be blank during bootstrap. Confirm no unintended replacement or deletion and that tester ingress is restricted. For same-day bootstrap, use the temporary outbound option below only with written operator approval. Otherwise provide a real approved allowlist covering AWS APIs and host package endpoints. See the [AWS plan](AWS_PLAN.md). Only the approved operator applies the reviewed plan.
 
 4. After the approved apply, open **Systems Manager → Fleet Manager** and confirm the instance is online. In **EC2 → Security Groups**, confirm zero inbound rules by default, or port 80 scoped to the approved tester networks. In **RDS → Databases**, confirm the private MySQL instance, encryption, TLS-required parameter group and backup retention. In **Secrets Manager**, fill only the bootstrap runtime secret using the plain-text dotenv layout in `infra/deploy/runtime-bootstrap.env.example`. Resource identifiers can be listed with `terraform -chdir="$root" output`.
 
@@ -71,6 +71,25 @@ flowchart LR
    ```
 
    Create a separate `hal_vms_bootstrap` schema and two users with distinct random passwords from your vault. Both users require TLS. Grant the runtime user `SELECT, INSERT, UPDATE, DELETE` on `hal_vms_bootstrap.*` only. Give the migration identity the required schema-scoped DDL plus DML, without global grants. Prepare root-only `/etc/hatsoff/migration-bootstrap.env` on the instance with the endpoint, port, migration credentials, and literal `DB_NAME=hal_vms_bootstrap`. Use the organization’s secure secret-delivery procedure and keep credentials out of shell history, session logs and command arguments. Never run the Compose demo seed in either mode.
+
+### Same-day bootstrap option
+
+Keep DNS and TLS out of the initial plan. Use the defaults for ARM64 `t4g.large`, private Single-AZ MySQL `db.t4g.medium` and both 50 GiB volumes. Set the following in the private production tfvars file after approval:
+
+```hcl
+deployment_mode                    = "bootstrap"
+bootstrap_allow_public_https_egress = true
+origin_https_egress_cidrs           = []
+bootstrap_tester_cidrs             = []
+ses_domain                         = ""
+ses_sender_email                   = ""
+```
+
+Set `vpc_cidr`, `alert_email`, `github_oidc_provider_arn`, `owner`, and `cost_center` to approved account values. Keep `preserve_existing_customer_encryption=true` if the target state already uses the historical customer key assignments. An empty tester list leaves inbound ports closed. If testers need the Elastic IP health smoke, list their approved public IPv4 addresses as `/32` values. The EIP serves a notice and GET/HEAD health only. All browser login, employee and visitor data entry goes through SSM port forwarding.
+
+This opt-in adds public outbound IPv4 TCP/443 during bootstrap so Ubuntu, SSM, ECR, S3 and the required AWS endpoints can connect. It also permits connections to other HTTPS destinations from the host. Keep a named owner, approval record and removal deadline. It leaves inbound security controls and the RDS-only TCP/3306 rule in place. Bootstrap disables application SES, SQS and evidence/archive traffic and uses a separate runtime secret and synthetic schema. The ordinary security scans remain enabled. Record the intentionally broad egress finding separately if scanning the opted-in plan.
+
+Before live cutover, collect and verify the real egress destinations while still in bootstrap. Include package endpoints and redirects, runtime AWS service endpoints, SSM, Secrets Manager, ECR/S3, SES, SQS, CloudWatch and certificate renewal as applicable. Add the approved destination CIDRs, set `bootstrap_allow_public_https_egress=false` and review a new plan. The removal of the temporary HTTPS rule is expected. The existing plan guard flags deletions, so get a separate explicit review of that specific rule instead of bypassing the check. Confirm the plan keeps RDS, EIP, storage, keys and approved ingress controls. After the separately approved restriction change, recheck SSM, packages and a digest pull on the restricted policy. Keep the flag false for live mode.
 
 ## Phase 2 — Production CI/CD and synthetic acceptance
 
@@ -91,7 +110,7 @@ flowchart LR
    curl -fsS http://localhost:15173/login >/dev/null
    ```
 
-   Health returns JSON with `status: "ok"`. Browse to `http://localhost:15173/login`. Direct `http://ELASTIC_IP` is limited to the approved CIDRs and uses cleartext HTTP. Prefer the SSM localhost path for login, camera and microphone testing. Use reserved `.test` email addresses and synthetic data for every visitor and companion. Public recovery, application email, external queue processing and S3 evidence writes are disabled in bootstrap.
+   Health returns JSON with `status: "ok"`. Browse to `http://localhost:15173/login`. Direct `http://ELASTIC_IP` is limited to approved CIDRs and serves health and a bootstrap notice over cleartext HTTP. Use SSM localhost for all application login and data entry, including camera and microphone testing. Use reserved `.test` email addresses and synthetic data for every visitor and companion. Public recovery, application email, external queue processing and S3 evidence writes are disabled in bootstrap.
 
 3. Create the first Super Admin after the migration through an authorized SSM shell. Set the bootstrap tenant ID to the same value used in the runtime secret. Repeat with the live tenant and credentials only in Phase 3. Execute on the EC2 host as the authorized operator:
 

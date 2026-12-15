@@ -88,3 +88,11 @@ The initial runs exposed a MySQL lock-order deadlock and shared-IP throttling. C
 - The dedicated evidence and SNS keys remain. Original MySQL evidence retains application-level encryption. No encrypted AWS resource, key, state, or visitor data was altered.
 - Final offline verification passed 10 Terraform tests, formatting and provider validation, both mode-specific high/critical Trivy IaC scans, workflow validation, production Compose configuration and the encryption-plan guard fixture. The Node.js run passed 29 backend unit tests, 20 MySQL HTTP integration tests, and 30 frontend tests.
 - Actual SSM/EIP reachability, live HTTPS and renewal, SES, S3/KMS, backup restoration, and release/rollback remain AWS acceptance tasks. The local Docker daemon still lacks the disk needed to build and start fresh images.
+
+## Same-day bootstrap HTTPS review
+
+- The temporary TCP/443 egress opt-in defaults to false and Terraform rejects it in live mode. An opted-in bootstrap can plan with an empty CIDR set. Standard bootstrap and live plans require the operator's real restricted HTTPS ranges. HTTPS egress does not widen ingress or the RDS-only MySQL rule.
+- The Elastic IP endpoint exposes a bootstrap notice and health probe only, behind the approved tester CIDRs. The application and login are available through SSM loopback. Local Nginx tests confirmed direct login was rejected, even with a forged forwarding header, while loopback access worked.
+- Bootstrap retains access to the runtime secret and release artifacts. Application mail, SQS and evidence processing stay disabled. The instance role also omits SQS permissions during bootstrap.
+- Offline Terraform initialization, validation and 14 tests passed, including a full mocked bootstrap plan with ARM64, private RDS, ECR, OIDC and SSM assertions. Actionlint and both production Compose modes passed. Trivy passed both restricted configurations and reported its expected AWS-0104 finding for the explicit opt-in. No scanner policy was changed.
+- Account acceptance still needs the reviewed AWS plan, an approval for the temporary egress, confirmation of the protected GitHub environments and read-only plan role, and a fresh bootstrap rehearsal. Publication remains restricted to approved main commits and is separate from provisioning.

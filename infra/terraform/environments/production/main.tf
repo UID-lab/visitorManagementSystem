@@ -13,17 +13,23 @@ variable "origin_https_egress_cidrs" {
   description = "Approved IPv4 destination networks for the origin's HTTPS dependencies."
   type        = set(string)
   nullable    = false
+  default     = []
 
   validation {
-    condition = length(var.origin_https_egress_cidrs) >= 1 && length(var.origin_https_egress_cidrs) <= 50 && alltrue([
-      for cidr in var.origin_https_egress_cidrs : try(
-        can(cidrnetmask(cidr)) &&
-        cidr == "${cidrhost(cidr, 0)}/${tonumber(split("/", cidr)[1])}" &&
-        tonumber(split("/", cidr)[1]) >= 16,
-        false
-      )
-    ])
-    error_message = "Provide 1–50 canonical IPv4 CIDRs, each /16 or more specific, for approved HTTPS destinations."
+    condition = (
+      (length(var.origin_https_egress_cidrs) > 0 ||
+      (var.deployment_mode == "bootstrap" && var.bootstrap_allow_public_https_egress)) &&
+      length(var.origin_https_egress_cidrs) <= (var.bootstrap_allow_public_https_egress ? 49 : 50) &&
+      alltrue([
+        for cidr in var.origin_https_egress_cidrs : try(
+          can(cidrnetmask(cidr)) &&
+          cidr == "${cidrhost(cidr, 0)}/${tonumber(split("/", cidr)[1])}" &&
+          tonumber(split("/", cidr)[1]) >= 16,
+          false
+        )
+      ])
+    )
+    error_message = "Provide at least one canonical IPv4 HTTPS CIDR of /16 or more specific, unless bootstrap public HTTPS egress is approved. The maximum is 50 CIDRs, or 49 when the public bootstrap rule is enabled."
   }
 }
 
@@ -126,6 +132,16 @@ resource "aws_vpc_security_group_egress_rule" "origin_https" {
   to_port           = 443
   cidr_ipv4         = each.value
 }
+resource "aws_vpc_security_group_egress_rule" "bootstrap_public_https" {
+  count             = var.deployment_mode == "bootstrap" && var.bootstrap_allow_public_https_egress ? 1 : 0
+  security_group_id = aws_security_group.origin.id
+  description       = "Operator-approved temporary bootstrap public HTTPS"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 resource "aws_vpc_security_group_egress_rule" "origin_mysql" {
   security_group_id            = aws_security_group.origin.id
   description                  = "Private RDS MySQL only"
@@ -328,7 +344,6 @@ resource "aws_iam_role_policy" "instance" {
   role = aws_iam_role.instance.id
   policy = jsonencode({
     Version = "2012-10-17", Statement = concat([
-      { Effect = "Allow", Action = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = [for q in aws_sqs_queue.queue : q.arn] },
       { Effect = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.private["releases"].arn}/releases/*" },
       { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = aws_secretsmanager_secret.runtime[var.deployment_mode].arn },
       { Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
@@ -337,6 +352,8 @@ resource "aws_iam_role_policy" "instance" {
       { Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey"], Resource = aws_kms_key.data.arn, Condition = { StringEquals = { "kms:ViaService" = "s3.${local.region}.amazonaws.com" } } },
       ] : [], var.preserve_existing_customer_encryption ? [
       { Effect = "Allow", Action = "kms:Decrypt", Resource = aws_kms_key.data.arn, Condition = { StringEquals = { "kms:ViaService" = "secretsmanager.${local.region}.amazonaws.com" } } },
+      ] : [], var.deployment_mode == "live" ? [
+      { Effect = "Allow", Action = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = [for q in aws_sqs_queue.queue : q.arn] },
       ] : [], var.deployment_mode == "live" ? [
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.private["documents"].arn}/identity/*" },
       ] : [], var.deployment_mode == "live" && var.ses_domain != "" && var.ses_sender_email != "" ? [
@@ -349,6 +366,7 @@ resource "aws_instance" "origin" {
   depends_on = [
     aws_route_table_association.origin,
     aws_vpc_security_group_egress_rule.origin_https,
+    aws_vpc_security_group_egress_rule.bootstrap_public_https,
     aws_vpc_security_group_egress_rule.origin_mysql,
   ]
   ami                         = data.aws_ssm_parameter.ubuntu.value

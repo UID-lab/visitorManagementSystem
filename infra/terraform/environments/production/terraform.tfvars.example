@@ -5,8 +5,9 @@ github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.action
 owner                   = "platform"
 cost_center             = "replace-me"
 
-# Documentation-only addresses. Replace with the approved AWS and external service networks.
-origin_https_egress_cidrs = ["192.0.2.24/32", "198.51.100.0/24"]
+# Supply real approved destination CIDRs, or opt in to the temporary bootstrap rule after approval.
+origin_https_egress_cidrs           = []
+bootstrap_allow_public_https_egress = false
 
 
 # Defaults below require cost, capacity and architecture approval.

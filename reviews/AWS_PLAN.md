@@ -28,6 +28,6 @@ Budget approximately **US$110–155/month before tax** for a light baseline. An 
 
 ## Network and data decisions
 
-- During bootstrap, leave inbound ports closed and use SSM. If direct HTTP is authorized, add specific tester public IPv4 networks to `bootstrap_tester_cidrs`. Terraform rejects broad ingress values. Public ports 80 and 443 are enabled only for approved live cutover.
+- During bootstrap, leave inbound ports closed and use SSM. If direct HTTP is authorized, add specific tester public IPv4 networks to `bootstrap_tester_cidrs`. Terraform rejects broad ingress values. The dedicated bootstrap egress option can briefly permit public TCP/443 with approval. See the [runbook](DEPLOYMENT_RUNBOOK.md) for the restriction and removal steps. Public ports 80 and 443 are enabled only for approved live cutover.
 - Use the smallest approved IPv4 CIDRs in `origin_https_egress_cidrs` for EC2 downloads, updates and AWS endpoints. Confirm all redirects, Ubuntu and Snap mirror networks, ECR and backing S3, SSM, Secrets Manager, RDS trust store, CloudWatch, SES, SQS and certificate renewal destinations. Outbound MySQL is restricted to the RDS security group.
 - New evidence is archived to private, encrypted S3 only in live mode. The database retains booking metadata, encrypted originals, object keys and checksums. Branding remains in MySQL. Review retention, legal holds, access logging, and restores before moving or deleting originals.
