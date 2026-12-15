@@ -62,8 +62,9 @@ data "aws_ssm_parameter" "ubuntu" {
 }
 data "aws_partition" "current" {}
 locals {
-  name   = "hatsoff-blr-production"
-  region = "ap-south-1"
+  name                = "hatsoff-blr-production"
+  region              = "ap-south-1"
+  origin_is_burstable = can(regex("^t[0-9][a-z0-9]*[.]", var.origin_instance_type))
   buckets = {
     documents = "${local.name}-docs-${data.aws_caller_identity.current.account_id}-${local.region}"
     releases  = "${local.name}-releases-${data.aws_caller_identity.current.account_id}-${local.region}"
@@ -74,18 +75,21 @@ resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
+  lifecycle { prevent_destroy = true }
 }
 resource "aws_internet_gateway" "main" { vpc_id = aws_vpc.main.id }
 resource "aws_subnet" "origin" {
   vpc_id            = aws_vpc.main.id
-  cidr_block        = cidrsubnet(var.vpc_cidr, 4, 0)
-  availability_zone = data.aws_availability_zones.available.names[0]
+  cidr_block        = var.origin_subnet_cidr == null ? cidrsubnet(var.vpc_cidr, 4, 0) : var.origin_subnet_cidr
+  availability_zone = var.origin_availability_zone == null ? data.aws_availability_zones.available.names[0] : var.origin_availability_zone
+  lifecycle { prevent_destroy = true }
 }
 resource "aws_subnet" "rds" {
   count             = 2
   vpc_id            = aws_vpc.main.id
-  cidr_block        = cidrsubnet(var.vpc_cidr, 4, count.index + 1)
-  availability_zone = data.aws_availability_zones.available.names[count.index]
+  cidr_block        = var.rds_subnet_cidrs == null ? cidrsubnet(var.vpc_cidr, 4, count.index + 1) : var.rds_subnet_cidrs[count.index]
+  availability_zone = var.rds_availability_zones == null ? data.aws_availability_zones.available.names[count.index] : var.rds_availability_zones[count.index]
+  lifecycle { prevent_destroy = true }
 }
 resource "aws_route_table" "origin" {
   vpc_id = aws_vpc.main.id
@@ -169,8 +173,10 @@ resource "aws_db_parameter_group" "main" {
   name   = local.name
   family = "mysql8.4"
   parameter {
-    name  = "require_secure_transport"
-    value = "ON"
+    # The RDS parameter API represents ON as 1 for MySQL 8.4.
+    name         = "require_secure_transport"
+    value        = "1"
+    apply_method = "immediate"
   }
 }
 resource "aws_db_instance" "main" {
@@ -369,7 +375,7 @@ resource "aws_instance" "origin" {
     aws_vpc_security_group_egress_rule.bootstrap_public_https,
     aws_vpc_security_group_egress_rule.origin_mysql,
   ]
-  ami                         = data.aws_ssm_parameter.ubuntu.value
+  ami                         = var.origin_ami_id == null ? data.aws_ssm_parameter.ubuntu.value : var.origin_ami_id
   instance_type               = var.origin_instance_type
   subnet_id                   = aws_subnet.origin.id
   vpc_security_group_ids      = [aws_security_group.origin.id]
@@ -378,7 +384,7 @@ resource "aws_instance" "origin" {
   disable_api_termination     = true
   user_data                   = file("${path.module}/bootstrap-host.sh")
   dynamic "credit_specification" {
-    for_each = startswith(var.origin_instance_type, "t") ? [1] : []
+    for_each = local.origin_is_burstable ? [1] : []
     content { cpu_credits = "standard" }
   }
   metadata_options {
@@ -402,6 +408,7 @@ resource "aws_instance" "origin" {
 resource "aws_eip" "origin" {
   domain   = "vpc"
   instance = aws_instance.origin.id
+  lifecycle { prevent_destroy = true }
 }
 resource "aws_cloudwatch_metric_alarm" "instance" {
   alarm_name          = "${local.name}-ec2-health"

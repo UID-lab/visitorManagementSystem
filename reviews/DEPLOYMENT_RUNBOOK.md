@@ -1,5 +1,7 @@
 # Bangalore production deployment
 
+For the provisioned Mumbai environment, start with [First application release on existing infrastructure](FIRST_APPLICATION_RELEASE.md). Skip the new-infrastructure steps below.
+
 Use the same infrastructure for restricted bootstrap and live service. Work through the production checklist and secure approval at each phase. This runbook assumes federation or IAM Identity Center and a dedicated production account in Mumbai. Never paste keys, passwords, secret values, or state into GitHub.
 
 ```mermaid
@@ -9,7 +11,7 @@ flowchart LR
   C --> D["Deploy live configuration · verify SES and production health"]
 ```
 
-## Phase 1 — Infrastructure and restricted Elastic IP access
+## Phase 1 — New infrastructure only
 
 1. On your Mac, install AWS CLI v2, the Session Manager plugin, Terraform 1.11+, and GitHub CLI. Sign in with a short-lived federated profile. From the original repository, verify the checkout and target account.
 

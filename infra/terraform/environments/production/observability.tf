@@ -44,6 +44,14 @@ resource "aws_sns_topic_policy" "ses_events" {
 }
 resource "aws_sesv2_configuration_set" "mail" {
   configuration_set_name = "hatsoff-vms-production"
+  dynamic "delivery_options" {
+    for_each = var.ses_delivery_options == null ? [] : [var.ses_delivery_options]
+    content {
+      tls_policy           = delivery_options.value.tls_policy
+      max_delivery_seconds = delivery_options.value.max_delivery_seconds
+      sending_pool_name    = delivery_options.value.sending_pool_name
+    }
+  }
   suppression_options { suppressed_reasons = ["BOUNCE", "COMPLAINT"] }
 }
 resource "aws_sesv2_configuration_set_event_destination" "outcomes" {
@@ -130,7 +138,13 @@ resource "aws_cloudwatch_metric_alarm" "host_memory" {
   alarm_actions       = aws_sns_topic.alerts[*].arn
 }
 
+moved {
+  from = aws_cloudwatch_metric_alarm.ec2_credits
+  to   = aws_cloudwatch_metric_alarm.ec2_credits[0]
+}
+
 resource "aws_cloudwatch_metric_alarm" "ec2_credits" {
+  count               = local.origin_is_burstable ? 1 : 0
   alarm_name          = "${local.name}-cpu-credits"
   namespace           = "AWS/EC2"
   metric_name         = "CPUCreditBalance"
@@ -223,14 +237,14 @@ resource "aws_sns_topic_policy" "alerts" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow", Principal = { Service = "events.amazonaws.com" },
+      Sid    = "AllowEventBridge", Effect = "Allow", Principal = { Service = "events.amazonaws.com" },
       Action = "sns:Publish", Resource = aws_sns_topic.alerts[0].arn
       }, {
-      Effect    = "Allow", Principal = { Service = "cloudwatch.amazonaws.com" },
+      Sid       = "AllowCloudWatch", Effect = "Allow", Principal = { Service = "cloudwatch.amazonaws.com" },
       Action    = "sns:Publish", Resource = aws_sns_topic.alerts[0].arn
       Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
       }, {
-      Effect = "Allow", Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" },
+      Sid    = "AllowAccountRoot", Effect = "Allow", Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" },
       Action = "sns:*", Resource = aws_sns_topic.alerts[0].arn
     }]
   })

@@ -50,7 +50,7 @@ jobs:
             { echo 'Terraform initialization failed. Reproduce from an approved infrastructure workstation.'; exit 1; }
           sizing_args=()
           if [[ -n "$SIZING_JSON" ]]; then
-            jq -e 'type == "object" and ((keys - ["origin_architecture","origin_instance_type","origin_ebs_size_gib","rds_instance_class","rds_storage_gib","rds_max_storage_gib","rds_backup_retention_days","release_timeout_seconds"]) | length == 0)' <<< "$SIZING_JSON" >/dev/null
+            jq -e 'type == "object" and ((keys - ["origin_architecture","origin_instance_type","origin_ebs_size_gib","rds_instance_class","rds_storage_gib","rds_max_storage_gib","rds_backup_retention_days","release_timeout_seconds","origin_ami_id","origin_availability_zone","origin_subnet_cidr","rds_availability_zones","rds_subnet_cidrs","ses_delivery_options"]) | length == 0)' <<< "$SIZING_JSON" >/dev/null
             printf '%s\n' "$SIZING_JSON" > "$tmp/sizing.tfvars.json"
             sizing_args=(-var-file="$tmp/sizing.tfvars.json")
           fi

@@ -26,6 +26,11 @@ run "plans_bootstrap_vms_infrastructure" {
   }
 
   assert {
+    condition     = length(aws_cloudwatch_metric_alarm.ec2_credits) == 1 && aws_cloudwatch_metric_alarm.ec2_credits[0].metric_name == "CPUCreditBalance"
+    error_message = "The burstable EC2 default must retain the CPU credit alarm."
+  }
+
+  assert {
     condition = (
       aws_db_instance.main.storage_encrypted && aws_db_instance.main.deletion_protection &&
       aws_db_instance.main.backup_retention_period == 14 &&
@@ -58,4 +63,100 @@ run "plans_bootstrap_vms_infrastructure" {
     )
     error_message = "Bootstrap must plan immutable ECR repositories without requiring a verified SES domain."
   }
+}
+
+run "preserves_existing_mumbai_origin_layout" {
+  command = plan
+
+  variables {
+    origin_instance_type     = "m6g.large"
+    origin_architecture      = "arm64"
+    origin_ami_id            = "ami-00000000000000001"
+    origin_availability_zone = "ap-south-1b"
+    origin_subnet_cidr       = "10.0.48.0/20"
+    rds_availability_zones   = ["ap-south-1b", "ap-south-1a"]
+    rds_subnet_cidrs         = ["10.0.32.0/20", "10.0.16.0/20"]
+    ses_delivery_options     = { tls_policy = "REQUIRE" }
+  }
+
+  assert {
+    condition = (
+      aws_instance.origin.instance_type == "m6g.large" &&
+      aws_instance.origin.ami == "ami-00000000000000001" &&
+      length(aws_instance.origin.credit_specification) == 0 &&
+      length(aws_cloudwatch_metric_alarm.ec2_credits) == 0 &&
+      aws_subnet.origin.availability_zone == "ap-south-1b" &&
+      aws_subnet.origin.cidr_block == "10.0.48.0/20" &&
+      tolist(aws_subnet.rds[*].availability_zone) == var.rds_availability_zones &&
+      tolist(aws_subnet.rds[*].cidr_block) == var.rds_subnet_cidrs
+    )
+    error_message = "The ARM64 general-purpose origin must use pinned networking and AMI values without a burst credit setting or alarm."
+  }
+
+  assert {
+    condition = (
+      one(aws_db_parameter_group.main.parameter).name == "require_secure_transport" &&
+      one(aws_db_parameter_group.main.parameter).value == "1" &&
+      aws_sesv2_configuration_set.mail.delivery_options[0].tls_policy == "REQUIRE" &&
+      aws_sesv2_configuration_set.mail.delivery_options[0].max_delivery_seconds == null &&
+      toset(aws_sesv2_configuration_set_event_destination.outcomes.event_destination[0].matching_event_types) == toset(["DELIVERY", "BOUNCE", "COMPLAINT"])
+    )
+    error_message = "RDS must require TLS and SES must preserve a supplied TLS policy without inventing a timeout or changing outcome tracking."
+  }
+}
+
+run "keeps_alerts_publishers_scoped" {
+  command = plan
+
+  override_data {
+    target          = data.aws_caller_identity.current
+    override_during = plan
+    values          = { account_id = "123456789012" }
+  }
+
+  override_data {
+    target          = data.aws_partition.current
+    override_during = plan
+    values          = { partition = "aws" }
+  }
+
+  override_resource {
+    target          = aws_sns_topic.alerts[0]
+    override_during = plan
+    values          = { arn = "arn:aws:sns:ap-south-1:123456789012:hatsoff-blr-production-alerts" }
+  }
+
+  assert {
+    condition = (
+      [for statement in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : statement.Sid] == ["AllowEventBridge", "AllowCloudWatch", "AllowAccountRoot"] &&
+      alltrue([for statement in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : statement.Resource == aws_sns_topic.alerts[0].arn]) &&
+      jsondecode(aws_sns_topic_policy.alerts.policy).Statement[0].Principal.Service == "events.amazonaws.com" &&
+      jsondecode(aws_sns_topic_policy.alerts.policy).Statement[0].Action == "sns:Publish" &&
+      jsondecode(aws_sns_topic_policy.alerts.policy).Statement[1].Principal.Service == "cloudwatch.amazonaws.com" &&
+      jsondecode(aws_sns_topic_policy.alerts.policy).Statement[1].Action == "sns:Publish" &&
+      jsondecode(aws_sns_topic_policy.alerts.policy).Statement[1].Condition.StringEquals["aws:SourceAccount"] == "123456789012" &&
+      jsondecode(aws_sns_topic_policy.alerts.policy).Statement[2].Principal.AWS == "arn:aws:iam::123456789012:root"
+    )
+    error_message = "Keep distinct SIDs, exact topic scope, service publish permissions and the CloudWatch source-account condition."
+  }
+}
+
+run "rejects_invalid_ses_delivery_timeout" {
+  command = plan
+
+  variables {
+    ses_delivery_options = { tls_policy = "REQUIRE", max_delivery_seconds = 0 }
+  }
+
+  expect_failures = [var.ses_delivery_options]
+}
+
+run "rejects_duplicate_database_availability_zones" {
+  command = plan
+
+  variables {
+    rds_availability_zones = ["ap-south-1a", "ap-south-1a"]
+  }
+
+  expect_failures = [var.rds_availability_zones]
 }
