@@ -8,6 +8,10 @@ export class HealthController {
   constructor(private db: DataSource) {}
 
   @Public()
+  @Get('live')
+  live() { return { status: 'ok' }; }
+
+  @Public()
   @Get()
   async check() {
     try {

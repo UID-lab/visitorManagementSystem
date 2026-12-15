@@ -22,7 +22,7 @@ Branch Admins oversee a branch. Super Admins have tenant-wide permissions.
 | Invite and host notification delivery | Implemented for SMTP | Approved email invitations, host arrival/departure messages, and gate-triggered approval reminders are sent by the queue worker. Local messages appear in Mailpit. |
 | Face photo and government ID | Implemented for walk-ins | Reception captures a face photo and photographs the government ID for each walk-in guest. The API enforces complete evidence at registration and at both gate check-in paths. |
 | Visitor directory and browser dictation | Implemented with browser dependencies | Authorized branch staff can browse newest-first visitor records and identity images. Walk-in and pre-registration users can dictate supported fields through the browser speech service or type. |
-| Phone OTP and S3 document storage | Scaffolded | The walk-in flow does not verify a phone. Its identity images are stored in MySQL. |
+| Phone OTP and S3 document storage | Scaffolded | The walk-in flow does not verify a phone. Its identity images are stored in MySQL and archived to private S3 when configured. |
 | Approvals and screening | Implemented with gaps | Walk-ins require a recorded branch approval before entry. Assigned hosts and branch approvers also review pre-registered visits when required. Blacklist and identity reuse exist. Auto-approve matching, escalation, and watchlist matching are incomplete. |
 | Rooms, recurrence, assets, vehicle tracking, NDA, and health declarations | Scaffolded | The visit stores a vehicle number. Vehicle entry and exit tracking and these other workflows remain open. |
 | Branch presence and reporting | Implemented with gaps | Branch-scoped presence, division filtering, CSV/PDF exports, and scheduled and manual SMTP reports work. Roll-call marks persist while a booking is inside. The checklist also shows today’s recent checkout times in IST. |
@@ -235,7 +235,7 @@ Open `/docs` on the API host or web host. Use **Auth → Sign in** with a seeded
 | `NO_PROXY`, `no_proxy` | Init service `localstack,localhost,127.0.0.1` | Sends the AWS CLI setup traffic directly to LocalStack. | Yes |
 | `SQS_NOTIFICATIONS_URL` | Compose `http://localstack:4566/000000000000/hal-vms-notifications` | Notification queue. | Sample URL only |
 | `SQS_JOBS_URL` | Compose `http://localstack:4566/000000000000/hal-vms-jobs` | Background-job queue. | Sample URL only |
-| `DOCUMENTS_BUCKET`, `DOCUMENTS_KMS_KEY` | Unset | S3 bucket and KMS key for the representative document service. | No |
+| `DOCUMENTS_BUCKET`, `DOCUMENTS_KMS_KEY` | Unset | Private production evidence bucket and KMS key. | No |
 | `LOG_LEVEL`, `SERVICE_NAME` | `info`, `hal-vms-api` | Pino verbosity and service field. | No |
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Compose `root`, `hal_vms`, `vms`, `vms` | MySQL container initialization. | Sample credentials only |
 | `K6_BASE_URL`, `K6_VUS`, `K6_TOKEN` | `http://localhost:3000`, `500`, `test-token` | k6 target, steady-user count, and a token variable the draft currently ignores. | Test only |
@@ -428,9 +428,9 @@ For a browser smoke test, follow the visit walkthrough above. At 360, 768, and 1
 
 ## 14. Deployment
 
-The Terraform draft describes Mumbai networking, ECS Fargate API and worker behind an ALB/WAF, Multi-AZ MySQL RDS and a replica, ElastiCache, SQS/DLQs, S3/KMS, Secrets Manager, CloudFront, and CloudWatch alarms. It has existing syntax and wiring gaps and has not been deployed.
+The production root in Mumbai uses one EC2 instance with an Elastic IP and private RDS. Start with restricted bootstrap access through SSM. Switch the same environment to the approved company subdomain and HTTPS after acceptance.
 
-GitHub Actions defines lint/typecheck, unit and integration tests, security scans, AWS OIDC/ECR, ECS deployment, and a staging k6 job. Frontend deployment and referenced ECS helper files are incomplete. Check the current pull request for build and test results. See the [rollout plan](docs/rollout.md).
+GitHub Actions checks lint, types, isolated MySQL integration, Compose startup, Terraform and image scans. Trusted main can publish scanned image digests to ECR after activation. A protected manual workflow handles production releases and rollback. See the [production runbook](docs/production-runbook.md).
 
 ## 15. Known limitations and next steps
 
@@ -438,7 +438,7 @@ See the [HATSOFF recovery and registration guide](docs/VMS_11_RECOVERY.md) for t
 
 The full persistence walkthrough, startup timings, and release checks are in the [development journey](docs/VMS_10_PERSISTENCE_JOURNEY.md). Review the [bug register](bugs/README.md) before release. Single employee creation sends the welcome email after commit using `SMTP_URL` and `VISITOR_MAIL_FROM`. The response indicates whether SMTP accepted it. Visit entry uses live gadget capture, and phone dictation fills only a complete number.
 
-Finish SMS delivery, S3-backed document storage, phone OTP, branch and tenant authorization across remaining legacy resources, audit and privacy controls, approval escalation, and retention enforcement. Harden refresh and idempotency, triage the dependency audit findings, synchronize OpenAPI with the controllers, repair Terraform and CI, and verify deployment, failover, and staging load before piloting with real visitor data.
+The [production readiness audit](docs/production-readiness-audit.md) tracks outstanding privacy approval, image security, load capacity, and AWS validation.
 
 ### Historical verification notes
 
@@ -454,8 +454,8 @@ Use the next unused branch in the `feat/VMS-01`, `feat/VMS-02` sequence. Title i
 
 See the [branding, voice entry and shared approvals guide](docs/VMS_11_BRANDING_AND_APPROVALS.md) for Super Admin settings, named approvers and the gate reminder queue.
 
-### Bangalore staging and production
+### Bangalore production setup
 
-For Mac troubleshooting and AWS Console setup, use the [Bangalore Setup Guide](docs/BANGALORE_MAC_AND_AWS_CONSOLE.md) or [download the Word document](docs/downloads/HATSOFF-Bangalore-Setup.docx).
+Follow the [three-phase runbook](reviews/DEPLOYMENT_RUNBOOK.md), [AWS plan](reviews/AWS_PLAN.md), [CI/CD configuration](reviews/CI_CD.md), and [production checklist](reviews/PRODUCTION_CHECKLIST.md). Bootstrap uses the same production infrastructure and a separate synthetic database, with mail, password recovery, and S3 evidence writes disabled. Elastic IP HTTP access is limited to approved tester CIDRs, with SSM port forwarding as the default.
 
-Use the production Compose definition and the Bangalore Terraform stack for a release. Stage runs from `hatsoffVms` and production promotes through `main`. See the [deployment runbook](reviews/DEPLOYMENT_RUNBOOK.md), [AWS plan](reviews/AWS_PLAN.md), [module review](reviews/MODULES.md), [CI/CD design](reviews/CI_CD.md), and [Swagger test guide](docs/SWAGGER_TEST_GUIDE.md).
+Production uses Node.js 24.22.3 on Ubuntu 24.04. Terraform defaults to ARM64 EC2 `t4g.large` and private MySQL 8.4 `db.t4g.medium`, with 50 GiB storage each. Deployments read mode-specific credentials from AWS Secrets Manager. Live delivery uses SES v2, and private S3 stores archived evidence alongside retained encrypted MySQL originals. The [readiness audit](docs/production-readiness-audit.md) describes latest evidence and blockers. Local Docker development continues to use its database, queue emulator and Mailpit. Use `VMS_SKIP_GIT_SYNC=1 ./scripts/start-local.sh` to start the current local checkout.

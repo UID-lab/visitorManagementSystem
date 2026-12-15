@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { redisClient } from '../src/common/redis.module';
 import { QueueProducer } from '../src/modules/queue/queue.producer';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { IdempotencyInterceptor } from '../src/common/interceptors/idempotency.interceptor';
 
@@ -25,7 +25,9 @@ describe('Visitor lifecycle (e2e)', () => {
   const sampleImage = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAMAAwDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAUH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AgigyIAAB/9k=';
   const evidence = { face: sampleImage, governmentId: sampleImage };
   const meeting = { category: 'MEETING', subject: 'Verification meeting', agenda: 'Inspect the visitor flow', location: 'Lab' };
-  const enqueueApprovalReminder = jest.fn(async (_visitId: string, _stepId: string) => undefined);
+  const notificationQueue = new QueueProducer();
+  const enqueueApprovalReminder = jest.fn((visitId: string, stepId: string, em: EntityManager) =>
+    notificationQueue.enqueueApprovalReminder(visitId, stepId, em));
   const checkinKey = randomUUID();
   const visitorName = `E2E Visitor ${checkinKey}`;
 
@@ -35,8 +37,8 @@ describe('Visitor lifecycle (e2e)', () => {
         enqueueApprovalReminder,
         enqueueInvite: async () => undefined,
         enqueueScreening: async () => undefined,
-        enqueueCheckInNotification: async () => undefined,
-        enqueueCheckOutNotification: async () => undefined,
+        enqueueCheckInNotification: notificationQueue.enqueueCheckInNotification.bind(notificationQueue),
+        enqueueCheckOutNotification: notificationQueue.enqueueCheckOutNotification.bind(notificationQueue),
       }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -147,7 +149,7 @@ describe('Visitor lifecycle (e2e)', () => {
         .set('Authorization', 'Bearer '+guard).send({ qrToken: created.qrToken, gateId: 'gate-blr-main' }).expect(403);
       expect(denied.body.message).toBe('A face photo and government ID are required for every walk-in visitor');
     } finally {
-      await db.query('INSERT INTO visit_identity_evidence VALUES (?,?,?,?)',
+      await db.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES (?,?,?,?)',
         [created.visit.id, 1, companion.face, companion.government_id]);
     }
     const res = await request(app.getHttpServer())
@@ -316,7 +318,12 @@ describe('Visitor lifecycle (e2e)', () => {
       expect(responses.map(response => response.status).sort()).toEqual([202, 409]);
     });
     expect(enqueueApprovalReminder).toHaveBeenCalledTimes(1);
-    expect(enqueueApprovalReminder).toHaveBeenCalledWith(pass.visit.id, step.id);
+    expect(enqueueApprovalReminder).toHaveBeenCalledWith(pass.visit.id, step.id, expect.anything());
+    const [outbox] = await app.get(DataSource).query(
+      "SELECT COUNT(*) AS total FROM notification_outbox WHERE visit_id=? AND step_id=? AND job_type='approval.remind'",
+      [pass.visit.id, step.id],
+    );
+    expect(Number(outbox.total)).toBe(1);
     const reminderQueue = (await pending(host)).body;
     expect(reminderQueue[0]).toMatchObject({ id: step.id, remindedAt: expect.any(String) });
     await decide(step.id,approver).expect(403);
@@ -324,7 +331,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const next = (await pending(approver)).body.find((item: any) => item.visitId === pass.visit.id);
     expect(next).toMatchObject({ remindedAt: expect.any(String), vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
     await remind(guard).expect(202);
-    expect(enqueueApprovalReminder).toHaveBeenLastCalledWith(pass.visit.id, next.id);
+    expect(enqueueApprovalReminder).toHaveBeenLastCalledWith(pass.visit.id, next.id, expect.anything());
     expect(next.requiresGadgetReview).toBe(true);
     expect(next.meeting.location).toBe('Lab');
     await decide(next.id,approver).expect(409);

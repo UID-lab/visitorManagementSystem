@@ -72,11 +72,12 @@ export class DirectoryService {
         WHERE s.visit_id=? AND s.status='PENDING' AND v.status='PENDING_APPROVAL' AND NOT (${priorUnresolved})`, [id]);
       if (!steps.some(step => isAssignee(step, user))) throw new ForbiddenException('Identity images are outside your review scope');
     }
-    const [image] = await this.ds.query(`SELECT ${kind === 'face' ? 'face' : 'government_id'} AS bytes
+    const [image] = await this.ds.query(`SELECT ${kind === 'face' ? 'face' : 'government_id'} AS bytes,
+      IF(archived_at IS NULL, NULL, ${kind === 'face' ? 'face_object_key' : 'government_object_key'}) AS objectKey
       FROM visit_identity_evidence WHERE visit_id=? AND person_index=?`, [id, personIndex]);
     if (!image) throw new NotFoundException('Identity image not found');
     await this.audit.record({ tenantId: user.tenantId, branchId: visit.branch_id, actorUserId: user.userId,
       action: 'VISIT_IDENTITY_READ', entityKind: 'VISIT', entityId: id, after: { personIndex, kind } });
-    return openEvidence(image.bytes as Buffer, id, personIndex, kind as EvidenceKind);
+    return { objectKey: image.objectKey as string | null, bytes: openEvidence(image.bytes as Buffer, id, personIndex, kind as EvidenceKind) };
   }
 }

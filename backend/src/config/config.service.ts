@@ -43,7 +43,9 @@ export class AppConfig {
       synchronize: false, // migrations only, ever
       retryAttempts: 3,
       ssl,
+      connectTimeout: 5000,
       extra: {
+        queueLimit: 50,
         connectionLimit: 12,
         // MySQL's test image uses caching_sha2_password. Only permit retrieval on developer loopback.
         allowPublicKeyRetrieval: !this.isProd && !ssl && ['127.0.0.1', 'localhost', '::1'].includes(host),

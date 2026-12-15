@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DateTime } from 'luxon';
-import { createTransport } from 'nodemailer';
+import { createMailTransport, mailConfigured } from '../../common/mail/transport';
 import { DataSource } from 'typeorm';
 
 const zone = process.env.WEEKLY_REPORT_TIMEZONE || 'Asia/Kolkata';
@@ -85,7 +85,7 @@ export class ReportsService {
 
   @Cron(cron, { timeZone: zone, name: 'daily-branch-reports' })
   async deliverScheduled() {
-    if (!process.env.SMTP_URL) return;
+    if (!mailConfigured()) return;
     const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name, id');
     const deliver = async (scope: string, group: Branch[], tenantWide: boolean) => {
       try { await this.deliver(scope, group, tenantWide, false); }
@@ -110,8 +110,7 @@ export class ReportsService {
   }
 
   private async deliver(scope: string, branches: Branch[], tenantWide: boolean, manual: boolean) {
-    const smtp = process.env.SMTP_URL;
-    if (!smtp) throw new ServiceUnavailableException('SMTP is not configured');
+    if (!mailConfigured()) throw new ServiceUnavailableException('Mail is not configured');
     const branch = branches[0];
     const period = DateTime.now().setZone(zone).minus({ days: 1 }).toISODate()!;
     const recipients: { email: string }[] = await this.db.query(
@@ -133,7 +132,7 @@ export class ReportsService {
       )).length) return { sent: false, reason: 'Scheduled report already sent' };
 
       const reports = await Promise.all(branches.map(item => this.activity(item, period, period)));
-      await createTransport({ url: smtp, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }).sendMail({
+      await createMailTransport().sendMail({
         from: process.env.REPORTS_FROM || 'reports@hal.example.com',
         bcc: recipients.map(item => item.email),
         subject: `Hatsoff VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,

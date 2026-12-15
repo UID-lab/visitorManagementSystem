@@ -1,5 +1,7 @@
 # HAL Visitor Management System — Architecture
 
+> Historical deployment reference. For current AWS setup, use the [production-only runbook](../reviews/DEPLOYMENT_RUNBOOK.md).
+
 ## Assumptions
 
 1. **Tenant model**: HAL is the single tenant at launch; the schema is branch-scoped, with a `tenants` table so multi-tenant (other MNCs or HAL subsidiaries) can be enabled later without migration pain. Row-level scoping by `branch_id` (and `tenant_id` when multi-tenancy is switched on) rather than schema-per-tenant.

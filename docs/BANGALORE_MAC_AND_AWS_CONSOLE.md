@@ -1,4 +1,6 @@
 ---
+
+> Historical deployment reference. For current AWS setup, use the [production-only runbook](../reviews/DEPLOYMENT_RUNBOOK.md).
 title: "HATSOFF VMS — Bangalore setup guide"
 subtitle: "Mac verification, staging in the AWS Console, and production promotion"
 ---

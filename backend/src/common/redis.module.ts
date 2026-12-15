@@ -36,8 +36,30 @@ export class RedisService {
   sismember(key: string, val: string) { return this.c.sismember(key, val); }
 
   // Refresh-token rotation store: tokenHash → {userId, familyId}, TTL 30 days.
-  async storeRefresh(hash: string, val: object) { return this.c.setex(`rt:${hash}`, 30 * 86400, JSON.stringify(val)); }
-  async getRefresh(hash: string) { const v = await this.c.get(`rt:${hash}`); return v ? JSON.parse(v) : null; }
+  async storeRefresh(hash: string, val: { userId: string; familyId: string; authVersion: number }) {
+    return this.c.eval(`
+      if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+      redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+      return 1
+    `, 2, `rt:${hash}`, `rt-revoked:${val.familyId}`, JSON.stringify(val), 30 * 86400);
+  }
+  async consumeRefresh(hash: string): Promise<{ userId: string; familyId: string; authVersion: number } | 'reused' | null> {
+    const value = await this.c.eval(`
+      local token = redis.call('GET', KEYS[1])
+      if not token then
+        local family = redis.call('GET', KEYS[2])
+        if not family then return false end
+        redis.call('SET', 'rt-revoked:' .. family, '1', 'EX', ARGV[1])
+        return 'reused'
+      end
+      local family = cjson.decode(token).familyId
+      if redis.call('EXISTS', 'rt-revoked:' .. family) == 1 then return 'reused' end
+      redis.call('DEL', KEYS[1])
+      redis.call('SET', KEYS[2], family, 'EX', ARGV[1])
+      return token
+    `, 2, `rt:${hash}`, `rt-used:${hash}`, 30 * 86400);
+    return typeof value === 'string' && value !== 'reused' ? JSON.parse(value) : value as 'reused' | null;
+  }
 
   async loadRolePermissions(roleCode: string): Promise<Permission[]> {
     return ROLE_PERMISSIONS[roleCode] ?? [];

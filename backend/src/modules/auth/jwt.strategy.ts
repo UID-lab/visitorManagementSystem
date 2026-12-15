@@ -25,6 +25,9 @@ export class JwtAuthMiddleware implements NestMiddleware {
     }
     try {
       const payload = await this.jwt.verifyAsync(token, { secret: AppConfig.jwt.accessSecret, issuer: AppConfig.jwt.issuer });
+      if (payload.familyId && await redisClient.get(`rt-revoked:${payload.familyId}`)) {
+        return res.status(401).json({ code: 'TOKEN_REVOKED', message: 'Token revoked' });
+      }
       const [active] = await this.ds.query(
         'SELECT id FROM users WHERE id=? AND tenant_id=? AND is_active=TRUE AND must_change_password=FALSE AND auth_version=?',
         [payload.sub, payload.tenantId, payload.authVersion ?? 0],

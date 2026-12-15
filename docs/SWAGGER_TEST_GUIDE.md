@@ -24,7 +24,8 @@ Paths below all start with `/v1`. Query parameters and path IDs go in their sepa
 
 | Operation | What to enter | Expected response and check |
 | --- | --- | --- |
-| GET `/health` | Remove authorization first. | **200** with `status: "ok"`, service and uptime. Database failure produces **503**. |
+| GET `/health/live` | Remove authorization first. | **200** with `status: "ok"` when the API process can respond. |
+| GET `/health` | Keep authorization off. | **200** with `status: "ok"`, service and uptime. MySQL or Redis failure produces **503**. |
 | POST `/auth/login` | `{email,password}`. Test valid credentials, then make one attempt with an incorrect password. | **200** with session tokens for the valid login, **401** for the incorrect credential. |
 | GET `/auth/me` | Bearer token. | **200** with user identity and scoped branches, gates, hosts and permissions. Confirm branch-only accounts get their expected scope. |
 | POST `/auth/refresh` | `{refreshToken}` from a test session. | **201**, new access/refresh pair. Retry the original refresh token and confirm **401**. |
@@ -44,7 +45,7 @@ Use unique emails and employee codes for the new accounts. Complete the reset be
 | PATCH `/employees/{id}` | Admin, use the new employee ID and `{fullName,email,employeeCode,department,branchId,role}`. | **200** with the persisted fields. List and verify the change. |
 | POST `/auth/password-reset/request` | Public, `{email}` for the test employee. Repeat for a nonexistent address. | **202** with the same neutral confirmation for both. |
 | GET `/employees/password-resets` | Branch Admin, then Super Admin. | **200**, an array of scoped pending entries. Only the test employee request is listed. |
-| POST `/employees/{id}/password-reset` | Authorized admin, test employee ID, empty body. | **200**, reset link status `ISSUED`. Retrieve the one-time link from Mailpit or the controlled staging mailbox. |
+| POST `/employees/{id}/password-reset` | Authorized admin, test employee ID, empty body. | **200**, reset link status `ISSUED`. Retrieve the one-time link from Mailpit. |
 | POST `/auth/password-reset/complete` | Public, `{token,password}` with the link token and a new policy-compliant password. | **200**. Sign in with the new password. Reuse the link and confirm rejection. |
 | DELETE `/employees/{id}` | Admin, test employee ID. | **204** and empty body. Confirm the account is inactive and cannot sign in. |
 

@@ -67,33 +67,28 @@ export class AuthService {
   }
 
   async refresh(presented: string) {
-    const h = this.hash(presented);
-    const stored = await this.redis.getRefresh(h);
-    if (stored) {
-      // Normal rotation: consume and issue a new pair.
-      await this.redis.del(`rt:${h}`);
-      const user = await this.loadUser(stored.userId);
-      const { authVersion, ...identity } = user;
-      if ((stored.authVersion ?? 0) !== (authVersion ?? 0)) throw new UnauthorizedException('Session revoked. Sign in again.');
-      return this.issueTokens(identity, authVersion);
+    if (typeof presented !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(presented)) {
+      throw new UnauthorizedException({ code: 'INVALID_REFRESH', message: 'Unknown refresh token' });
     }
-    // Already-consumed token presented → possible replay; kill the family.
-    const reused = await this.redis.get(`rtfam:${h}`);
-    if (reused) {
-      await this.revokeFamily(reused);
+    const stored = await this.redis.consumeRefresh(this.hash(presented));
+    if (stored === 'reused') {
       throw new UnauthorizedException({ code: 'REFRESH_REUSED', message: 'Session revoked. Re-login required.' });
     }
-    throw new UnauthorizedException({ code: 'INVALID_REFRESH', message: 'Unknown refresh token' });
+    if (!stored) throw new UnauthorizedException({ code: 'INVALID_REFRESH', message: 'Unknown refresh token' });
+    const { authVersion, ...identity } = await this.loadUser(stored.userId);
+    if ((stored.authVersion ?? 0) !== authVersion) throw new UnauthorizedException('Session revoked. Sign in again.');
+    return this.issueTokens(identity, authVersion, stored.familyId);
   }
 
-  async issueTokens(user: AuthedUser, authVersion = 0) {
+  async issueTokens(user: AuthedUser, authVersion = 0, familyId = randomBytes(16).toString('hex')) {
     const accessToken = await this.jwt.signAsync(
-      { sub: user.userId, tenantId: user.tenantId, roles: user.roles, authVersion },
+      { sub: user.userId, tenantId: user.tenantId, roles: user.roles, authVersion, familyId },
       { secret: AppConfig.jwt.accessSecret, expiresIn: AppConfig.jwt.accessTtl, issuer: AppConfig.jwt.issuer, jwtid: randomBytes(16).toString('hex') },
     );
     const refreshToken = randomBytes(32).toString('base64url');
-    const familyId = randomBytes(8).toString('hex');
-    await this.redis.storeRefresh(this.hash(refreshToken), { userId: user.userId, familyId, authVersion });
+    if (!await this.redis.storeRefresh(this.hash(refreshToken), { userId: user.userId, familyId, authVersion })) {
+      throw new UnauthorizedException({ code: 'REFRESH_REUSED', message: 'Session revoked. Re-login required.' });
+    }
     return { accessToken, refreshToken, expiresIn: AppConfig.jwt.accessTtl, user };
   }
 
@@ -179,6 +174,4 @@ export class AuthService {
       roles: roles.map((r: any) => ({ roleCode: r.roleCode, branchId: r.branchId })),
     };
   }
-  private async revokeFamily(familyId: string) { /* SCAN + DEL all rt:* with familyId */ }
-  private async getRefresh(h: string) { return this.redis.getRefresh(h); }
 }

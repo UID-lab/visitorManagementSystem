@@ -1,5 +1,7 @@
 # HAL VMS project guide
 
+> Historical deployment reference. For current AWS setup, use the [production-only runbook](../reviews/DEPLOYMENT_RUNBOOK.md).
+
 ## Part 1 — The big picture
 
 ### What happens to a visitor

@@ -95,7 +95,7 @@ export class CheckinService {
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
     arrival?: { face: Buffer; governmentId: Buffer }[]): Promise<CheckInResult> {
-    const checkedIn = await this.ds.transaction(async (em) => {
+    return this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
@@ -105,7 +105,7 @@ export class CheckinService {
          JOIN visitors vi ON vi.id = v.visitor_id
          JOIN users u ON u.id = v.host_user_id
          JOIN branches b ON b.id = v.branch_id
-         WHERE v.id = ? FOR UPDATE`,
+         WHERE v.id = ? FOR UPDATE OF v`,
         [visitId],
       );
       const v = rows[0];
@@ -136,8 +136,8 @@ export class CheckinService {
         if (!v.visitor_email?.trim()) throw new UnprocessableEntityException('Visitor email is required before entry');
         if (!arrival.length || arrival.length !== Number(v.no_of_persons))
           throw new UnprocessableEntityException('Capture a face photo and government ID for every visitor in the booking');
-        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id) VALUES ' +
-          arrival.map(() => '(?,?,?,?)').join(','), arrival.flatMap((person, index) => evidenceRow(visitId, index, person)));
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id, archive_next_at) VALUES ' +
+          arrival.map(() => '(?,?,?,?,IF(?,NOW(6),NULL))').join(','), arrival.flatMap((person, index) => [...evidenceRow(visitId, index, person), Boolean(process.env.DOCUMENTS_BUCKET)]));
         await em.query(`UPDATE approval_steps SET status='SKIPPED', decided_at=NOW(6), decided_by=?,
           comment='Entry verified by gate staff' WHERE visit_id=? AND status='PENDING'`, [user!.userId, visitId]);
         await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
@@ -166,27 +166,22 @@ export class CheckinService {
       const pass = arrival ? {
         qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active'),
       } : {};
-      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostUserId: v.host_user_id,
-        visitorName: v.full_name, branchId: v.branch_id };
+      await this.queue.enqueueCheckInNotification(visitId, em);
+      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostNotified: true };
     });
-    const { hostUserId, visitorName, branchId, ...result } = checkedIn;
-    const hostNotified = await this.queue.enqueueCheckInNotification(visitId, hostUserId, visitorName, branchId)
-      .then(() => true, () => false);
-    return { ...result, hostNotified };
   }
 
   async checkOut(visitId: string, user?: AuthedUser): Promise<CheckInResult> {
-    const result = await this.ds.transaction(async (em) => {
+    return this.ds.transaction(async (em) => {
       const v = (await em.query(`SELECT status, branch_id, badge_no, tenant_id FROM visits WHERE id=? FOR UPDATE`, [visitId]))[0];
       if (!v) throw new ConflictException('No such visit');
       if (user) assertResourcePermission(user, v.tenant_id, v.branch_id, 'checkout.execute');
       if (v.status !== 'CHECKED_IN') throw new ConflictException({ code: 'NOT_CHECKED_IN', message: 'Visitor is not checked in' });
       await em.query(`UPDATE visits SET status='CHECKED_OUT', checked_out_at=NOW(6) WHERE id=?`, [visitId]);
       await em.query(`DELETE FROM presence WHERE visit_id=?`, [visitId]);
-      return { visitId, status: 'CHECKED_OUT', badgeNo: v.badge_no, badgeHtml: '' };
+      await this.queue.enqueueCheckOutNotification(visitId, em);
+      return { visitId, status: 'CHECKED_OUT', badgeNo: v.badge_no, badgeHtml: '', hostNotified: true };
     });
-    const hostNotified = await this.queue.enqueueCheckOutNotification(visitId).then(() => true, () => false);
-    return { ...result, hostNotified };
   }
 
   /** Emergency roll-call (D9): single indexed read on the primary. */

@@ -23,42 +23,47 @@ esac
 . ./scripts/local-container-runtime.sh
 ensure_host_tools
 
-branch=$(git symbolic-ref --quiet --short HEAD) || {
-  printf '%s\n' 'Switch to a local branch before starting the app.' >&2
-  exit 1
-}
-remote=$(git config --get "branch.$branch.remote") || {
-  printf 'Branch %s has no upstream. Set its Git upstream, then retry.\n' "$branch" >&2
-  exit 1
-}
-upstream=$(git config --get "branch.$branch.merge") || {
-  printf 'Branch %s has no upstream ref. Set its Git upstream, then retry.\n' "$branch" >&2
-  exit 1
-}
+if [ "${VMS_SKIP_GIT_SYNC:-0}" = 1 ]; then
+  branch=$(git symbolic-ref --quiet --short HEAD || printf 'detached HEAD\n')
+  printf '%s\n' 'Starting the current checkout without Git sync.'
+else
+  branch=$(git symbolic-ref --quiet --short HEAD) || {
+    printf '%s\n' 'Switch to a local branch before starting the app.' >&2
+    exit 1
+  }
+  remote=$(git config --get "branch.$branch.remote") || {
+    printf 'Branch %s has no upstream. Set its Git upstream, then retry.\n' "$branch" >&2
+    exit 1
+  }
+  upstream=$(git config --get "branch.$branch.merge") || {
+    printf 'Branch %s has no upstream ref. Set its Git upstream, then retry.\n' "$branch" >&2
+    exit 1
+  }
 
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  printf '%s\n' 'Commit or stash your tracked changes before syncing the branch.' >&2
-  exit 1
-fi
-
-printf 'Syncing %s from %s…\n' "$branch" "$remote"
-if ! git fetch "$remote" "$upstream"; then
-  # Check the names advertised by the remote, since a case-insensitive disk may
-  # resolve an incorrectly cased remote-tracking ref locally.
-  if refs=$(git ls-remote --heads "$remote"); then
-    match=$(printf '%s\n' "$refs" |
-      awk -v ref="$upstream" 'tolower($2) == tolower(ref) { print $2 }')
-    if [ "$match" != "$upstream" ]; then
-      printf 'The upstream %s does not exist on %s. Branch names are case-sensitive on the remote.\n' "$upstream" "$remote" >&2
-      if [ -n "$match" ]; then
-        printf 'Matching remote branch: %s\n' "${match#refs/heads/}" >&2
-      fi
-      printf '%s\n' 'Keep this checkout for any local work and switch to the exact remote branch in a separate checkout, or correct the local upstream before retrying.' >&2
-    fi
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    printf '%s\n' 'Commit or stash your tracked changes before syncing the branch.' >&2
+    exit 1
   fi
-  exit 1
+
+  printf 'Syncing %s from %s…\n' "$branch" "$remote"
+  if ! git fetch "$remote" "$upstream"; then
+    # Check the names advertised by the remote, since a case-insensitive disk may
+    # resolve an incorrectly cased remote-tracking ref locally.
+    if refs=$(git ls-remote --heads "$remote"); then
+      match=$(printf '%s\n' "$refs" |
+        awk -v ref="$upstream" 'tolower($2) == tolower(ref) { print $2 }')
+      if [ "$match" != "$upstream" ]; then
+        printf 'The upstream %s does not exist on %s. Branch names are case-sensitive on the remote.\n' "$upstream" "$remote" >&2
+        if [ -n "$match" ]; then
+          printf 'Matching remote branch: %s\n' "${match#refs/heads/}" >&2
+        fi
+        printf '%s\n' 'Keep this checkout for any local work and switch to the exact remote branch in a separate checkout, or correct the local upstream before retrying.' >&2
+      fi
+    fi
+    exit 1
+  fi
+  git merge --ff-only FETCH_HEAD
 fi
-git merge --ff-only FETCH_HEAD
 
 mark_phase "Git sync"
 
@@ -124,6 +129,11 @@ compose_up() {
 
 build_key=$({ git rev-parse HEAD:backend HEAD:frontend; printf '%s' "$compose_config"; } | git hash-object --stdin)
 cache_file=$(git rev-parse --git-path "hatsoff-build-$build_key")
+cache_allowed=1
+if [ "${VMS_SKIP_GIT_SYNC:-0}" = 1 ] &&
+   [ -n "$(git status --porcelain --untracked-files=normal -- backend frontend)" ]; then
+  cache_allowed=0
+fi
 images=$(docker compose config --images | sort -u)
 image_ids() {
   # Compose image references are newline-delimited Docker names without spaces.
@@ -131,7 +141,7 @@ image_ids() {
   docker image inspect --format '{{.Id}}' $images 2>/dev/null
 }
 ids=$(image_ids) || ids=
-if [ -n "$ids" ] && [ -f "$cache_file" ] && [ "$(cat "$cache_file")" = "$ids" ]; then
+if [ "$cache_allowed" = 1 ] && [ -n "$ids" ] && [ -f "$cache_file" ] && [ "$(cat "$cache_file")" = "$ids" ]; then
   printf '%s\n' 'Reusing images for this source and Compose configuration.'
 else
   printf '%s\n' 'Building Hatsoff VMS images…'
@@ -180,7 +190,7 @@ if ! curl --noproxy '*' --max-time 12 -fsS "http://localhost:${api_binding##*:}/
   startup_failed
 fi
 
-if ids=$(image_ids) && [ -n "$ids" ]; then
+if [ "$cache_allowed" = 1 ] && ids=$(image_ids) && [ -n "$ids" ]; then
   printf '%s\n' "$ids" >"$cache_file"
 fi
 mark_phase "HTTP verification"

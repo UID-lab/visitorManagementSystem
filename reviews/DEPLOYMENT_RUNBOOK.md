@@ -1,297 +1,166 @@
-# Set up staging, then production
+# Bangalore production deployment
 
-This runbook provisions one Bangalore branch per environment. It uses a protected GitHub environment and a separate AWS identity for infrastructure administration. Have the AWS account ID and credentials, DNS control, sender approval, a budget, and a change window before applying.
+Use the same infrastructure for restricted bootstrap and live service. Work through the production checklist and secure approval at each phase. This runbook assumes federation or IAM Identity Center and a dedicated production account in Mumbai. Never paste keys, passwords, secret values, or state into GitHub.
 
-## 1. Provision staging without affecting production
+```mermaid
+flowchart LR
+  A["Restricted bootstrap · SSM or tester IPs"] --> B["Deploy exact CI-tested SHA · synthetic acceptance"]
+  B --> C["Stop bootstrap · publish approved DNS · configure TLS"]
+  C --> D["Deploy live configuration · verify SES and production health"]
+```
 
-1. Create a restricted and versioned Terraform state bucket with KMS encryption and S3 lockfile permissions. State includes the CloudFront origin token. Grant state access only to infrastructure administrators. Create or identify the GitHub Actions OIDC provider in the stage AWS account.
-2. Request a viewer certificate for the staging application host in ACM **us-east-1** and complete DNS validation. Choose a second DNS hostname for the EC2 origin. Arrange a publicly trusted certificate for the origin using DNS validation, since port 80 is closed. For stage and production, use distinct SES sending subdomains and choose an address for SNS confirmations.
-3. From the repository set up the state and review the plan. Keep `stage.tfvars` outside Git. Supply the values shown in the table. Load the generated origin token from a restricted vault into `TF_VAR_origin_token` before planning.
+## Phase 1 — Infrastructure and restricted Elastic IP access
+
+1. On your Mac, install AWS CLI v2, the Session Manager plugin, Terraform 1.11+, and GitHub CLI. Sign in with a short-lived federated profile. From the original repository, verify the checkout and target account.
 
    ```sh
-   cd infra/terraform
-   terraform init -reconfigure \
-     -backend-config="bucket=${TF_STATE_BUCKET}" \
-     -backend-config="region=ap-south-1" \
-     -backend-config="key=hatsoff/blr/staging.tfstate" \
-     -backend-config="encrypt=true" -backend-config="use_lockfile=true"
-   terraform validate
-   terraform plan -var-file=/secure/stage.tfvars -out=/secure/hatsoff-stage.plan
-   terraform apply /secure/hatsoff-stage.plan
-   terraform output
+   git status --short --branch
+   brew install awscli hashicorp/tap/terraform gh
+   brew install --cask session-manager-plugin
+   export AWS_PROFILE='your-approved-production-profile'
+   export AWS_REGION=ap-south-1 AWS_DEFAULT_REGION=ap-south-1
+   aws sso login --profile "$AWS_PROFILE"
+   aws sts get-caller-identity
+   terraform version
+   session-manager-plugin --version
    ```
 
-   | Input | Stage value |
-   | --- | --- |
-   | `environment` | `staging` |
-   | `region`, `vpc_cidr` | `ap-south-1`, an unused range such as `10.42.0.0/20` |
-   | `app_dns`, `origin_dns` | Your stage public DNS host and separate stage origin hostname |
-   | `viewer_certificate_arn` | Validated ACM certificate ARN in us-east-1 |
-   | `github_oidc_provider_arn` | GitHub OIDC provider in the target AWS account |
-   | `ses_domain`, `alert_email` | Stage sender domain and operations alert mailbox |
-   | `origin_token` | 32 random bytes, encoded as 64 hex digits, unique to the environment |
+   Compare the printed AWS account ID against the approved account before proceeding. The infrastructure role needs Terraform state bucket and lockfile permissions plus approved resource-management permissions. A tester needs `ssm:StartSession` for the designated EC2 instance and `AWS-StartPortForwardingSession`, plus permission to end their session. Testers need no RDS or Secrets Manager access.
 
-4. Publish the stage origin DNS A record for `origin_ipv4` and public application alias for `distribution_dns`. Add the SES TXT verification and DKIM CNAME records from the outputs, confirm the SNS subscription, and verify sender access. Use only synthetic stage recipients and evidence. Keep Swagger restricted to approved networks if enabling it on stage.
-5. Open an SSM session to the instance. Confirm Docker and Nginx installed successfully. Install a pinned and checksum-verified Docker Compose v2 plugin for ARM64. Install the trusted origin certificate and key under `/etc/hatsoff/tls` and the AWS RDS CA bundle as readable `/etc/hatsoff/rds-global-bundle.pem`. Render `infra/deploy/nginx-origin.conf.example` to `/etc/nginx/conf.d/hatsoff-vms.conf` using the same vault token and origin hostname. Keep the rendered file root-readable only. Remove the stock listener from the host Nginx configuration, run `sudo nginx -t`, and enable the service. Configure certificate renewal and reload. The host listens on 443 and forwards to `127.0.0.1:8088`.
-6. Initialize two MySQL principals through a CA-verified RDS connection from the instance, using the generated RDS administrator secret during bootstrap only. Grant the runtime user `SELECT, INSERT, UPDATE, DELETE` on `hal_vms.*`. Grant the separate migration user schema privileges on that database. Use `REQUIRE SSL` for both. Check that neither account can access another schema or create cloud credentials.
-7. Populate the two Secrets Manager values as dotenv text using the field names in `infra/deploy/runtime.env.example`. Put DB connection values and `BRANDING_PUBLIC_TENANT_ID` in the migration secret. Fill the full runtime secret using Terraform outputs. Choose independent random signing secrets and an application data key from `openssl rand -base64 32`. Use an SES SMTP URL with required TLS, for example `smtps://<encoded-user>:<encoded-password>@email-smtp.ap-south-1.amazonaws.com:465`. Put the primary administrator’s email in `RESET_PROTECTED_EMAILS`. Use file input to Secrets Manager and remove the secure temporary copies after verification. SSM writes the root-only runtime file during rollout. Use your approved secret-delivery channel to provision the migration secret as `/etc/hatsoff/migration.env`, root-owned and mode 0600. The instance role cannot fetch the migration secret. Rotate the root-owned file during DB migration credential rotation. Keep the secret out of interactive transcripts and command output.
-8. Configure and enable the staging GitHub Environment as described in the CI/CD review. Deploy a green `hatsoffVms` revision. For a new empty tenant, run the Bangalore bootstrap once after migration. Read the first administrator password from a vault and pipe it into the command. Keep the password out of shell history, logs and arguments.
+2. In AWS Console, select **Mumbai**, confirm current resources and state ownership, then open **Billing and Cost Management → Budgets**. Create a monthly budget with actual and forecast alerts. In **IAM → Identity providers**, use the approved GitHub OIDC provider `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com`. Copy its ARN. Ask networking to review the VPC CIDR, outbound destinations and AWS service offerings in the selected AZs.
+
+3. In **S3**, use the approved Terraform state bucket or review the separate state bootstrap plan. The state bootstrap root creates a private, versioned, encrypted bucket and blocks unencrypted transport. Store its initial state under controlled custody. Use the production state path only after you have checked it belongs to this environment.
 
    ```sh
+   export TF_STATE_BUCKET='your-approved-state-bucket'
+   terraform -chdir=infra/terraform/bootstrap init
+   terraform -chdir=infra/terraform/bootstrap plan -var="state_bucket=$TF_STATE_BUCKET"
+   ```
+
+   An authorized administrator applies the approved state plan separately if the state bucket is needed. For the production plan keep your tfvars file outside the repo. The example tester list is empty, which keeps port 80 closed until explicitly authorized. Add only approved public tester IPs as `/32` when direct HTTP is necessary.
+
+   ```sh
+   root=infra/terraform/environments/production
+   secure_dir="$(mktemp -d)"
+   chmod 700 "$secure_dir"
+   cp "$root/terraform.tfvars.example" "$secure_dir/production.tfvars"
+   chmod 600 "$secure_dir/production.tfvars"
+   "${EDITOR:-vi}" "$secure_dir/production.tfvars"
+   terraform -chdir="$root" init -reconfigure \
+     -backend-config="bucket=$TF_STATE_BUCKET" -backend-config=region=ap-south-1 \
+     -backend-config=key=hatsoff/production.tfstate -backend-config=encrypt=true \
+     -backend-config=use_lockfile=true
+   terraform -chdir="$root" validate
+   terraform -chdir="$root" plan -var-file="$secure_dir/production.tfvars" -out="$secure_dir/review.tfplan"
+   terraform -chdir="$root" show "$secure_dir/review.tfplan"
+   terraform -chdir="$root" show -json "$secure_dir/review.tfplan" |
+     jq -e -f infra/deploy/check-encryption-plan.jq |
+     jq -e 'length == 0'
+   ```
+
+   For existing infrastructure already using the customer-managed key for RDS, EC2, Secrets Manager or release storage, set `preserve_existing_customer_encryption=true` before the plan. Stop on key or destructive changes. The only normal phase-change deletions are removal of explicitly approved bootstrap ingress rules. Record those separately in the reviewed plan. Expect a bootstrap-mode plan with one ARM64 EC2 and EIP, private RDS, private buckets, ECR, SES configuration, queues and scoped roles. SES domain and sender may be blank during bootstrap. Confirm no unintended replacement or deletion and that tester ingress is restricted. The outbound allowlist must cover approved AWS APIs and host package endpoints. See the [AWS plan](AWS_PLAN.md). Only the approved operator applies the reviewed plan.
+
+4. After the approved apply, open **Systems Manager → Fleet Manager** and confirm the instance is online. In **EC2 → Security Groups**, confirm zero inbound rules by default, or port 80 scoped to the approved tester networks. In **RDS → Databases**, confirm the private MySQL instance, encryption, TLS-required parameter group and backup retention. In **Secrets Manager**, fill only the bootstrap runtime secret using the plain-text dotenv layout in `infra/deploy/runtime-bootstrap.env.example`. Resource identifiers can be listed with `terraform -chdir="$root" output`.
+
+5. A DBA connects from an approved private path to RDS, using its exact DNS endpoint for certificate verification. On the EC2 Session Manager shell, if the approved MySQL client is installed:
+
+   ```sh
+   export MYSQL_HISTFILE=/dev/null
+   mysql --host='YOUR_RDS_ENDPOINT' --user=hatsoff_admin --password \
+     --ssl-mode=VERIFY_IDENTITY --ssl-ca=/etc/hatsoff/rds-global-bundle.pem
+   ```
+
+   Create a separate `hal_vms_bootstrap` schema and two users with distinct random passwords from your vault. Both users require TLS. Grant the runtime user `SELECT, INSERT, UPDATE, DELETE` on `hal_vms_bootstrap.*` only. Give the migration identity the required schema-scoped DDL plus DML, without global grants. Prepare root-only `/etc/hatsoff/migration-bootstrap.env` on the instance with the endpoint, port, migration credentials, and literal `DB_NAME=hal_vms_bootstrap`. Use the organization’s secure secret-delivery procedure and keep credentials out of shell history, session logs and command arguments. Never run the Compose demo seed in either mode.
+
+## Phase 2 — Production CI/CD and synthetic acceptance
+
+1. Configure GitHub as in [CI/CD configuration](CI_CD.md). After separate approval, publish a green, protected-main revision and dispatch **Production release** in bootstrap mode. Select the full commit SHA, operation `deploy`, and attest backup and schema review. GitHub waits for SSM and the host checks MySQL, Redis, the containers and the Nginx bootstrap proxy over loopback.
+2. Forward the private bootstrap HTTP listener from your Mac:
+
+   ```sh
+   export HATSOFF_INSTANCE="$(terraform -chdir="$root" output -raw instance_id)"
+   aws ssm start-session --target "$HATSOFF_INSTANCE" \
+     --document-name AWS-StartPortForwardingSession \
+     --parameters '{"portNumber":["80"],"localPortNumber":["15173"]}'
+   ```
+
+   Keep that terminal open. In another terminal:
+
+   ```sh
+   curl -fsS http://localhost:15173/v1/health
+   curl -fsS http://localhost:15173/login >/dev/null
+   ```
+
+   Health returns JSON with `status: "ok"`. Browse to `http://localhost:15173/login`. Direct `http://ELASTIC_IP` is limited to the approved CIDRs and uses cleartext HTTP. Prefer the SSM localhost path for login, camera and microphone testing. Use reserved `.test` email addresses and synthetic data for every visitor and companion. Public recovery, application email, external queue processing and S3 evidence writes are disabled in bootstrap.
+
+3. Create the first Super Admin after the migration through an authorized SSM shell. Set the bootstrap tenant ID to the same value used in the runtime secret. Repeat with the live tenant and credentials only in Phase 3. Execute on the EC2 host as the authorized operator:
+
+   ```bash
+   sudo -i
    cd /opt/hatsoff/current
-   set -a
-   . ./images.env
-   export APP_ENV_FILE=/etc/hatsoff/runtime.env
-   export MIGRATION_ENV_FILE=/etc/hatsoff/migration.env
+   export VMS_DEPLOYMENT_MODE=bootstrap VMS_REDIS_DATABASE=1
+   export APP_ENV_FILE=/etc/hatsoff/runtime-bootstrap.env
+   export MIGRATION_ENV_FILE=/etc/hatsoff/migration-bootstrap.env
    export RDS_CA_FILE=/etc/hatsoff/rds-global-bundle.pem
-   set +a
-   read -rsp 'Initial administrator password: ' bootstrap_password
-   printf '\n'
-   printf '%s' "$bootstrap_password" | docker compose -f compose.production.yml run --rm -T --no-deps \
-     --entrypoint node migrate dist/config/bootstrap-bangalore.js \
-     'admin@your-company-domain' 'Administrator Name' 'EMP-0001' 'Approved Bangalore address'
-   unset bootstrap_password
+   export API_IMAGE="$(sed -n 's/^API_IMAGE=//p' images.env)"
+   export WEB_IMAGE="$(sed -n 's/^WEB_IMAGE=//p' images.env)"
+   export REDIS_IMAGE="$(sed -n 's/^REDIS_IMAGE=//p' images.env)"
+   read -r -s -p "Temporary first administrator password (20–128 chars): " first_password
+   printf '%s\n' "$first_password" | docker compose -f compose.production.yml run --rm --no-deps -T \
+     -e BRANDING_PUBLIC_TENANT_ID=tenant-bootstrap --entrypoint node migrate \
+     dist/config/bootstrap-bangalore.js admin@example.test 'Synthetic Admin' 'BOOT-001' 'Bengaluru test site'
+   unset first_password
    ```
 
-9. Verify public health, direct origin denial, hostname and certificate chains, private DB and S3, identity URL expiry, worker readiness and email delivery. Run the Swagger guide with synthetic users and visitors. Test ARM image startup, physical badge printing, restoration and rollback. Review WAF counts for registration and capture before production promotion.
+   Expect `Bangalore tenant and first super administrator created.` The command refuses insertion where that tenant already exists. Use employee administration to create temporary roles before executing the [acceptance checklist](PRODUCTION_CHECKLIST.md). Existing tenant IDs and live customer data belong only in the live schema and live secret.
 
-## 2. Promote to production
+4. For an approved rollback choose `rollback` and an already installed healthy SHA in the same mode. The host checks its recorded healthy mode and migration fingerprint. When these differ, stop and coordinate recovery. Rehearse point-in-time restoration to a separate RDS instance, with output kept private. Restore the encryption key and approved S3 versions and rerun access and record checks. Do not overwrite the original database in a rollback.
 
-1. Repeat the setup with a dedicated account or isolated VPC, DNS and secrets. Use a **new** backend key `hatsoff/blr/production.tfstate`, an unused CIDR, and `environment = "production"`. Reinitialize Terraform explicitly and inspect the plan for the production account, hostnames and deletion protection. Never import the legacy ECS stack or reuse its state.
-2. Keep production Swagger disabled. Confirm SES production access and reply/return-path policies, verify budget alarms and acquire the approved data migration window. For a fresh environment use the bootstrap command above with production identity. For an existing visitor database, take an encrypted snapshot, verify it can restore, migrate the authoritative MySQL data into private RDS, and stop old writers. Before exposing the new API, run the encryption job once using the production key:
+## Phase 3 — Domain, HTTPS, SES and go-live
+
+1. Obtain the explicit change approval and request an **A record** for `vms.hatsoff-training.co.in` pointing to the existing Elastic IP. Leave the company website and mail records as they are. Disable the workflow deployment flag during the transition. Stop the bootstrap app and replace its enabled Nginx site with an ACME-only configuration **before** allowing public port 80. Confirm the old bootstrap server block is absent from `nginx -T`. Use the ACME-only site from the current approved bundle:
 
    ```sh
-   docker compose -f compose.production.yml stop api worker
-   docker compose -f compose.production.yml run --rm --no-deps migrate
-   docker compose -f compose.production.yml run --rm --no-deps encrypt-evidence
+   for service in api worker web; do
+     id=$(sudo docker ps -q --filter label=com.docker.compose.project=hatsoff-vms \
+       --filter "label=com.docker.compose.service=$service")
+     if [ -n "$id" ]; then sudo docker stop "$id"; fi
+   done
+   sudo install -d /var/www/acme
+   sudo install -m 0644 /opt/hatsoff/current/nginx-acme-only.conf.example /etc/nginx/sites-available/hatsoff-acme
+   sudo ln -sfn /etc/nginx/sites-available/hatsoff-acme /etc/nginx/sites-enabled/hatsoff
+   sudo nginx -t
+   sudo systemctl reload nginx
    ```
 
-   The job counts migrated rows and can resume after a failure. Re-run it to confirm zero remaining raw rows, and compare authorized synthetic image reads. The production API rejects raw records left behind. The RDS recovery process must protect existing backups containing legacy form data.
-3. Merge the accepted stage PR into `main` and approve the production GitHub Environment deployment. Confirm the expected SHA and digests in `/opt/hatsoff/current/images.env`. Check the public endpoint, DNS, service health and authorized sign-in. Reconfirm WAF bypass prevention, branch isolation, SES delivery, and alert delivery. Record who verified the rollout and the previous release SHA.
+   During this step public HTTP must serve only ACME challenges and otherwise return 404. Update the reviewed Terraform input to `deployment_mode="live"`, empty the tester list and review the plan before an approved apply. Keep the same state, endpoint, EIP and storage. Reject unexpected replacements. The public security group now permits HTTP/HTTPS for ACME, redirection and TLS. Continue only once `dig +short vms.hatsoff-training.co.in A` matches the approved EIP.
 
-## Rollback and recovery
+2. On the origin, issue the certificate through the webroot, install the TLS site, and enable unattended renewal. Verify the TLS-only marker before enabling releases:
 
-The release link updates only after containers are healthy and the local proxy can read API health. If startup fails, inspect container status and restricted SSM logs. Deploy the last known compatible release with `sudo bash /opt/hatsoff/releases/<sha>/release.sh /opt/hatsoff/releases/<sha>`. Check migration compatibility first. Once evidence is encrypted, do not roll back to an image that expects raw JPEGs. If a schema or key change blocks rollback, restore and test an encrypted snapshot in an isolated RDS instance, reconcile newer records, and approve the cutover. Do not destroy old storage until the recovery and retention windows have passed.
+   ```sh
+   sudo certbot certonly --webroot -w /var/www/acme -d vms.hatsoff-training.co.in
+   sudo install -m 0644 /opt/hatsoff/current/nginx-production.conf.example /etc/nginx/sites-available/hatsoff-live
+   sudo ln -sfn /etc/nginx/sites-available/hatsoff-live /etc/nginx/sites-enabled/hatsoff
+   sudo nginx -t
+   sudo systemctl reload nginx
+   sudo systemctl enable --now certbot.timer
+   sudo certbot renew --dry-run
+   curl -fsS -o /dev/null -w '%{http_code}\n' https://vms.hatsoff-training.co.in/__hatsoff_tls_ready
+   ```
 
-- Read AWS Docs for RDS TLS certificates and CloudFront HTTPS origin requirements before configuring the trust chain. [RDS TLS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) · [CloudFront HTTPS to custom origins](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html)
+   The final command returns `204`. Add an executable Certbot deploy hook under `/etc/letsencrypt/renewal-hooks/deploy/` to run `systemctl reload nginx` after a successful renewal. Check that ordinary HTTP redirects to HTTPS and the challenge path stays reachable. If company IT approves a different hostname, update both templates and the configured URLs before the cutover.
 
-## Copy-and-run setup commands
+3. In **SES → Verified identities** in Mumbai, verify the approved **email** domain or sender. Ask its owner to publish the SES-provided DKIM CNAMEs. Review SPF alignment and DMARC with the mail administrator. For a custom MAIL FROM, use a dedicated subdomain and the SES-provided MX and SPF for that subdomain only. During initial verification, an SES operator can run approved test sends to verified recipients or the SES mailbox simulator. Keep the bootstrap application disconnected from email. Request production access from the SES account dashboard in Mumbai and verify bounce, complaint and suppression handling before activating live mail.
+4. In **Secrets Manager**, fill the live secret separately using `infra/deploy/runtime.env.example`. Use new signing keys and the approved live DB user. Set `RESET_PUBLIC_ORIGIN=https://vms.hatsoff-training.co.in`, the matching `PUBLIC_ORIGIN` GitHub variable and any exact `CORS_ORIGINS` allowlist. Existing sign-in uses tab-local tokens rather than app cookies. For future cookies use Secure and an appropriate SameSite setting. Test generated QR and email links using the approved HTTPS hostname. Prepare `/etc/hatsoff/migration-live.env` for `DB_NAME=hal_vms` with its own credentials. Set GitHub `PRODUCTION_RELEASE_MODE=live` and re-enable approved dispatch.
+5. Deploy the exact scanned revision, initialize the live Super Admin as needed, then test the checklist with authorized test identities. The release verifies local TLS before migrations and application readiness after containers are up. GitHub verifies the external HTTPS endpoint. Record the release SHA, image digests, test evidence, owners and rollback decision. Remove tester access and temporary credentials per the approved procedure. Keep backups and originals under the approved retention policy.
 
-The commands below expand the staging instructions. Run them from a trusted Mac using Bash, AWS CLI v2, Terraform 1.11+, GitHub CLI, and the AWS Session Manager plugin. Set an authenticated AWS CLI profile through IAM Identity Center or another approved federation source. Repeat with the production values only after accepting staging.
+## Troubleshooting
 
-### Set your own identifiers
-
-```bash
-git clone https://github.com/UID-lab/visitorManagementSystem.git
-cd visitorManagementSystem
-git switch hatsoffVms
-
-export AWS_PROFILE='your-staging-admin-profile'
-export AWS_REGION='ap-south-1'
-export DEPLOY_ENV='staging'
-export APP_DNS='stage-vms.your-domain.example'
-export ORIGIN_DNS='stage-vms-origin.your-domain.example'
-export SES_DOMAIN='stage-mail.your-domain.example'
-export ALERT_EMAIL='operations@your-domain.example'
-export VPC_CIDR='10.42.0.0/20'
-export TF_STATE_BUCKET='your-secure-terraform-state-bucket'
-export TF_STATE_KMS_ARN='your-existing-state-key-arn'
-aws sts get-caller-identity
-gh auth status --hostname github.com
-```
-
-For production, use the production AWS profile, DNS names, SES domain, alert contact and a separate CIDR, for example `10.43.0.0/20`. Use `DEPLOY_ENV=production`. Check the displayed AWS account ID every time you switch profiles.
-
-If your organization already has a protected state bucket, use it. Otherwise create one once in the intended state account. This example assumes an existing customer-managed KMS key for the state bucket.
-
-```bash
-aws s3api create-bucket --bucket "$TF_STATE_BUCKET" \
-  --region "$AWS_REGION" --create-bucket-configuration "LocationConstraint=$AWS_REGION"
-aws s3api put-public-access-block --bucket "$TF_STATE_BUCKET" \
-  --public-access-block-configuration   'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true'
-aws s3api put-bucket-versioning --bucket "$TF_STATE_BUCKET" --versioning-configuration Status=Enabled
-aws s3api put-bucket-encryption --bucket "$TF_STATE_BUCKET" --server-side-encryption-configuration \
-  "$(jq -cn --arg arn "$TF_STATE_KMS_ARN" '{Rules:[{ApplyServerSideEncryptionByDefault:{SSEAlgorithm:"aws:kms",KMSMasterKeyID:$arn},BucketKeyEnabled:true}]}')"
-```
-
-Use your organization's TLS-only bucket policy. The Terraform principal needs permissions to read and write its state object and to read, write and delete its lock object. Allow decrypt and data-key generation on the state KMS key. GitHub's deployment role does not need state-bucket access.
-
-
-### Request and validate the viewer certificate
-
-```bash
-export VIEWER_CERT_ARN=$(aws acm request-certificate --region us-east-1 \
-  --domain-name "$APP_DNS" --validation-method DNS \
-  --query CertificateArn --output text)
-
-aws acm describe-certificate --region us-east-1 \
-  --certificate-arn "$VIEWER_CERT_ARN" \
-  --query 'Certificate.DomainValidationOptions[].ResourceRecord' --output table
-
-aws acm wait certificate-validated --region us-east-1 \
-  --certificate-arn "$VIEWER_CERT_ARN"
-```
-
-Publish the CNAME returned by the second command before running the waiter. Request a separate publicly trusted certificate for `ORIGIN_DNS` using your DNS provider's DNS-01 workflow. Store its full chain and private key on the EC2 host. Use an approved DNS-based renewal process.
-
-### Prepare the infrastructure inputs outside Git
-
-```bash
-umask 077
-SETUP_DIR=$(mktemp -d)
-export SETUP_DIR
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-export ACCOUNT_ID
-export GITHUB_OIDC_ARN="arn:aws:iam::${ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com"
-aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$GITHUB_OIDC_ARN"
-
-jq -n --arg env "$DEPLOY_ENV" --arg region "$AWS_REGION" --arg cidr "$VPC_CIDR" \
-  --arg app "$APP_DNS" --arg origin "$ORIGIN_DNS" --arg cert "$VIEWER_CERT_ARN" \
-  --arg sender "$SES_DOMAIN" --arg alerts "$ALERT_EMAIL" --arg oidc "$GITHUB_OIDC_ARN" \
-  '{environment:$env,region:$region,vpc_cidr:$cidr,app_dns:$app,origin_dns:$origin,
-    viewer_certificate_arn:$cert,ses_domain:$sender,alert_email:$alerts,github_oidc_provider_arn:$oidc}' \
-  > "$SETUP_DIR/blr.tfvars.json"
-```
-
-Stop if the GitHub identity provider cannot be found. Create it in IAM with provider URL `https://token.actions.githubusercontent.com` and audience `sts.amazonaws.com`, then rerun the lookup. Generate an environment-specific origin token with `openssl rand -hex 32` and store it in the approved vault. Load it without printing. Keep the saved Terraform plan and selected backend accessible only to the deployment operator.
-
-```bash
-read -rsp 'Origin token from vault: ' TF_VAR_origin_token
-printf '\n'
-export TF_VAR_origin_token
-cd infra/terraform
-terraform init -reconfigure \
-  -backend-config="bucket=$TF_STATE_BUCKET" \
-  -backend-config="region=$AWS_REGION" \
-  -backend-config="key=hatsoff/blr/$DEPLOY_ENV.tfstate" \
-  -backend-config="kms_key_id=$TF_STATE_KMS_ARN" \
-  -backend-config="encrypt=true" -backend-config="use_lockfile=true"
-
-terraform plan -var-file="$SETUP_DIR/blr.tfvars.json" -out="$SETUP_DIR/blr.tfplan"
-terraform show "$SETUP_DIR/blr.tfplan"
-terraform apply "$SETUP_DIR/blr.tfplan"
-terraform output -json > "$SETUP_DIR/outputs.json"
-unset TF_VAR_origin_token
-cd ../..
-```
-
-Inspect the plan before running `apply`. Do not reuse the previous ECS state, and do not commit these local files. Publish the resulting origin A record and application alias in your DNS provider. In SES, publish both domain ownership verification and the three DKIM records, wait until verified, and move the production Region out of the SES sandbox. Ensure the administrator accounts that send password resets are covered by the verified sender policy. Configure SPF and DMARC for the mail domain.
-
-### Set up the EC2 origin
-
-```bash
-export INSTANCE_ID=$(jq -r '.instance_id.value' "$SETUP_DIR/outputs.json")
-aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE_ID" \
-  --query 'InstanceInformationList[0].PingStatus' --output text
-aws ssm start-session --target "$INSTANCE_ID"
-```
-
-In the EC2 session, install a pinned Compose v2 plugin and the AWS RDS CA bundle. The host uses ARM64. Check the existing Docker service and AWS CLI first.
-
-```bash
-docker --version
-aws --version
-release='v2.40.3'
-asset='docker-compose-linux-aarch64'
-download=$(mktemp -d)
-curl -fSsL "https://github.com/docker/compose/releases/download/$release/$asset" -o "$download/$asset"
-curl -fSsL "https://github.com/docker/compose/releases/download/$release/$asset.sha256" -o "$download/checksum"
-sha_expected=$(awk 'NR==1 {print $1}' "$download/checksum")
-printf '%s  %s\n' "$sha_expected" "$download/$asset" | sha256sum -c
-sudo install -d /usr/libexec/docker/cli-plugins /etc/hatsoff
-sudo install -m 0755 "$download/$asset" /usr/libexec/docker/cli-plugins/docker-compose
-curl -fSsL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o "$download/rds.pem"
-sudo install -m 0644 "$download/rds.pem" /etc/hatsoff/rds-global-bundle.pem
-sudo docker compose version
-```
-
-Set up the origin certificate, origin-token check, and Nginx proxy from step 5. Validate with `sudo nginx -t`. Use the RDS administrator secret to open a MySQL 8 client with the verified CA. On the EC2 host you can use the same pinned client image as CI:
-
-```bash
-sudo docker run --rm -it --network host -e MYSQL_HISTFILE=/dev/null \
-  -v /etc/hatsoff/rds-global-bundle.pem:/rds-ca.pem:ro \
-  mysql:8.4.9@sha256:c36050afdca850f23cef85703f84c7531a5ae155a11b5ee1c60acb09937c4084 \
-  mysql --ssl-mode=VERIFY_IDENTITY --ssl-ca=/rds-ca.pem \
-  --host='replace-with-the-RDS-endpoint' --user=hatsoff_admin --password
-```
-
-Inside MySQL, substitute independently generated passwords. Use the least-privileged runtime user for the application, and the migration user only for schema updates and initial setup.
-
-```sql
-CREATE USER 'hatsoff_app'@'%' IDENTIFIED BY '<generated-runtime-password>' REQUIRE SSL;
-GRANT SELECT, INSERT, UPDATE, DELETE ON hal_vms.* TO 'hatsoff_app'@'%';
-CREATE USER 'hatsoff_migrate'@'%' IDENTIFIED BY '<generated-migration-password>' REQUIRE SSL;
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES
-  ON hal_vms.* TO 'hatsoff_migrate'@'%';
-```
-
-### Set the environment secrets and GitHub release variables
-
-Copy `infra/deploy/runtime.env.example` to `$SETUP_DIR/runtime.env` on the trusted Mac and fill every required key using the Terraform outputs, your generated credentials and the SES SMTP endpoint. Use a text editor with temporary recovery files disabled for this directory. For `migration.env`, include the DB host, port, database, migration user/password and `BRANDING_PUBLIC_TENANT_ID`. Single-quote dotenv credentials that contain characters Compose interprets. Keep the 32-byte `IDENTITY_DATA_KEY` stable across deployments and backup restores.
-
-```bash
-chmod 600 "$SETUP_DIR/runtime.env" "$SETUP_DIR/migration.env"
-for secret in runtime migration; do
-  secret_arn=$(jq -r --arg key "${secret}_secret" '.[$key].value' "$SETUP_DIR/outputs.json")
-  aws secretsmanager put-secret-value --secret-id "$secret_arn" \
-    --secret-string "file://$SETUP_DIR/$secret.env" --query ARN --output text
-done
-```
-
-Provision `/etc/hatsoff/migration.env` from the restricted migration secret. One option is SSH tunneled through SSM using a short-lived EC2 Instance Connect key. This requires the operator to have `ec2-instance-connect:SendSSHPublicKey` and `ssm:StartSession`, an SSH daemon on the instance, and the Session Manager plugin. It requires no inbound SSH security group rule. Verify the instance SSH host key fingerprint independently from an SSM shell before accepting it. Do not paste dotenv secrets into a recorded session.
-
-```bash
-ssh-keygen -q -t ed25519 -N '' -f "$SETUP_DIR/bootstrap-ssh"
-INSTANCE_AZ=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
-  --query 'Reservations[0].Instances[0].Placement.AvailabilityZone' --output text)
-aws ec2-instance-connect send-ssh-public-key --instance-id "$INSTANCE_ID" \
-  --availability-zone "$INSTANCE_AZ" --instance-os-user ec2-user \
-  --ssh-public-key "file://$SETUP_DIR/bootstrap-ssh.pub"
-
-ssh -i "$SETUP_DIR/bootstrap-ssh" \
-  -o "ProxyCommand=aws ssm start-session --region $AWS_REGION --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p" \
-  "ec2-user@$INSTANCE_ID" \
-  'sudo install -d -m 0700 /etc/hatsoff && sudo sh -c "umask 077; cat > /etc/hatsoff/migration.env"' \
-  < "$SETUP_DIR/migration.env"
-```
-
-In GitHub, create the named environment before setting its variables and restrict its deployment branch. Require a production reviewer. Then set:
-
-```bash
-gh secret set DEPLOY_ROLE_ARN --env "$DEPLOY_ENV" \
-  --body "$(jq -r '.deploy_role_arn.value' "$SETUP_DIR/outputs.json")"
-gh variable set AWS_REGION --env "$DEPLOY_ENV" --body "$AWS_REGION"
-gh variable set API_REPOSITORY --env "$DEPLOY_ENV" --body "hatsoff-blr-$DEPLOY_ENV-api"
-gh variable set WEB_REPOSITORY --env "$DEPLOY_ENV" --body "hatsoff-blr-$DEPLOY_ENV-web"
-gh variable set PUBLIC_ORIGIN --env "$DEPLOY_ENV" --body "https://$APP_DNS"
-for pair in 'INSTANCE_ID instance_id' 'RELEASE_BUCKET release_bucket' 'RELEASE_DOCUMENT release_document'; do
-  read -r variable output <<< "$pair"
-  gh variable set "$variable" --env "$DEPLOY_ENV" \
-    --body "$(jq -r --arg key "$output" '.[$key].value' "$SETUP_DIR/outputs.json")"
-done
-```
-
-Enable staging only when its origin, secrets and deployment role are ready.
-
-```bash
-gh variable set STAGING_DEPLOY_ENABLED --body true
-```
-
-Merge a reviewed update into `hatsoffVms` to release. On the first deploy, run the Bangalore bootstrap command in step 8. After staging acceptance, repeat provisioning for production and enable the separate deployment flag.
-
-```bash
-gh variable set PRODUCTION_DEPLOY_ENABLED --body true
-```
-
-Merge the accepted release PR into `main` and approve only the workflow for that commit. Remove the restricted temporary files after recording the required outputs and preserving needed credentials in the vault.
-
-
-### Go-live checklist
-
-- [ ] Staging passes all 37 operations with synthetic data and each role works through the UI.
-- [ ] A synthetic government ID and face image can be retrieved only by the authorized branch or reviewer. The 60-second link expires, and the read is audited.
-- [ ] A new visit emits a printable one-page badge. Both the QR and barcode read correctly on the Bangalore printer and gate hardware.
-- [ ] RDS enforces TLS, restoring a snapshot with the application data key works, and S3 blocks unprotected access.
-- [ ] Direct requests to the EC2 origin are blocked, CloudFront forwards HTTPS, and WAF allows valid uploads while limiting abuse.
-- [ ] SES sends a staging pass and password reset. SNS confirmation and DLQ alerts reach the operations team.
-- [ ] Production has a rollback reference, recovery contacts, an approved window, and a pending GitHub deployment approval.
+| Symptom | Check |
+|---|---|
+| SSM instance offline | Check IAM instance profile, DNS, outbound HTTPS destinations, Session Manager agent and cloud-init. Keep SSH closed. |
+| Bootstrap HTTP times out | Use SSM port forwarding. Compare the tester's actual public egress IP to the exact SG CIDR. |
+| Migration times out or returns access denied | Confirm private networking, RDS TLS CA and hostname, credentials, and the mode-specific schema and grants. |
+| SSM refuses deployment | Match GitHub and Terraform modes, verify secret exists, confirm the architecture and available disk, then inspect redacted SSM status and CloudWatch. |
+| TLS marker fails | Check DNS, Nginx site, Certbot certificate host and full chain before deploying. Use ACME-only responses while issuing the first cert. |
+| SES remains limited | Confirm the account, approved sender identity, region, sandbox restrictions and SNS/SQS outcome records. |

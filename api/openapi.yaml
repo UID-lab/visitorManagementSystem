@@ -1560,11 +1560,29 @@ paths:
               example:
                 code: RATE_LIMITED
                 message: Too many requests
+  /v1/health/live:
+    get:
+      tags:
+      - Health
+      summary: Check API process liveness
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required:
+                - status
   /v1/health:
     get:
       tags:
       - Health
-      summary: Check API liveness
+      summary: Check API readiness
       security: []
       responses:
         '200':

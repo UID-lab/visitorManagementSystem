@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { isRestrictedBootstrap } from '../../config/deployment-mode';
+import { ServiceUnavailableException, Body, Controller, Get, Header, HttpCode, Param, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
@@ -25,13 +26,19 @@ export class PasswordResetController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('auth/password-reset/request')
   @HttpCode(202)
-  request(@Body() input: RecoveryRequest) { return this.resets.request(input.email); }
+  request(@Body() input: RecoveryRequest) {
+    this.requireLiveRecovery();
+    return this.resets.request(input.email);
+  }
 
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('auth/password-reset/complete')
   @HttpCode(200)
-  complete(@Body() input: RecoveryCompletion) { return this.resets.complete(input.token, input.password); }
+  complete(@Body() input: RecoveryCompletion) {
+    this.requireLiveRecovery();
+    return this.resets.complete(input.token, input.password);
+  }
 
   @RequirePermissions('employee.manage')
   @Get('employees/password-resets')
@@ -42,5 +49,12 @@ export class PasswordResetController {
   @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Post('employees/:id/password-reset')
   @HttpCode(200)
-  issue(@Req() req: Request & { user: AuthedUser }, @Param('id') id: string) { return this.resets.issue(req.user, id, req.get('Origin')); }
+  issue(@Req() req: Request & { user: AuthedUser }, @Param('id') id: string) {
+    this.requireLiveRecovery();
+    return this.resets.issue(req.user, id, req.get('Origin'));
+  }
+
+  private requireLiveRecovery() {
+    if (isRestrictedBootstrap()) throw new ServiceUnavailableException('Password recovery is disabled during restricted bootstrap');
+  }
 }

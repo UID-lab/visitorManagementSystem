@@ -1,3 +1,4 @@
+import { isRestrictedBootstrap, isSyntheticVisitorEmail } from '../../config/deployment-mode';
 import { StorageService } from '../storage/storage.service';
 import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res, Header, NotImplementedException, ParseIntPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -35,9 +36,9 @@ export class VisitorsController {
   async image(@Req() req: Request & { user: AuthedUser }, @Param('id') id: string,
     @Param('index', ParseIntPipe) index: number, @Param('kind') kind: string,
     @Res() response: Response) {
-    const bytes = await this.directory.image(req.user, id, index, kind);
-    if (this.storage.enabled) {
-      const url = await this.storage.signedIdentityPreview(bytes, id, index, kind);
+    const { bytes, objectKey } = await this.directory.image(req.user, id, index, kind);
+    if (this.storage.enabled && objectKey) {
+      const url = await this.storage.signedReadUrl(objectKey, 60);
       if (req.get('Accept') === 'application/vnd.hatsoff.identity-link+json') return response.json({ url, expiresIn: 60 });
       return response.redirect(302, url);
     }
@@ -61,6 +62,9 @@ export class VisitorsController {
     if (input.source === 'PRE_REG' && input.hostUserId !== req.user.userId &&
         ((input.assignedApproverId && input.approvalPolicy === 'HOST_ONLY') || !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN'))) {
       throw new ForbiddenException('Pre-registration must be submitted by its host');
+    }
+    if (isRestrictedBootstrap() && [input.visitor, ...(input.companions ?? [])].some(visitor => !isSyntheticVisitorEmail(visitor.email))) {
+      throw new ForbiddenException('Use synthetic .test visitor email addresses during restricted bootstrap');
     }
     const key = req.get('Idempotency-Key');
     return this.visits.createVisit(req.user.tenantId, input, key ? { actor: req.user.userId, key } : undefined);

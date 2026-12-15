@@ -4,12 +4,16 @@ import type { CreateVisitInput } from './visit.dto';
 export function decodeIdentityImage(value: string) {
   const encoded = value.slice('data:image/jpeg;base64,'.length);
   const bytes = Buffer.from(encoded, 'base64');
+  assertIdentityJpeg(bytes);
+  return bytes;
+}
+
+export function assertIdentityJpeg(bytes: Buffer) {
   if (bytes.length < 20 || bytes.length > 64_000 ||
       !bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) ||
       !bytes.subarray(-2).equals(Buffer.from('ffd9', 'hex'))) {
     throw new UnprocessableEntityException('Upload a valid JPEG image no larger than 64 KB');
   }
-  return bytes;
 }
 
 export function decodeIdentityEvidence(input: CreateVisitInput) {

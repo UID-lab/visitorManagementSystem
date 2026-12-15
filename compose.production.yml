@@ -8,13 +8,23 @@ x-runtime: &runtime
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
+x-cloudwatch: &cloudwatch
+  driver: awslogs
+  options:
+    awslogs-region: ap-south-1
+    awslogs-group: /hatsoff/production/runtime
+    awslogs-create-group: "false"
+    mode: non-blocking
+    max-buffer-size: 4m
+
 x-api: &api
   <<: *runtime
   image: ${API_IMAGE:?pin the API image by digest}
   env_file: ${APP_ENV_FILE:-./runtime.env}
   environment:
     NODE_ENV: production
-    REDIS_URL: redis://redis:6379
+    VMS_DEPLOYMENT_MODE: ${VMS_DEPLOYMENT_MODE:?select bootstrap or live}
+    REDIS_URL: redis://redis:6379/${VMS_REDIS_DATABASE:-0}
     DB_TLS_CA: /run/certs/rds-global-bundle.pem
     TRUST_PROXY: "1"
   volumes:
@@ -24,7 +34,7 @@ x-api: &api
 services:
   redis:
     <<: *runtime
-    image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    image: ${REDIS_IMAGE:?pin the Redis image by digest}
     user: redis
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redis-data:/data]
@@ -53,9 +63,11 @@ services:
 
   api:
     <<: *api
+    logging: *cloudwatch
     environment:
       NODE_ENV: production
-      REDIS_URL: redis://redis:6379
+      VMS_DEPLOYMENT_MODE: ${VMS_DEPLOYMENT_MODE:?select bootstrap or live}
+      REDIS_URL: redis://redis:6379/${VMS_REDIS_DATABASE:-0}
       DB_TLS_CA: /run/certs/rds-global-bundle.pem
       TRUST_PROXY: "1"
       IS_WORKER: "false"
@@ -64,10 +76,12 @@ services:
     restart: unless-stopped
 
   worker:
+    stop_grace_period: 90s
     <<: *api
     environment:
       NODE_ENV: production
-      REDIS_URL: redis://redis:6379
+      VMS_DEPLOYMENT_MODE: ${VMS_DEPLOYMENT_MODE:?select bootstrap or live}
+      REDIS_URL: redis://redis:6379/${VMS_REDIS_DATABASE:-0}
       DB_TLS_CA: /run/certs/rds-global-bundle.pem
       IS_WORKER: "true"
     depends_on:

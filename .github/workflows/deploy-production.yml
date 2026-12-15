@@ -1,0 +1,88 @@
+name: Production release
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Full SHA of a green, published main revision'
+        required: true
+        type: string
+      operation:
+        description: 'Deploy or restore an already installed release with an identical schema fingerprint'
+        type: choice
+        options: [deploy, rollback]
+        required: true
+      backup_and_schema_reviewed:
+        description: 'Backup and migration compatibility reviewed by the release operator'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true' && inputs.backup_and_schema_reviewed
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    environment: production
+    concurrency:
+      group: hatsoff-production-release
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0 }
+      - name: Verify an exact green main revision
+        env:
+          REVISION: ${{ inputs.revision }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" HEAD
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f head_sha="$REVISION" --jq '.workflow_runs[] | select(.conclusion == "success") | .id' > /tmp/green-runs
+          test -s /tmp/green-runs
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Run and verify the production release
+        env:
+          REVISION: ${{ inputs.revision }}
+          OPERATION: ${{ inputs.operation }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          RELEASE_DOCUMENT: ${{ vars.RELEASE_DOCUMENT }}
+          DEPLOYMENT_MODE: ${{ vars.PRODUCTION_RELEASE_MODE || 'bootstrap' }}
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+        run: |
+          set -euo pipefail
+          case "$DEPLOYMENT_MODE" in
+            bootstrap) ;;
+            live) [[ "$PUBLIC_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]] ;;
+            *) exit 2 ;;
+          esac
+          command_id=$(aws ssm send-command --instance-ids "${INSTANCE_ID:?}" \
+            --document-name "${RELEASE_DOCUMENT:?}" --parameters "revision=$REVISION,operation=$OPERATION,mode=$DEPLOYMENT_MODE" \
+            --query Command.CommandId --output text)
+          for attempt in {1..100}; do
+            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || true)
+            case "$status" in
+              Success)
+                if [[ "$DEPLOYMENT_MODE" == live ]]; then
+                  curl -fsS --max-time 15 "$PUBLIC_ORIGIN/v1/health" | jq -e '.status == "ok"'
+                else
+                  echo 'SSM verified bootstrap via the restricted origin proxy'
+                fi
+                exit 0 ;;
+              Cancelled|TimedOut|Failed|Cancelling) echo "SSM release $command_id reported $status"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "Timed out waiting for $command_id"
+          exit 1

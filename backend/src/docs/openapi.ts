@@ -176,7 +176,8 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
             position: 'center', hero: null, overview: null, logo: null }),
         }),
       },
-      '/v1/health': { get: operation('Health', 'Check API liveness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, [503]) },
+      '/v1/health/live': { get: operation('Health', 'Check API process liveness', 200, obj({ status: str }), { security: [] }) },
+      '/v1/health': { get: operation('Health', 'Check API readiness', 200, obj({ status: str, service: str, uptime: { type: 'number' } }), { security: [] }, [503]) },
       '/v1/auth/login': { post: operation('Auth', 'Sign in with a staff account', 200, { oneOf: [ref('Session'), obj({ mfaRequired: bool })] }, {
         security: [], requestBody: body(obj({ email: { ...str, format: 'email' }, password: { ...str, format: 'password' } }),
           { email: 'host.ravi@hal.example.com', password: 'Dev@12345' }),
