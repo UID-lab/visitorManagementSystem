@@ -51,6 +51,15 @@ Review **IAM → Roles → hatsoff-blr-production-github-build → Permissions**
 
 The deploy role `hatsoff-blr-production-github` keeps its existing scoped SSM access. The instance role `hatsoff-blr-production-instance` keeps its existing release download, ECR pull and bootstrap-secret access. No role trust, KMS key, bucket, ECR repository or encryption policy changes are required for this audit. [S3 HeadObject permissions](https://docs.aws.amazon.com/cli/latest/reference/s3api/head-object.html) · [ECR push permissions](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-push-iam.html)
 
-Use **Actions → Production release → Run workflow**. Choose **main**, the exact full commit SHA whose main CI run and `publish` job both succeeded, either `deploy` or `rollback`, and check the backup/schema review box after approval. SSM completion and origin checks must pass. Live also checks the external HTTPS endpoint. The protected environment, concurrent action group and host lock serialize the work. Rollback selects an installed healthy release with the same mode and compatible schema. Migrations are forward-only. The infrastructure plan workflow never applies changes.
+Use **Actions → Production release → Run workflow**. Choose **main**, the exact full commit SHA whose main CI run and `publish` job both succeeded, either `deploy` or `rollback`, and check the backup/schema review box after approval. SSM must report success with exit code zero, and origin checks must pass. Live also checks the external HTTPS endpoint. The protected environment, concurrent action group and host lock serialize the work. Rollback selects an installed healthy release with the same mode and compatible schema. Migrations are forward-only. The infrastructure plan workflow never applies changes.
 
 Read the [operator runbook](DEPLOYMENT_RUNBOOK.md) before enabling any release flags.
+
+
+### Investigating a failed deployment
+
+The workflow gives SSM 120 seconds to deliver a command. The existing document permits 420 seconds of execution by default, with a maximum of 840. The workflow poll budget is 1,020 seconds and each status call is bounded. Workflow concurrency and the host release lock serialize deployment and rollback.
+
+For a failed or timed-out run, open **Systems Manager → Run Command → Command history** and find the logged command ID. The workflow logs status metadata and exit codes. Review remote output only in the authorized AWS session. If submission timed out before an ID was returned, find the command by instance and release time before dispatching again.
+
+Confirm the command has reached a terminal state and check the host’s active release and migration state before retrying. If the migration fingerprint is unknown, investigate the database and backup before approving another action. A rollback requires a previously healthy installed release for the same mode and the same applied schema fingerprint. The rollback path skips migrations. GitHub continues to require a successful publish job for the selected main revision.
