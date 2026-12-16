@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Serialize CI and release publication per ref; never cancel an in-flight run.
+concurrency:
+  group: vms-ci-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   AWS_REGION: ap-south-1
 
