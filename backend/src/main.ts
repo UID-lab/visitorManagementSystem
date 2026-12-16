@@ -47,10 +47,9 @@ async function bootstrap() {
   logger.info({ event: 'api.started', port: Number(process.env.PORT ?? 3000) }, 'API started');
 }
 
-assertProductionConfig();
-
 async function start() {
   try {
+    assertProductionConfig();
     if (process.env.IS_WORKER === 'true') {
       const worker = await import('./modules/queue/worker.main');
       await worker.runWorker();
@@ -64,7 +63,7 @@ async function start() {
       role: process.env.IS_WORKER === 'true' ? 'worker' : 'api',
       errorType: error instanceof Error ? error.name : 'UnknownError',
     }, 'Application startup failed');
-    process.exitCode = 1;
+    process.exit(1);
   }
 }
 
