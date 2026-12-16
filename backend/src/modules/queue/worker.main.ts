@@ -14,7 +14,6 @@ import datasource from '../../config/data-source';
 import { runVisitorPassDelivery } from './pass-email';
 import { createVisitorMailer } from './visitor-mail';
 
-// Delete an SQS job only after handling it. Failures can be delivered again by SQS.
 const sqs = new SQSClient({
   region: process.env.AWS_REGION || 'ap-south-1',
   ...(process.env.AWS_ENDPOINT ? { endpoint: process.env.AWS_ENDPOINT } : {}),
@@ -23,7 +22,6 @@ const sqs = new SQSClient({
   } : {}),
 });
 const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
-
 const queueReady = new Map<string, number>();
 
 async function poll(queueUrl: string, handler: (m: any) => Promise<void>, signal: AbortSignal) {
@@ -36,8 +34,6 @@ async function poll(queueUrl: string, handler: (m: any) => Promise<void>, signal
       }), { abortSignal: signal });
       queueReady.set(queueUrl, Date.now());
     } catch (e) {
-      // Queue may not exist yet (localstack just started) or SQS is briefly
-      // down: back off and retry instead of crashing the worker.
       if (signal.aborted) break;
       logger.error({ errorType: (e as Error).name }, 'worker.poll.retry');
       await new Promise((r) => setTimeout(r, 5000));
@@ -70,8 +66,6 @@ async function poll(queueUrl: string, handler: (m: any) => Promise<void>, signal
         await sqs.send(new DeleteMessageCommand({ QueueUrl: queueUrl, ReceiptHandle: m.ReceiptHandle! }));
       } catch (e) {
         logger.error({ errorType: (e as Error).name }, 'worker.handler.failed');
-        // Not deleting: message becomes visible again after the visibility timeout,
-        // eventually draining to the DLQ.
       }
     }
   }
@@ -82,56 +76,75 @@ export async function runWorker() {
   if (!enabled) logger.warn('worker.mail.unconfigured');
   const shutdown = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => shutdown.abort());
+
   await datasource.initialize();
   const restricted = isRestrictedBootstrap();
   const queues = restricted ? [] : [process.env.SQS_NOTIFICATIONS_URL!, process.env.SQS_JOBS_URL!];
   const mailEvents = process.env.SQS_SES_EVENTS_URL;
   if (mailEvents) queues.push(mailEvents);
+
   const health = createServer(async (req, res) => {
-    if (req.url !== '/health') { res.writeHead(404).end(); return; }
+    if (req.url === '/health/live') {
+      res.writeHead(shutdown.signal.aborted ? 503 : 200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ status: shutdown.signal.aborted ? 'stopping' : 'ok' }));
+      return;
+    }
+    if (req.url !== '/health/ready' && req.url !== '/health') {
+      res.writeHead(404).end();
+      return;
+    }
     try {
       await Promise.all([datasource.query('SELECT 1'), redis.ping()]);
-      const healthy = !shutdown.signal.aborted && queues.every(url => Date.now() - (queueReady.get(url) ?? 0) < 65_000);
-      res.writeHead(healthy ? 200 : 503).end();
-    } catch {
-      res.writeHead(503).end();
+      const staleQueue = queues.some(url => Date.now() - (queueReady.get(url) ?? 0) >= 65_000);
+      const ready = !shutdown.signal.aborted && !staleQueue;
+      res.writeHead(ready ? 200 : 503, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ status: ready ? 'ok' : 'error', checks: {
+          database: 'ok', redis: 'ok', queues: staleQueue ? 'stale' : 'ok',
+        } }));
+    } catch (error) {
+      logger.warn({ event: 'worker.health.failed', errorType: error instanceof Error ? error.name : 'UnknownError' });
+      res.writeHead(503, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ status: 'error', dependency: 'unavailable' }));
     }
-  }).listen(3001, '127.0.0.1');
+  });
+  await new Promise<void>((resolve, reject) => {
+    health.once('error', reject);
+    health.listen(3001, '0.0.0.0', resolve);
+  });
+  logger.info({ event: 'worker.health.started', port: 3001 }, 'Worker health endpoint started');
+
   if (restricted) {
     if (!shutdown.signal.aborted) await once(shutdown.signal, 'abort');
-    health.close();
-    sqs.destroy();
-    redis.disconnect();
-    await datasource.destroy();
-    return;
-  }
-  const send = enabled ? createVisitorMailer(datasource) : undefined;
-  const dispatch = (event: { type: string; eventId: string; payload: { visitId: string; qrToken?: string; stepId?: string } }) => {
-    if (event.type === 'invite.send' || event.type === 'checkin.notify' || event.type === 'checkout.notify' || event.type === 'approval.remind') {
-      if (!send) return Promise.reject(new Error('A mail provider is required for visitor mail'));
-      return send(event.type, event.payload, event.eventId);
-    }
-    return Promise.resolve();
-  };
-  const storage = new StorageService();
-  await Promise.all([
-    ...(mailEvents ? [poll(mailEvents, async event => {
-      const type = event.eventType;
-      if (!['Delivery', 'Bounce', 'Complaint'].includes(type)) throw new Error('Unexpected SES event');
-      const providerId = event.mail?.messageId;
-      if (typeof providerId !== 'string' || !/^[A-Za-z0-9_-]{1,255}$/.test(providerId)) {
-        throw new Error('Invalid SES outcome message identifier');
+  } else {
+    const send = enabled ? createVisitorMailer(datasource) : undefined;
+    const dispatch = (event: { type: string; eventId: string; payload: { visitId: string; qrToken?: string; stepId?: string } }) => {
+      if (event.type === 'invite.send' || event.type === 'checkin.notify' || event.type === 'checkout.notify' || event.type === 'approval.remind') {
+        if (!send) return Promise.reject(new Error('A mail provider is required for visitor mail'));
+        return send(event.type, event.payload, event.eventId);
       }
-      const result = await datasource.query(`INSERT INTO mail_provider_outcomes (provider_message_id,event_type)
-        VALUES (?,?) ON DUPLICATE KEY UPDATE recorded_at=recorded_at`, [providerId, type]);
-      if (result.affectedRows === 1) logger.info({ eventType: type }, 'ses.outcome');
-    }, shutdown.signal)] : []),
-    ...(storage.enabled ? [archiveEvidence(datasource, storage, shutdown.signal)] : []),
-    relayNotifications(datasource, sqs, process.env.SQS_NOTIFICATIONS_URL!, shutdown.signal),
-    poll(process.env.SQS_NOTIFICATIONS_URL!, dispatch, shutdown.signal),
-    poll(process.env.SQS_JOBS_URL!, dispatch, shutdown.signal),
-    ...(enabled ? [runVisitorPassDelivery(datasource, shutdown.signal)] : []),
-  ]);
+      return Promise.resolve();
+    };
+    const storage = new StorageService();
+    await Promise.all([
+      ...(mailEvents ? [poll(mailEvents, async event => {
+        const type = event.eventType;
+        if (!['Delivery', 'Bounce', 'Complaint'].includes(type)) throw new Error('Unexpected SES event');
+        const providerId = event.mail?.messageId;
+        if (typeof providerId !== 'string' || !/^[A-Za-z0-9_-]{1,255}$/.test(providerId)) {
+          throw new Error('Invalid SES outcome message identifier');
+        }
+        const result = await datasource.query(`INSERT INTO mail_provider_outcomes (provider_message_id,event_type)
+          VALUES (?,?) ON DUPLICATE KEY UPDATE recorded_at=recorded_at`, [providerId, type]);
+        if (result.affectedRows === 1) logger.info({ eventType: type }, 'ses.outcome');
+      }, shutdown.signal)] : []),
+      ...(storage.enabled ? [archiveEvidence(datasource, storage, shutdown.signal)] : []),
+      relayNotifications(datasource, sqs, process.env.SQS_NOTIFICATIONS_URL!, shutdown.signal),
+      poll(process.env.SQS_NOTIFICATIONS_URL!, dispatch, shutdown.signal),
+      poll(process.env.SQS_JOBS_URL!, dispatch, shutdown.signal),
+      ...(enabled ? [runVisitorPassDelivery(datasource, shutdown.signal)] : []),
+    ]);
+  }
+
   health.close();
   sqs.destroy();
   redis.disconnect();
