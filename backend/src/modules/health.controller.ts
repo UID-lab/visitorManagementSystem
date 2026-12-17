@@ -57,7 +57,7 @@ export class HealthController {
     const result = await this.checkDatabase();
     if (result.status !== 'ok') {
       logger.warn({ event: 'health.database.failed', errorType: result.errorType });
-      throw new ServiceUnavailableException({ status: 'error', dependency: 'database', ...result });
+      throw new ServiceUnavailableException({ status: 'error', dependency: 'database', errorType: result.errorType });
     }
     return { status: 'ok', dependency: 'database' };
   }
@@ -68,7 +68,7 @@ export class HealthController {
     const result = await this.checkRedis();
     if (result.status !== 'ok') {
       logger.warn({ event: 'health.redis.failed', errorType: result.errorType });
-      throw new ServiceUnavailableException({ status: 'error', dependency: 'redis', ...result });
+      throw new ServiceUnavailableException({ status: 'error', dependency: 'redis', errorType: result.errorType });
     }
     return { status: 'ok', dependency: 'redis' };
   }
