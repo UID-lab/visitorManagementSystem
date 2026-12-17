@@ -44,11 +44,17 @@ export class HealthController {
     return { status: 'ok', checks };
   }
 
-  // Retain the established /v1/health contract for existing callers.
+  // Preserve the established /v1/health response contract for existing
+  // callers and the Swagger schema while adding dependency diagnostics.
   @Public()
   @Get()
-  check() {
-    return this.ready();
+  async check() {
+    const readiness = await this.ready();
+    return {
+      ...readiness,
+      service: 'hal-vms-api',
+      uptime: process.uptime(),
+    };
   }
 
   @Public()
