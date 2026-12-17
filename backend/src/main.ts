@@ -11,6 +11,7 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { IdempotencyInterceptor } from './common/interceptors/idempotency.interceptor';
+import { logger } from './common/logger';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
@@ -31,7 +32,6 @@ async function bootstrap() {
   app.setGlobalPrefix('v1');
   app.enableVersioning({ type: VersioningType.URI });
 
-  // Strict validation at the boundary: reject unknown props, fail fast, no coercions of NaN.
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
@@ -44,13 +44,27 @@ async function bootstrap() {
   });
 
   await app.listen(process.env.PORT ?? 3000);
+  logger.info({ event: 'api.started', port: Number(process.env.PORT ?? 3000) }, 'API started');
 }
 
-assertProductionConfig();
-
-// Worker mode: same image, runs queue consumers instead of the HTTP server.
-if (process.env.IS_WORKER === 'true') {
-  import('./modules/queue/worker.main').then((m) => m.runWorker());
-} else {
-  bootstrap();
+async function start() {
+  try {
+    assertProductionConfig();
+    if (process.env.IS_WORKER === 'true') {
+      const worker = await import('./modules/queue/worker.main');
+      await worker.runWorker();
+    } else {
+      await bootstrap();
+    }
+  } catch (error) {
+    // Error messages and stacks may contain connection strings or configuration values.
+    logger.fatal({
+      event: 'application.startup.failed',
+      role: process.env.IS_WORKER === 'true' ? 'worker' : 'api',
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    }, 'Application startup failed');
+    process.exit(1);
+  }
 }
+
+void start();
