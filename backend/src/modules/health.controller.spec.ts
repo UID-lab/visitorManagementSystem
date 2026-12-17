@@ -28,6 +28,18 @@ describe('HealthController', () => {
     expect(ping).not.toHaveBeenCalled();
   });
 
+  it('preserves the legacy health response shape and reports readiness checks', async () => {
+    await expect(controller.check()).resolves.toMatchObject({
+      status: 'ok',
+      service: 'hal-vms-api',
+      checks: {
+        database: { status: 'ok' },
+        redis: { status: 'ok' },
+      },
+    });
+    expect(typeof (await controller.check()).uptime).toBe('number');
+  });
+
   it('reports readiness when MySQL and Redis respond', async () => {
     await expect(controller.ready()).resolves.toEqual({
       status: 'ok',
