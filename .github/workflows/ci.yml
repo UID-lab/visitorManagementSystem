@@ -102,6 +102,8 @@ jobs:
           ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-fresh.log"
           ./scripts/start-local.sh | tee "$RUNNER_TEMP/start-repeat.log"
           grep -F 'Reusing images for this source and Compose configuration.' "$RUNNER_TEMP/start-repeat.log"
+          curl --fail --silent --show-error "http://$(docker compose port api 3000)/v1/health" | jq -e '.status == "ok"'
+          curl --fail --silent --show-error "http://$(docker compose port api 3000)/v1/health" | jq -e '.status == "ok"'
           curl --fail --silent --show-error "http://$(docker compose port web 8080)/v1/health" | jq -e '.status == "ok"'
       - name: Start a second checkout's stack with an occupied LocalStack port
         shell: bash
