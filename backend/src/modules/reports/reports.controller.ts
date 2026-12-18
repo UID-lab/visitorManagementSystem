@@ -51,11 +51,19 @@ export class ReportsController {
     });
   }
 
-  @Post(['daily/send', 'weekly/send'])
+  @Post('daily/send')
   @HttpCode(200)
   @RequirePermissions('report.send')
   async daily(@Req() req: StaffRequest, @Param('branchId') id: string) {
     return this.reports.sendDaily(await this.reports.branch(id, req.user.tenantId),
+      req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN'));
+  }
+
+  @Post('weekly/send')
+  @HttpCode(200)
+  @RequirePermissions('report.send')
+  async weekly(@Req() req: StaffRequest, @Param('branchId') id: string) {
+    return this.reports.sendWeekly(await this.reports.branch(id, req.user.tenantId),
       req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN'));
   }
 }

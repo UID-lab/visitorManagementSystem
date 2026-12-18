@@ -69,7 +69,7 @@ export function BulkEmployeeImport({ branches, onImported }: {
       setIssue(''); send.mutate(batch);
     }}>{send.isPending ? 'Importing…' : `Import ${batch.rows.length} as Hosts`}</button>}
     {credentials && <>
-      <Callout tone="success">{credentials.rows.length} Host accounts created. Download the initial passwords before switching forms.</Callout>
+      <Callout tone="success">{credentials.rows.length} Host accounts created. Welcome emails with a password setup link are being sent in the background; if one does not arrive, share that person's initial password from the download. Download the initial passwords before switching forms.</Callout>
       <button type="button" className="button button--secondary" onClick={() => {
         downloadCsv('initial-employee-passwords.csv', [['Email', 'Initial password'], ...credentials.rows.map(row => [row.email, row.password])]);
         setCredentials(undefined);

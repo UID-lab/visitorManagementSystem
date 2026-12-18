@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { DataSource, EntityManager } from 'typeorm';
-import { WelcomeMailer } from './welcome-mailer';
+import { WelcomeMailer, type WelcomeStatus } from './welcome-mailer';
 import type { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { CreateEmployeeInput, EmployeeImportInput, EmployeeInput, employeeRoles, staffRoles } from './employee.dto';
@@ -63,8 +63,9 @@ export class EmployeesService {
     this.assertAssignment(user, input);
     const passwordHash = await argon2.hash(input.password);
     const id = await this.write(user, em => this.insert(em, user, input, passwordHash));
-    const welcomeEmailSent = await this.welcome.send(id, input.fullName, input.email.toLowerCase(), input.password);
-    return { id, welcomeEmailSent };
+    // The account exists regardless of the outcome; report exactly what happened to the email.
+    const welcomeEmailSent = await this.welcome.send(id, input.fullName, input.email.toLowerCase());
+    return { id, welcomeEmailSent, welcomeEmail: (welcomeEmailSent ? 'sent' : 'failed') as WelcomeStatus };
   }
 
   async bulk(user: AuthedUser, input: EmployeeImportInput) {
@@ -81,10 +82,17 @@ export class EmployeesService {
         passwordHash: await argon2.hash(password),
       });
     }
-    return this.write(user, async em => {
-      for (const { profile, passwordHash } of accounts) await this.insert(em, user, profile, passwordHash);
-      return { created: accounts.length };
+    const created = await this.write(user, async em => {
+      const rows: { id: string; name: string; email: string }[] = [];
+      for (const { profile, passwordHash } of accounts) {
+        rows.push({ id: await this.insert(em, user, profile, passwordHash), name: profile.fullName, email: profile.email.toLowerCase() });
+      }
+      return rows;
     });
+    // Welcome emails go out after the import commits. A mail problem never undoes or fails the import, and
+    // the response says "queued" (not "sent") because delivery happens in the background.
+    this.welcome.sendInBackground(created);
+    return { created: created.length, employees: created.map(({ id, email }) => ({ id, email, welcomeEmail: 'queued' as WelcomeStatus })) };
   }
 
   private async insert(em: EntityManager, user: AuthedUser, input: EmployeeInput, passwordHash: string) {

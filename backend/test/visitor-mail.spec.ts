@@ -1,0 +1,33 @@
+import { createMailTransport } from '../src/common/mail/transport';
+import { createVisitorMailer } from '../src/modules/queue/visitor-mail';
+
+jest.mock('../src/common/mail/transport', () => ({
+  createMailTransport: jest.fn(), replyAddress: (a?: string) => a, verifiedSender: () => 'vms@example.test',
+}));
+
+function setup(visit: object) {
+  const sendMail = jest.fn().mockResolvedValue({ accepted: ['host@example.test'], messageId: 'm1' });
+  jest.mocked(createMailTransport).mockReturnValue({ sendMail } as any);
+  const em = { query: jest.fn(async (sql: string) => (sql.includes('SELECT accepted_at') ? [{ accepted_at: null }] : [])) };
+  const db = { query: jest.fn().mockResolvedValue([visit]), transaction: async (fn: any) => fn(em) };
+  return { sendMail, mailer: createVisitorMailer(db as any) };
+}
+const visit = { status: 'CHECKED_OUT', visitor: 'Stanley', visitorEmail: 'v@example.test', hostEmail: 'host@example.test', hostName: 'Anita', branch: 'Bengaluru' };
+
+describe('check-in / check-out mail', () => {
+  it('greets the host by name and omits the visit reference on check-out', async () => {
+    const { sendMail, mailer } = setup(visit);
+    await mailer('checkout.notify', { visitId: '06dd60e0-e6bc-469d-8942-e6abf17242fe' }, 'evt-1');
+    const message = sendMail.mock.calls[0][0];
+    expect(message.to).toBe('host@example.test');
+    expect(message.text).toBe('Hi Anita,\n\nStanley has checked out at Bengaluru.\n\nThank you!');
+    expect(message.html).toContain('Stanley has checked out at Bengaluru.');
+    expect(JSON.stringify(message)).not.toContain('06dd60e0');
+  });
+
+  it('uses the same layout for check-in', async () => {
+    const { sendMail, mailer } = setup({ ...visit, status: 'CHECKED_IN' });
+    await mailer('checkin.notify', { visitId: 'v1' }, 'evt-2');
+    expect(sendMail.mock.calls[0][0].text).toBe('Hi Anita,\n\nStanley has checked in at Bengaluru.\n\nThank you!');
+  });
+});

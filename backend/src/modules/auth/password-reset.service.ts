@@ -1,14 +1,16 @@
 import { ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { DataSource, EntityManager } from 'typeorm';
 import { AuthedUser } from '../../common/auth.types';
 import { logger } from '../../common/logger';
 import { redisClient } from '../../common/redis.module';
+import { hashToken, resetOrigin } from './reset-link';
+import { renderEmail } from '../../common/mail/templates';
 
 const staffRoles = "'HOST','APPROVER','SECURITY','RECEPTION'";
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const hash = hashToken;
 const protectedAccount = (id: string, email: string) => id === 'user-super' ||
   (process.env.RESET_PROTECTED_EMAILS ?? '').split(',').some(value => value.trim().toLowerCase() === email.toLowerCase());
 
@@ -24,18 +26,6 @@ function scope(actor: AuthedUser) {
 function transport() {
   return createMailTransport();
 }
-function resetOrigin(origin?: string) {
-  const configured = process.env.RESET_PUBLIC_ORIGIN || undefined;
-  const selected = configured ?? (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin ?? '')
-    ? origin : undefined) ?? (process.env.NODE_ENV !== 'production' ? 'http://localhost:5173' : '');
-  let url: URL;
-  try { url = new URL(selected); }
-  catch { throw new ServiceUnavailableException('Reset link origin is unavailable'); }
-  if (url.protocol !== 'https:' && (process.env.NODE_ENV === 'production' || url.protocol !== 'http:'))
-    throw new ServiceUnavailableException('Reset link origin is unavailable');
-  return url.origin;
-}
-
 @Injectable()
 export class PasswordResetService {
   constructor(private db: DataSource) {}
@@ -92,30 +82,59 @@ export class PasswordResetService {
   async issue(actor: AuthedUser, id: string, origin?: string) {
     const publicOrigin = resetOrigin(origin);
     const token = randomBytes(32).toString('base64url');
-    return this.db.transaction(async db => {
+    // 1) Commit the token first. The tenant row lock is held only for database work, never for the mail call.
+    const prepared = await this.db.transaction(async db => {
       await db.query('SELECT id FROM tenants WHERE id=? FOR UPDATE', [actor.tenantId]);
       const [admin] = await db.query('SELECT email FROM users WHERE id=? AND tenant_id=? AND is_active=TRUE AND must_change_password=FALSE', [actor.userId, actor.tenantId]);
       const roles = await db.query('SELECT role.code AS roleCode, ur.branch_id AS branchId FROM user_roles ur JOIN roles role ON role.id=ur.role_id WHERE ur.user_id=?', [actor.userId]);
       const { sql, args } = scope({ ...actor, roles });
-      const [user] = await db.query(`SELECT u.id,u.email,u.tenant_id FROM users u
+      const [user] = await db.query(`SELECT u.id,u.email,u.tenant_id,u.full_name AS fullName,u.must_change_password AS mustChange FROM users u
         WHERE u.tenant_id=? AND u.id=? AND u.is_active=TRUE AND u.password_hash IS NOT NULL ${sql} FOR UPDATE`, [actor.tenantId, id, ...args]);
       if (!admin || !user || actor.userId === id || protectedAccount(id, user.email)) throw new ForbiddenException('This account cannot be reset by you');
+      const [previous] = await db.query('SELECT status FROM password_reset_requests WHERE user_id=?', [id]);
       await db.query(`INSERT INTO password_reset_requests (id,user_id,status,token_hash,expires_at)
         VALUES (?,?,'ISSUED',?,NOW(6)+INTERVAL 15 MINUTE) ON DUPLICATE KEY UPDATE
         status='ISSUED',token_hash=VALUES(token_hash),expires_at=VALUES(expires_at)`, [randomUUID(), id, hash(token)]);
       await db.query('UPDATE users SET must_change_password=TRUE,auth_version=auth_version+1 WHERE id=?', [id]);
       const [branch] = await db.query('SELECT MIN(branch_id) AS branch_id FROM user_roles WHERE user_id=?', [id]);
       await this.audit(db, { ...user, branch_id: branch.branch_id }, 'PASSWORD_RESET_ISSUED', actor.userId);
-      try {
-        const result = await transport().sendMail({ from: process.env.NODE_ENV === 'production' ? verifiedSender() : admin.email, replyTo: replyAddress(admin.email), to: user.email, subject: 'Set a new HATSOFF password',
-          text: `Open this one-time link within 15 minutes:\n\n${publicOrigin}/set-password#${token}` });
-        if (!result.accepted.length) throw new Error('Recipient rejected');
-      } catch {
-        logger.warn({ userId: id, adminId: actor.userId }, 'password_reset.delivery_failed');
-        throw new ServiceUnavailableException('The mail server could not send the reset link');
-      }
-      return { status: 'ISSUED' };
+      return { admin, user, previousStatus: previous?.status as string | undefined };
     });
+
+    // 2) Deliver after commit.
+    const { admin, user } = prepared;
+    const content = renderEmail({
+      title: 'Set a new password', greeting: `Hi ${user.fullName || 'there'},`,
+      paragraphs: ['Open this one-time link within 15 minutes:'],
+      action: { label: 'Set new password', url: `${publicOrigin}/set-password#${token}` },
+    });
+    try {
+      const result = await transport().sendMail({ from: process.env.NODE_ENV === 'production' ? verifiedSender() : admin.email,
+        replyTo: replyAddress(admin.email), to: user.email, subject: 'Set a new HATSOFF password', ...content });
+      if (!result.accepted.length) throw new Error('Recipient rejected');
+    } catch {
+      logger.warn({ userId: id, adminId: actor.userId }, 'password_reset.delivery_failed');
+      await this.revokeUndelivered(id, token, prepared.previousStatus, Boolean(Number(user.mustChange)));
+      // The administrator must see the failure; the unusable token has been withdrawn so the request can be retried.
+      throw new ServiceUnavailableException('The mail server could not send the reset link');
+    }
+    return { status: 'ISSUED' };
+  }
+
+  /** Withdraws a token that was never delivered so the request returns to its earlier state and can be retried. */
+  private async revokeUndelivered(userId: string, token: string, previousStatus: string | undefined, previousMustChange: boolean) {
+    try {
+      await this.db.transaction(async db => {
+        const restore = previousStatus && previousStatus !== 'ISSUED' ? previousStatus : 'PENDING_ADMIN_REVIEW';
+        await db.query(previousStatus
+          ? "UPDATE password_reset_requests SET status=?,token_hash=NULL,expires_at=NULL WHERE user_id=? AND token_hash=?"
+          : "DELETE FROM password_reset_requests WHERE user_id=? AND token_hash=?",
+        previousStatus ? [restore, userId, hash(token)] : [userId, hash(token)]);
+        await db.query('UPDATE users SET must_change_password=? WHERE id=?', [previousMustChange, userId]);
+      });
+    } catch {
+      logger.error({ userId }, 'password_reset.revoke_failed');
+    }
   }
 
   async complete(token: string, password: string) {
@@ -124,7 +143,7 @@ export class PasswordResetService {
     if (!candidate) throw new ConflictException('Reset link is invalid or expired');
     const passwordHash = await argon2.hash(password);
     return this.db.transaction(async db => {
-      const [user] = await db.query('SELECT id,tenant_id,email FROM users WHERE id=? AND is_active=TRUE AND must_change_password=TRUE FOR UPDATE', [candidate.user_id]);
+      const [user] = await db.query('SELECT id,tenant_id,email FROM users WHERE id=? AND is_active=TRUE FOR UPDATE', [candidate.user_id]);
       const result = await db.query(`UPDATE password_reset_requests SET status='COMPLETED',token_hash=NULL,expires_at=NULL
         WHERE user_id=? AND token_hash=? AND status='ISSUED' AND expires_at>NOW(6)`, [candidate.user_id, digest]);
       if (!user || protectedAccount(user.id, user.email) || result.affectedRows !== 1) throw new ConflictException('Reset link is invalid or expired');

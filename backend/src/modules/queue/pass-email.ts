@@ -76,17 +76,28 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
         const valid = pending ? ['PENDING_APPROVAL'] : active ? ['CHECKED_IN', 'CHECKED_OUT'] : ['INVITED', 'APPROVED', 'CHECKED_IN'];
         if (!visit || new Date(visit.ends).getTime() + (active ? 6 * 3600e3 : 0) <= Date.now() || !valid.includes(visit.status)) {
           await em.query("UPDATE notifications SET status='DEAD',provider_ref='Pass superseded or expired' WHERE id=?", [job.id]);
+          // Expected outcome (the visit moved on), so informational rather than an error.
+          logger.info({ event: 'visitor_pass.superseded', notificationId: job.id, visitId: job.visitId, template: job.template }, 'visitor_pass.superseded');
           return true;
         }
         try {
           const message = await sendVisitorPass(transport, from, job.recipient, job.id, visit,
             signPass(job.visitId, new Date(visit.ends)), pending ? 'pending' : active ? 'active' : 'confirmed');
           await em.query("UPDATE notifications SET status='SENT',sent_at=NOW(6),provider_ref=? WHERE id=?", [message, job.id]);
-        } catch {
+        } catch (error) {
           const attempts = Number(job.attempts) + 1;
+          const dead = attempts >= 5;
           await em.query('UPDATE notifications SET status=?,attempts=?,next_retry_at=TIMESTAMPADD(SECOND,?,NOW(6)) WHERE id=?',
-            [attempts >= 5 ? 'DEAD' : 'FAILED', attempts, 30 * 2 ** (attempts - 1), job.id]);
+            [dead ? 'DEAD' : 'FAILED', attempts, 30 * 2 ** (attempts - 1), job.id]);
           logger.warn({ notificationId: job.id, attempts }, 'visitor_pass.delivery_failed');
+          // A DEAD pass will never be retried automatically: surface it loudly so an operator can alarm on it.
+          if (dead) {
+            const code = (error as { code?: string })?.code;
+            logger.error({
+              event: 'visitor_pass.dead', notificationId: job.id, visitId: job.visitId, template: job.template, attempts,
+              code: typeof code === 'string' && /^[A-Za-z0-9_]+$/.test(code) ? code : 'DELIVERY_FAILURE',
+            }, 'visitor_pass.delivery_dead');
+          }
         }
         return true;
       });
