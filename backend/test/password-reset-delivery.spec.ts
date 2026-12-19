@@ -18,6 +18,7 @@ function setup(sendMail: jest.Mock, existingStatus = 'PENDING_ADMIN_REVIEW') {
     query: jest.fn(async (sql: string, params: unknown[] = []) => {
       log.push({ sql, params });
       if (sql.includes('SELECT email FROM users')) return [{ email: 'admin@example.test' }];
+      if (sql.includes('SELECT id, tenant_id, email FROM users')) return [{ id: 'u1', email: 'priya@example.test', tenant_id: 't1' }];
       if (sql.includes('FROM user_roles ur JOIN roles role')) return [{ roleCode: 'SUPER_ADMIN', branchId: null }];
       if (sql.includes('FROM users u')) return [{ id: 'u1', email: 'priya@example.test', tenant_id: 't1', fullName: 'Priya', mustChange: 0 }];
       if (sql.includes('SELECT status, expires_at FROM password_reset_requests')) return [{ status: existingStatus, expires_at: new Date(Date.now() + 60_000) }];
