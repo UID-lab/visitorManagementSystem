@@ -11,7 +11,8 @@ permissions:
 # Serialize CI and release publication per ref; never cancel an in-flight run.
 concurrency:
   group: vms-ci-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer PR commit supersedes an older PR run; keep main-branch releases serialized.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   AWS_REGION: ap-south-1
