@@ -58,7 +58,7 @@ const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companion
 const employeeRole = enums('HOST', 'APPROVER', 'SECURITY', 'RECEPTION', 'BRANCH_ADMIN', 'SUPER_ADMIN');
 const employeeInput = {
   fullName: { ...str, minLength: 2, maxLength: 120 }, email: { ...str, format: 'email', maxLength: 255 },
-  employeeCode: { ...str, pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,31}$' }, department: { ...str, maxLength: 120 },
+  employeeCode: { ...str, minLength: 1, maxLength: 32 }, department: { ...str, maxLength: 120 },
   branchId: str, role: employeeRole,
 };
 const employeeExample = { fullName: 'Example Employee', email: 'employee@example.com', employeeCode: 'EMP-4082',

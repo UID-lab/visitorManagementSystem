@@ -382,6 +382,28 @@ describe('Visitor lifecycle (e2e)', () => {
     await history(approver, { from: 'wrong' }).expect(400);
   });
 
+  it('lists host-approved pre-registrations (which have no approval step) in approval history', async () => {
+    const routes = request(app.getHttpServer());
+    const name = `Host approved ${checkinKey}`;
+    const schedule = { scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString() };
+    const registered = (await routes.post('/v1/visits').set('Authorization', 'Bearer ' + host)
+      .send({ branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: 'EMP-0005', meeting, source: 'PRE_REG', ...schedule,
+        visitor: { fullName: name, email: 'host-approved@example.test', phone: '+919' + String(Date.now()).slice(-9) } }).expect(201)).body;
+    const steps = await app.get(DataSource).query('SELECT id FROM approval_steps WHERE visit_id=?', [registered.visit.id]);
+    expect(steps).toEqual([]); // the premise of the bug: HOST_ONLY creates no step
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const history = (token: string, params = {}) => routes.get('/v1/approvals/history').set('Authorization', 'Bearer ' + token)
+      .query({ branchId: 'branch-blr', from: date, to: date, search: name, ...params });
+    const asAdmin = await history(admin).expect(200);
+    expect(asAdmin.body).toMatchObject({ total: 1, approved: 1, rejected: 0, rows: [
+      { visitId: registered.visit.id, status: 'APPROVED', visitor: name },
+    ] });
+    expect(asAdmin.body.rows[0].reviewer).toEqual(expect.any(String));
+    const asHost = await history(host).expect(200); // hosts may review their own decisions
+    expect(asHost.body.rows).toEqual([expect.objectContaining({ visitId: registered.visit.id })]);
+    expect((await history(admin, { status: 'REJECTED' }).expect(200)).body.rows).toEqual([]);
+  });
+
   afterAll(async () => {
     await app?.close();
     redisClient.disconnect();

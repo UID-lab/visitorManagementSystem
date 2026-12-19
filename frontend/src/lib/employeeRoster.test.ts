@@ -18,6 +18,14 @@ describe('employee roster', () => {
     expect(() => readRosterRows([headers, [...row.slice(0, 4), 'Nashik']], branch)).toThrow('selected branch');
     expect(() => readRosterRows([headers, row, row], branch)).toThrow('unique');
   });
+
+  it('accepts any visible characters in an employee ID but not empty or over-long ones', () => {
+    const headers = ['Full name', 'Email', 'Employee ID', 'Department'];
+    const read = (code: string) => readRosterRows([headers, ['New Employee', 'host@example.com', code, 'Quality']], branch);
+    expect(read("a/b<c>}{'\"\\ #é")[0].employeeCode).toBe("A/B<C>}{'\"\\ #É");
+    expect(() => read('')).toThrow('employee ID');
+    expect(() => read('x'.repeat(33))).toThrow('employee ID');
+  });
 });
 
 it('uses the selected calling code and rejects a mismatched international number', () => {

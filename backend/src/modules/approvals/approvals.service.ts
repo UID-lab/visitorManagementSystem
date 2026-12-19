@@ -85,12 +85,21 @@ export class ApprovalsService {
     }
     const privileged = user.roles.some(role => role.roleCode === 'SUPER_ADMIN' ||
       (role.branchId === branchId && role.roleCode === 'BRANCH_ADMIN'));
-    const scope = ` FROM approval_steps s JOIN visits v ON v.id=s.visit_id
+    // A decision is either a recorded approval step, or the host's own approval of a pre-registration: under the
+    // default HOST_ONLY policy no approval_steps row is created at all (see ApprovalPlanService), so those visits
+    // would otherwise never appear here even though "Recent decisions" lists them.
+    const scope = ` FROM (
+        SELECT s0.id, s0.visit_id, s0.status, s0.decided_at, s0.comment, s0.decided_by, s0.approver_user_id
+          FROM approval_steps s0 WHERE s0.status IN ('APPROVED','REJECTED')
+        UNION ALL
+        SELECT v0.id, v0.id, 'APPROVED', v0.created_at, NULL, v0.host_user_id, v0.host_user_id
+          FROM visits v0 WHERE v0.source='PRE_REG' AND v0.status NOT IN ('PENDING_APPROVAL','REJECTED','CANCELLED')
+            AND NOT EXISTS (SELECT 1 FROM approval_steps x WHERE x.visit_id=v0.id)
+      ) s JOIN visits v ON v.id=s.visit_id
       JOIN visitors vi ON vi.id=v.visitor_id JOIN users h ON h.id=v.host_user_id
       LEFT JOIN users actor ON actor.id=s.decided_by AND actor.tenant_id=v.tenant_id
       LEFT JOIN users assignee ON assignee.id=s.approver_user_id AND assignee.tenant_id=v.tenant_id
       WHERE v.tenant_id=? AND v.branch_id=? AND s.decided_at>=? AND s.decided_at<?
-        AND s.status IN ('APPROVED','REJECTED')
         ${privileged ? '' : "AND (s.decided_by=? OR s.approver_user_id=?)"}
         ${search?.trim() ? "AND (LOCATE(?,vi.full_name)>0 OR LOCATE(?,h.full_name)>0 OR LOCATE(?,vi.company)>0)" : ''}`;
     const args = [user.tenantId, branchId, start.toJSDate(), end.toJSDate(),
@@ -102,7 +111,7 @@ export class ApprovalsService {
       COALESCE(actor.full_name, assignee.full_name) AS reviewer, vi.full_name AS visitor, vi.company,
       h.full_name AS host, v.visitor_division AS division, v.no_of_persons AS persons, v.vehicle_no AS vehicleNo,
       v.declared_gadgets AS gadgets ${scope} ${status ? 'AND s.status=?' : ''}
-      ORDER BY s.decided_at ASC, s.id ASC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
+      ORDER BY s.decided_at DESC, s.id DESC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);
     return { page, pageSize: limit, total: Number(totals.total), approved: Number(totals.approved), rejected: Number(totals.rejected),
       rows: rows.map((row: { gadgets: string | unknown[] | null }) => ({ ...row,
         gadgets: typeof row.gadgets === 'string' ? JSON.parse(row.gadgets) : row.gadgets ?? [] })) };

@@ -7,6 +7,13 @@ import type { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { CreateEmployeeInput, EmployeeImportInput, EmployeeInput, employeeRoles, staffRoles } from './employee.dto';
 
+/** Stored form of an employee ID: upper-cased, and still within the 32 character column afterwards. */
+const employeeCodeKey = (code: string) => {
+  const key = code.toUpperCase();
+  if ([...key].length > 32) throw new BadRequestException('Employee ID is too long');
+  return key;
+};
+
 type Filters = { branchId?: string; role?: string; status?: string; search?: string; page?: string };
 type Assignment = { role: string; branchId: string | null };
 const isSuperAdmin = (user: AuthedUser) => user.roles.some(role => role.roleCode === 'SUPER_ADMIN');
@@ -71,7 +78,7 @@ export class EmployeesService {
   async bulk(user: AuthedUser, input: EmployeeImportInput) {
     assertResourcePermission(user, user.tenantId, input.branchId, 'employee.manage');
     const emails = new Set(input.rows.map(row => row.email.toLowerCase()));
-    const employeeCodes = new Set(input.rows.map(row => row.employeeCode.toUpperCase()));
+    const employeeCodes = new Set(input.rows.map(row => employeeCodeKey(row.employeeCode)));
     if (emails.size !== input.rows.length || employeeCodes.size !== input.rows.length) {
       throw new ConflictException('The import contains a repeated email or employee ID');
     }
@@ -100,7 +107,7 @@ export class EmployeesService {
     const id = randomUUID();
     await em.query(
       'INSERT INTO users (id,tenant_id,email,password_hash,full_name,employee_code,department_id) VALUES (?,?,?,?,?,?,?)',
-      [id, user.tenantId, input.email.toLowerCase(), passwordHash, input.fullName, input.employeeCode.toUpperCase(), assignment.departmentId],
+      [id, user.tenantId, input.email.toLowerCase(), passwordHash, input.fullName, employeeCodeKey(input.employeeCode), assignment.departmentId],
     );
     await this.grant(em, user, id, assignment.roleId, assignment.roleBranch);
     return id;
@@ -114,7 +121,7 @@ export class EmployeesService {
       const assignment = await this.resolveAssignment(em, user, input);
       await em.query(
         'UPDATE users SET email=?, full_name=?, employee_code=?, department_id=?, auth_version=auth_version+1 WHERE id=?',
-        [input.email.toLowerCase(), input.fullName, input.employeeCode.toUpperCase(), assignment.departmentId, id],
+        [input.email.toLowerCase(), input.fullName, employeeCodeKey(input.employeeCode), assignment.departmentId, id],
       );
       await em.query('DELETE FROM user_roles WHERE user_id=?', [id]);
       await this.grant(em, user, id, assignment.roleId, assignment.roleBranch);

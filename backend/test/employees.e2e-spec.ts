@@ -27,7 +27,7 @@ describe('Employee directory (HTTP integration)', () => {
   }
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false }).compile();
+    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false, sendInBackground: () => undefined }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.setGlobalPrefix('v1');
@@ -68,6 +68,20 @@ describe('Employee directory (HTTP integration)', () => {
     expect(attempted.some(response => response.status === 401)).toBe(true);
     const issued = attempted.find(response => response.status === 201);
     if (issued) await rotate(issued.body.refreshToken).expect(401);
+  });
+
+  it('accepts any visible characters in an employee ID but rejects empty, control and over-long IDs', async () => {
+    const post = (employeeCode: string, key: string) => http().post('/v1/employees').set('Authorization', bearer(branchToken))
+      .send({ ...input, email: `${key}-${stamp}@example.com`, employeeCode });
+    const stamp = Date.now().toString(36);
+    const odd = `a/b<c>}{'"\\ #é ${stamp}`.slice(0, 32);
+    const { id } = (await post(odd, 'odd').expect(201)).body;
+    const found = await list(branchToken, { search: 'a/b' }).expect(200);
+    expect(found.body.rows).toEqual(expect.arrayContaining([expect.objectContaining({ id, employeeCode: odd.toUpperCase() })]));
+    await post('', 'empty').expect(400);
+    await post('bad\u0000code', 'control').expect(400);
+    await post('x'.repeat(33), 'long').expect(400);
+    await http().delete('/v1/employees/' + id).set('Authorization', bearer(branchToken)).expect(204);
   });
 
   it('paginates stable directory results with validated filters', async () => {
@@ -128,7 +142,10 @@ describe('Employee directory (HTTP integration)', () => {
     const second = row('second');
     await importRows('branch-nsk', [first]).expect(403);
     await importRows('branch-blr', [{ ...first, role: 'SUPER_ADMIN' }]).expect(400);
-    await importRows('branch-blr', [first, second]).expect(201, { created: 2 });
+    const imported = await importRows('branch-blr', [first, second]).expect(201);
+    expect(imported.body).toMatchObject({ created: 2, employees: [
+      { email: first.email, welcomeEmail: 'queued' }, { email: second.email, welcomeEmail: 'queued' },
+    ] });
     const latest = await list(branchToken, { role: 'HOST', search: suffix }).expect(200);
     expect(latest.body.rows.slice(0, 2)).toEqual([
       expect.objectContaining({ email: second.email, role: 'HOST' }),

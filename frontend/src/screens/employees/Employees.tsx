@@ -131,7 +131,7 @@ export function Employees() {
           <Field id="employee-email" label="Email address"><input id="employee-email" required type="email" maxLength={255}
             value={draft.email} onChange={event => update('email', event.target.value)} /></Field>
           <Field id="employee-code" label="Employee ID"><input id="employee-code" required maxLength={32}
-            pattern="[A-Za-z0-9][A-Za-z0-9\\-]*" placeholder="EMP-4082" value={draft.employeeCode}
+            placeholder="EMP-4082" value={draft.employeeCode}
             onChange={event => update('employeeCode', event.target.value)} /></Field>
           <Field id="employee-branch" label="Branch"><WorkspaceSelect id="employee-branch" value={branchId}
             disabled={branches.length <= 1 || Boolean(editId && !superAdmin)} options={branchOptions} onChange={value => update('branchId', value)} /></Field>
