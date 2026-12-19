@@ -44,8 +44,9 @@ export class PasswordResetService {
       if (matches.length !== 1 || protectedAccount(matches[0].id, matches[0].email)) return;
       const user = matches[0];
       const [existing] = await db.query('SELECT status, expires_at FROM password_reset_requests WHERE user_id=?', [user.id]);
-      if (existing?.status === 'PENDING_ADMIN_REVIEW' ||
-          (existing?.status === 'ISSUED' && new Date(existing.expires_at) > new Date())) return;
+      // A valid ISSUED token may be the employee's welcome/setup link, not an admin-approved
+      // recovery link. A fresh recovery request must revoke it and enter the admin review queue.
+      if (existing?.status === 'PENDING_ADMIN_REVIEW') return;
       await db.query(`INSERT INTO password_reset_requests (id,user_id,status)
         VALUES (?,?,'PENDING_ADMIN_REVIEW') ON DUPLICATE KEY UPDATE status='PENDING_ADMIN_REVIEW',
         token_hash=NULL, expires_at=NULL, requested_at=NOW(6)`, [randomUUID(), user.id]);
