@@ -1,6 +1,7 @@
 import { reminderRecipients } from '../approvals/pending-step';
 import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { createHash } from 'node:crypto';
+import { renderEmail } from '../../common/mail/templates';
 import type { SendMailOptions } from 'nodemailer';
 import type { DataSource } from 'typeorm';
 
@@ -39,7 +40,7 @@ Visit reference: ${payload.visitId}`,
       return;
     }
     const [visit] = await db.query(
-      `SELECT v.status, vi.full_name AS visitor, vi.email AS visitorEmail, u.email AS hostEmail, b.name AS branch
+      `SELECT v.status, vi.full_name AS visitor, vi.email AS visitorEmail, u.email AS hostEmail, u.full_name AS hostName, b.name AS branch
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
        JOIN users u ON u.id=v.host_user_id AND u.tenant_id=v.tenant_id
        JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id WHERE v.id=?`, [payload.visitId],
@@ -50,12 +51,17 @@ Visit reference: ${payload.visitId}`,
     const to = invitation ? visit.visitorEmail : visit.hostEmail;
     if (!to) return;
     const action = kind === 'checkin.notify' ? 'checked in' : 'checked out';
+    const content = invitation ? undefined : renderEmail({
+      title: `Visitor ${action}`,
+      badge: action === 'checked in' ? 'Checked in' : 'Checked out',
+      greeting: `Hi ${visit.hostName || 'there'},`,
+      paragraphs: [`${visit.visitor} has ${action} at ${visit.branch}.`],
+      signoff: 'Thank you!',
+    });
     await deliverOnce(eventId, to, {
       from, replyTo: invitation ? replyAddress(visit.hostEmail) : undefined,
       subject: invitation ? 'Hatsoff visitor pass' : `Hatsoff visitor ${action}`,
-      text: invitation
-        ? `Your visit to ${visit.branch} is confirmed. Give this pass token to the gate officer:\n\n${payload.qrToken}`
-        : `${visit.visitor} has ${action} at ${visit.branch}.\nVisit reference: ${payload.visitId}`,
+      ...(content ?? { text: `Your visit to ${visit.branch} is confirmed. Give this pass token to the gate officer:\n\n${payload.qrToken}` }),
     });
   };
 }

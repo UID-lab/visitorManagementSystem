@@ -31,7 +31,7 @@ export function readRosterRows(sheet: unknown[][], branch: { id: string; label: 
     }
     const [fullName, email, employeeCode, department] = columns.map(column => String(row[column] ?? '').trim());
     if (fullName.length < 2 || fullName.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 ||
-        !/^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/.test(employeeCode) || !department || department.length > 120) {
+        !/^[^\p{Cc}\p{Cf}]{1,32}$/u.test(employeeCode) || !department || department.length > 120) {
       throw new Error(`Row ${index + 2} has an invalid name, email, employee ID or department.`);
     }
     records.push({ fullName, email: email.toLowerCase(), employeeCode: employeeCode.toUpperCase(), department });

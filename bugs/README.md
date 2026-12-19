@@ -10,9 +10,14 @@
 | Legacy visit endpoints reported success with no write | Fixed | Unimplemented photo, resend, NDA, asset and vehicle endpoints return HTTP 501. The active UI uses persisted registration, evidence, approval and gate routes. |
 | First speech segment truncated phone numbers and dropped spoken digits | Fixed | Accumulate final segments, normalize digits, and fill only when a complete number passes the selected-country validator. Browser and unit tests cover split segments and spoken digits. |
 | Unrelated source changes invalidated the dependency installation layer | Fixed | Dockerfiles copy lockfiles before sources. Startup reuses build inputs and images and waits on one Compose service graph. |
+| Weekly report sent previous-day data | Fixed | Weekly has its own handler, 7-day window, schedule and dedupe key. Details in [VMS-13](VMS-13.md). |
+| Bulk employee import sent no welcome email | Fixed | Bulk now sends the welcome email after commit; the response reports `queued`. See [VMS-13](VMS-13.md). |
+| Approval history empty for host-approved pre-registrations | Fixed | HOST_ONLY visits have no approval step; history now includes them and sorts newest first. MySQL e2e test fails on the old query. See [VMS-13](VMS-13.md). |
+| Employee ID limited to letters, digits and hyphen | Fixed | Any visible characters, 1 to 32, validated consistently in API, OpenAPI, CSV import and form. See [VMS-13](VMS-13.md). |
+| Password reset email sent while holding the tenant lock | Fixed | Sent after commit; an undelivered token is withdrawn so the request can be retried. See [VMS-13](VMS-13.md). |
 
 ## Pending
 
-- Notification delivery across MySQL and external providers has no transactional outbox. Visit and employee creation commit first. An SMTP welcome failure is reported and logged, and the administrator can share the initial password securely. Welcome mail applies to individual account creation. Bulk-import captions and CSV credentials remain available.
+- Notification delivery across MySQL and external providers has no transactional outbox. Visit and employee creation commit first. An SMTP welcome failure is reported and logged, and the administrator can share the initial password securely. Welcome mail applies to individual and bulk account creation; bulk sends in the background and reports `queued`. CSV credentials remain available.
 - Ordinary writes use a Redis receipt with a 24-hour retention period. Visit creation additionally has durable same-key replay in MySQL. A new key is treated as a new attempt, and replies from external providers do not prove inbox delivery.
 - Run the complete Docker build and startup on your Mac after pulling the branch. This Cloud host could run the app processes with MySQL, Redis, LocalStack and Mailpit, and time a small real Docker fixture. It had insufficient space for a new full image build. Physical gadget camera and actual local speech recognition still need device verification.

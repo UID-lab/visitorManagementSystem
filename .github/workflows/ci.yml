@@ -10,8 +10,9 @@ permissions:
 
 # Serialize CI and release publication per ref; never cancel an in-flight run.
 concurrency:
-  group: vms-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: vms-ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.sha || 'release' }}
+  # A newer PR commit supersedes an older PR run; keep main-branch releases serialized.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   AWS_REGION: ap-south-1
@@ -31,6 +32,7 @@ jobs:
   test:
     name: test (MySQL ${{ matrix.mysql.version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: lint-typecheck
     strategy:
       fail-fast: false
@@ -71,7 +73,8 @@ jobs:
           npm run seed
         working-directory: backend
         env: { NODE_ENV: test }
-      - run: npm test -- --runInBand
+      - name: Run backend tests with open-handle diagnostics
+        run: npm test -- --runInBand --verbose --detectOpenHandles --openHandlesTimeout=10000 --forceExit
         working-directory: backend
       - name: Integration / e2e (lifecycle over HTTP)
         run: npm run test:e2e -- --runInBand

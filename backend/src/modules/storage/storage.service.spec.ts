@@ -8,8 +8,9 @@ it('archives validated evidence under a private random key and signs only its sh
     AWS_ENDPOINT: 'http://127.0.0.1:4566', AWS_ACCESS_KEY_ID: 'fixture-key', AWS_SECRET_ACCESS_KEY: 'fixture-secret',
     DOCUMENTS_BUCKET: 'private-documents', DOCUMENTS_KMS_KEY: 'fixture-kms-key',
   });
+  let storage: StorageService | undefined;
   try {
-    const storage = new StorageService();
+    storage = new StorageService();
     const client = (storage as unknown as { s3: S3Client }).s3;
     const put = jest.spyOn(client, 'send').mockImplementation(async () => ({}));
     const key = 'identity/9b0b6b76-2d89-4b80-8e4d-9a66692f7931.jpeg';
@@ -27,6 +28,7 @@ it('archives validated evidence under a private random key and signs only its sh
     expect(url.searchParams.get('X-Amz-Expires')).toBe('60');
     expect(url.searchParams.has('X-Amz-Signature')).toBe(true);
   } finally {
+    storage?.onModuleDestroy();
     keys.forEach((key, index) => {
       if (previous[index] === undefined) delete process.env[key];
       else process.env[key] = previous[index];

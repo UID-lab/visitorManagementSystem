@@ -95,12 +95,15 @@ export async function runWorker() {
     }
     try {
       await Promise.all([datasource.query('SELECT 1'), redis.ping()]);
+      // Informational only: undeliverable visitor passes in the last day. Never affects readiness.
+      const [dead] = await datasource.query(`SELECT COUNT(*) AS total FROM notifications WHERE status='DEAD'
+        AND provider_ref IS NULL AND template LIKE 'VISITOR_PASS_%' AND next_retry_at >= NOW(6) - INTERVAL 1 DAY`).catch(() => [{ total: null }]);
       const staleQueue = queues.some(url => Date.now() - (queueReady.get(url) ?? 0) >= 65_000);
       const ready = !shutdown.signal.aborted && !staleQueue;
       res.writeHead(ready ? 200 : 503, { 'content-type': 'application/json' })
         .end(JSON.stringify({ status: ready ? 'ok' : 'error', checks: {
           database: 'ok', redis: 'ok', queues: staleQueue ? 'stale' : 'ok',
-        } }));
+        }, deadVisitorPasses24h: dead?.total === null || dead?.total === undefined ? null : Number(dead.total) }));
     } catch (error) {
       logger.warn({ event: 'worker.health.failed', errorType: error instanceof Error ? error.name : 'UnknownError' });
       res.writeHead(503, { 'content-type': 'application/json' })

@@ -1,0 +1,5 @@
+# Temporary: Alpine aarch64 repo stale since 2026-12-15, busybox 1.37.0-r31
+# on v3.23 has no fixed aarch64 build yet (x86_64 fixed in r34).
+# Remove once aarch64 serves >=1.37.0-r34. Review by 2026-12-24.
+CVE-2026-124747
+CVE-2026-38754

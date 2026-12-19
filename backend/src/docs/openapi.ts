@@ -58,7 +58,7 @@ const booking = { vehicleNo: nullable(vehicleNo), companions: nullable(companion
 const employeeRole = enums('HOST', 'APPROVER', 'SECURITY', 'RECEPTION', 'BRANCH_ADMIN', 'SUPER_ADMIN');
 const employeeInput = {
   fullName: { ...str, minLength: 2, maxLength: 120 }, email: { ...str, format: 'email', maxLength: 255 },
-  employeeCode: { ...str, pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,31}$' }, department: { ...str, maxLength: 120 },
+  employeeCode: { ...str, minLength: 1, maxLength: 32 }, department: { ...str, maxLength: 120 },
   branchId: str, role: employeeRole,
 };
 const employeeExample = { fullName: 'Example Employee', email: 'employee@example.com', employeeCode: 'EMP-4082',
@@ -207,12 +207,12 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
             parameter('status', 'query', 'active', false, enums('active', 'inactive', 'all')),
             parameter('search', 'query', 'Example Employee', false), parameter('page', 'query', '1', false)],
         }),
-        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str, welcomeEmailSent: bool }), {
-          description: 'Creates the account before attempting SMTP. welcomeEmailSent reports whether the configured mail server accepted the message. Branch Admins create non-admin employees in their branches. Super Admins may create administrator accounts.',
+        post: operation('Employees', 'Create an employee or administrator', 201, obj({ id: str, welcomeEmailSent: bool, welcomeEmail: str }), {
+          description: 'Creates the account before attempting SMTP. welcomeEmailSent reports whether the configured mail server accepted the message; welcomeEmail is the same outcome as sent or failed. The email carries a one-time password setup link. Branch Admins create non-admin employees in their branches. Super Admins may create administrator accounts.',
           parameters: [idempotency], requestBody: body(ref('CreateEmployee'), { ...employeeExample, password: 'use-a-long-random-initial-password' }),
         }, [400, 401, 403, 404, 409, 429]),
       },
-      '/v1/employees/bulk': { post: operation('Employees', 'Import a branch roster as Hosts', 201, obj({ created: int }), {
+      '/v1/employees/bulk': { post: operation('Employees', 'Import a branch roster as Hosts', 201, obj({ created: int, employees: arr(obj({ id: str, email: str, welcomeEmail: str })) }), {
         description: 'Requires employee.manage in the target branch. The browser maps CSV or XLSX to these JSON fields. All rows are written atomically as HOST accounts.',
         parameters: [idempotency], requestBody: body(ref('EmployeeImport'), {
           branchId: 'branch-blr', rows: [{ fullName: employeeExample.fullName, email: employeeExample.email,

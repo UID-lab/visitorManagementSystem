@@ -5,7 +5,17 @@ import { createMailTransport, mailConfigured } from '../../common/mail/transport
 import { DataSource } from 'typeorm';
 
 const zone = process.env.WEEKLY_REPORT_TIMEZONE || 'Asia/Kolkata';
-const cron = process.env.DAILY_REPORT_CRON || process.env.WEEKLY_REPORT_CRON || '0 9 * * *';
+const dailyCron = process.env.DAILY_REPORT_CRON || '0 9 * * *';
+// Mondays at 09:00 by default; covers the seven complete days ending yesterday.
+const weeklyCron = process.env.WEEKLY_REPORT_CRON || '0 9 * * 1';
+export type ReportKind = 'daily' | 'weekly';
+const reportDays: Record<ReportKind, number> = { daily: 1, weekly: 7 };
+
+/** Inclusive local-date range of the most recent complete report period (daily: yesterday, weekly: last 7 days). */
+export function reportPeriod(kind: ReportKind, now = DateTime.now()) {
+  const to = now.setZone(zone).minus({ days: 1 });
+  return { from: to.minus({ days: reportDays[kind] - 1 }).toISODate()!, to: to.toISODate()! };
+}
 const normalizeDivision = (value?: string) => value?.trim() || undefined;
 
 type Branch = { id: string; name: string; tenantId: string };
@@ -83,13 +93,18 @@ export class ReportsService {
         row.checkOuts, row.inside, row.pending, row.overstays].join(','))].join('\r\n');
   }
 
-  @Cron(cron, { timeZone: zone, name: 'daily-branch-reports' })
-  async deliverScheduled() {
+  @Cron(dailyCron, { timeZone: zone, name: 'daily-branch-reports' })
+  deliverScheduled() { return this.deliverAll('daily'); }
+
+  @Cron(weeklyCron, { timeZone: zone, name: 'weekly-branch-reports' })
+  deliverWeeklyScheduled() { return this.deliverAll('weekly'); }
+
+  private async deliverAll(kind: ReportKind) {
     if (!mailConfigured()) return;
     const branches: Branch[] = await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches ORDER BY name, id');
     const deliver = async (scope: string, group: Branch[], tenantWide: boolean) => {
-      try { await this.deliver(scope, group, tenantWide, false); }
-      catch (error) { this.logger.error(`Daily report failed for ${scope}`, (error as Error).message); }
+      try { await this.deliver(kind, scope, group, tenantWide, false); }
+      catch (error) { this.logger.error(`${kind} report failed for ${scope}`, (error as Error).message); }
     };
     const tenants = new Map<string, Branch[]>();
     for (const branch of branches) {
@@ -101,18 +116,24 @@ export class ReportsService {
     for (const [tenant, group] of tenants) await deliver(`tenant:${tenant}`, group, true);
   }
 
-  async sendDaily(branch: Branch, tenantWide: boolean) {
+  sendDaily(branch: Branch, tenantWide: boolean) { return this.send('daily', branch, tenantWide); }
+  sendWeekly(branch: Branch, tenantWide: boolean) { return this.send('weekly', branch, tenantWide); }
+
+  private async send(kind: ReportKind, branch: Branch, tenantWide: boolean) {
     const branches: Branch[] = tenantWide
       ? await this.db.query('SELECT id, name, tenant_id AS tenantId FROM branches WHERE tenant_id=? ORDER BY name, id', [branch.tenantId])
       : [branch];
     const scope = tenantWide ? `tenant:${branch.tenantId}` : `branch:${branch.id}`;
-    return this.deliver(scope, branches, tenantWide, true);
+    return this.deliver(kind, scope, branches, tenantWide, true);
   }
 
-  private async deliver(scope: string, branches: Branch[], tenantWide: boolean, manual: boolean) {
+  private async deliver(kind: ReportKind, scope: string, branches: Branch[], tenantWide: boolean, manual: boolean) {
     if (!mailConfigured()) throw new ServiceUnavailableException('Mail is not configured');
     const branch = branches[0];
-    const period = DateTime.now().setZone(zone).minus({ days: 1 }).toISODate()!;
+    const { from, to } = reportPeriod(kind);
+    // Daily keeps its historical dedupe key; weekly is namespaced so the two never collide.
+    const dedupeScope = kind === 'daily' ? scope : `weekly:${scope}`;
+    const periodLabel = from === to ? to : `${from} to ${to}`;
     const recipients: { email: string }[] = await this.db.query(
       `SELECT DISTINCT u.email FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
        WHERE u.tenant_id=? AND u.is_active=TRUE AND u.email<>''
@@ -123,27 +144,27 @@ export class ReportsService {
 
     const runner = this.db.createQueryRunner('master');
     await runner.connect();
-    const lock = `daily:${scope}`;
+    const lock = `${kind}:${scope}`;
     try {
       const [{ acquired }] = await runner.query('SELECT GET_LOCK(?, 0) AS acquired', [lock]);
       if (!acquired) return { sent: false, reason: 'Report delivery already running' };
       if (!manual && (await runner.query(
-        'SELECT 1 FROM daily_report_deliveries WHERE scope_key=? AND period_end=?', [scope, period],
+        'SELECT 1 FROM daily_report_deliveries WHERE scope_key=? AND period_end=?', [dedupeScope, to],
       )).length) return { sent: false, reason: 'Scheduled report already sent' };
 
-      const reports = await Promise.all(branches.map(item => this.activity(item, period, period)));
+      const reports = await Promise.all(branches.map(item => this.activity(item, from, to)));
       await createMailTransport().sendMail({
         from: process.env.REPORTS_FROM || 'reports@hal.example.com',
         bcc: recipients.map(item => item.email),
-        subject: `Hatsoff VMS daily report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
-        text: [`${period} (${zone})`, ...reports.map(report =>
+        subject: `Hatsoff VMS ${kind} report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
+        text: [`${periodLabel} (${zone})`, ...reports.map(report =>
           `${report.branch.name} — Visits: ${report.total} · Check-ins: ${report.checkIns} · Checkouts: ${report.checkOuts} · Pending: ${report.pending} · Overstays: ${report.overstays}`)].join('\n'),
         attachments: reports.map(report => ({
-          filename: `${report.branch.id}-visitor-statistics.csv`, content: this.csv(report), contentType: 'text/csv',
+          filename: `${report.branch.id}-visitor-statistics-${periodLabel.replace(' to ', '_to_')}.csv`, content: this.csv(report), contentType: 'text/csv',
         })),
       });
       if (!manual) await runner.query(
-        'INSERT INTO daily_report_deliveries (scope_key, period_end) VALUES (?,?)', [scope, period],
+        'INSERT INTO daily_report_deliveries (scope_key, period_end) VALUES (?,?)', [dedupeScope, to],
       );
       return { sent: true, recipientCount: recipients.length };
     } finally {

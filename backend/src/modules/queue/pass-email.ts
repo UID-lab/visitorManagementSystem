@@ -4,6 +4,7 @@ import { createMailTransport, replyAddress, verifiedSender } from '../../common/
 import { toBuffer } from 'qrcode';
 import { signPass } from '../checkin/pass-token';
 import { logger } from '../../common/logger';
+import { confettiGif, passIconPng } from '../../common/mail/email-assets';
 
 type Stage = 'pending' | 'confirmed' | 'active';
 type Transport = ReturnType<typeof createMailTransport>;
@@ -24,6 +25,47 @@ export async function recordVisitorPass(db: EntityManager, visitId: string, stag
 const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = (text: string) => text.replace(/[&<>"']/g, letter => escapes[letter]);
 
+
+/**
+ * Mirrors the in-app "Visit registered" pass: a slightly tilted white card with the status pill, QR code
+ * and the Visitor / Host / Valid / Doors grid. The paper burst is an animated GIF because email clients
+ * do not run scripts; it replays every time the message is opened. Clients that ignore CSS transforms
+ * (some Gmail/Outlook builds) show the same card flat, and Outlook desktop shows the GIF's first frame.
+ */
+function passHtml(o: {
+  status: string; pending: boolean; guidance: string; window: string; qrToken: string;
+  visit: { visitor: string; host: string; branch: string }; cid: string; confettiCid: string; iconCid: string;
+}) {
+  const label = 'font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b7a90;font-weight:bold;padding-top:14px';
+  const value = 'font-size:15px;font-weight:bold;color:#142b44;padding-top:3px;line-height:1.3';
+  return `<div style="background:#13233a;padding:20px 12px;font-family:Arial,Helvetica,sans-serif">
+  <table role="presentation" width="100%" style="max-width:560px;margin:0 auto" cellpadding="0" cellspacing="0"><tr><td align="center">
+    <img src="cid:${o.confettiCid}" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0">
+    <h1 style="margin:0;color:#ffffff;font-size:28px">${o.pending ? 'Visit registered' : 'Your visitor pass'}</h1>
+    <p style="margin:6px 0 22px;color:#c5d2e3;font-size:15px">${escape(o.guidance)}</p>
+    <div style="max-width:340px;margin:0 auto;background:#ffffff;border-radius:18px;padding:18px;text-align:left;transform:rotate(-2deg);-webkit-transform:rotate(-2deg);box-shadow:0 12px 30px rgba(0,0,0,.35)">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td width="44"><img src="cid:${o.iconCid}" width="36" height="36" alt="" style="display:block;border:0"></td>
+        <td style="font-size:17px;color:#142b44">Visitor pass</td>
+        <td align="right"><span style="background:${o.pending ? '#fff0d3' : '#dff2e7'};color:${o.pending ? '#8a5a00' : '#0f6b3a'};border-radius:12px;padding:4px 10px;font-size:12px;font-weight:bold;white-space:nowrap">${escape(o.status)}</span></td>
+      </tr></table>
+      <div style="background:#eef1f6;border-radius:14px;padding:16px;margin-top:14px;text-align:center">
+        <img src="cid:${o.cid}" width="190" height="190" alt="Visitor gate QR code" style="display:inline-block;background:#ffffff;border:0">
+      </div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td width="50%" valign="top" style="${label}">Visitor<div style="${value};text-transform:none;letter-spacing:0">${escape(o.visit.visitor)}</div></td>
+        <td width="50%" valign="top" style="${label}">Host<div style="${value};text-transform:none;letter-spacing:0">${escape(o.visit.host)}</div></td>
+      </tr><tr>
+        <td valign="top" style="${label}">Valid<div style="${value};text-transform:none;letter-spacing:0">${escape(o.window)}</div></td>
+        <td valign="top" style="${label}">Doors<div style="${value};text-transform:none;letter-spacing:0">${escape(o.visit.branch)}</div></td>
+      </tr></table>
+    </div>
+    <p style="margin:26px 0 6px;color:#c5d2e3;font-size:13px">If the QR cannot be scanned, show this token at the gate:</p>
+    <code style="word-break:break-all;color:#ffffff;font-size:12px">${escape(o.qrToken)}</code>
+  </td></tr></table>
+</div>`;
+}
+
 export async function sendVisitorPass(transport: Transport, from: string, to: string, eventId: string, visit: {
   visitor: string; host: string; hostEmail?: string; branch: string; timezone: string; starts: Date; ends: Date;
 }, qrToken: string, stage: Stage) {
@@ -34,23 +76,19 @@ export async function sendVisitorPass(transport: Transport, from: string, to: st
   const guidance = pending ? 'Keep this pass. Gate entry requires approval.' : stage === 'active' ? 'Keep this active pass while you are on site.' : 'Show this QR code at the gate.';
   const filename = 'hatsoff-visitor-pass.png';
   const cid = `visitor-pass-${eventId}@hatsoff`;
+  const confettiCid = `confetti-${eventId}@hatsoff`;
+  const iconCid = `pass-icon-${eventId}@hatsoff`;
   const qr = await toBuffer(qrToken, { type: 'png', width: 320, margin: 4, errorCorrectionLevel: 'M' });
   const result = await transport.sendMail({
     from, to, replyTo: replyAddress(visit.hostEmail), messageId: `<${eventId}@hal-vms>`,
     subject: pending ? 'Hatsoff visitor pass · Pending approval' : stage === 'active' ? 'Hatsoff active visitor pass' : 'Hatsoff visitor pass',
     text: `HATSOFF visitor pass · ${status}\n\n${guidance}\nVisitor: ${visit.visitor}\nHost: ${visit.host}\nValid: ${window}\nDoors: ${visit.branch}\n\nQR image attached. If the QR cannot be scanned, show this token at the gate:\n${qrToken}`,
-    html: `<main style="background:#eaf0f7;padding:24px;font:16px Arial,sans-serif;color:#142b44">
-      <div style="max-width:400px;margin:auto;background:white;border:1px solid #d9e5f3;border-radius:18px;padding:22px">
-      <h1 style="font-size:22px;margin:0 0 12px">HATSOFF visitor pass</h1>
-      <strong style="background:${pending ? '#fff0d3' : '#dff2e7'};border-radius:12px;padding:5px 10px">${status}</strong>
-      <p>${guidance}</p>
-      <p style="text-align:center;background:#eff3f8;border-radius:12px;padding:12px">
-      <img width="260" height="260" alt="Visitor gate QR code" src="cid:${cid}"></p>
-      <dl><dt>Visitor</dt><dd>${escape(visit.visitor)}</dd><dt>Host</dt><dd>${escape(visit.host)}</dd>
-      <dt>Valid</dt><dd>${escape(window)}</dd><dt>Doors</dt><dd>${escape(visit.branch)}</dd></dl>
-      <p>The QR image is attached. If it cannot be scanned, show this token at the gate.</p>
-      <code style="word-break:break-all">${escape(qrToken)}</code></div></main>`,
-    attachments: [{ filename, content: qr, contentType: 'image/png', cid }],
+    html: passHtml({ status, pending, guidance, visit, window, qrToken, cid, confettiCid, iconCid }),
+    attachments: [
+      { filename, content: qr, contentType: 'image/png', cid },
+      { filename: 'celebrate.gif', content: confettiGif, contentType: 'image/gif', cid: confettiCid, contentDisposition: 'inline' },
+      { filename: 'pass-icon.png', content: passIconPng, contentType: 'image/png', cid: iconCid, contentDisposition: 'inline' },
+    ],
   });
   if (!result.accepted.length) throw new Error('Visitor pass recipient was rejected by the mail provider');
   return result.messageId;
@@ -76,17 +114,28 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
         const valid = pending ? ['PENDING_APPROVAL'] : active ? ['CHECKED_IN', 'CHECKED_OUT'] : ['INVITED', 'APPROVED', 'CHECKED_IN'];
         if (!visit || new Date(visit.ends).getTime() + (active ? 6 * 3600e3 : 0) <= Date.now() || !valid.includes(visit.status)) {
           await em.query("UPDATE notifications SET status='DEAD',provider_ref='Pass superseded or expired' WHERE id=?", [job.id]);
+          // Expected outcome (the visit moved on), so informational rather than an error.
+          logger.info({ event: 'visitor_pass.superseded', notificationId: job.id, visitId: job.visitId, template: job.template }, 'visitor_pass.superseded');
           return true;
         }
         try {
           const message = await sendVisitorPass(transport, from, job.recipient, job.id, visit,
             signPass(job.visitId, new Date(visit.ends)), pending ? 'pending' : active ? 'active' : 'confirmed');
           await em.query("UPDATE notifications SET status='SENT',sent_at=NOW(6),provider_ref=? WHERE id=?", [message, job.id]);
-        } catch {
+        } catch (error) {
           const attempts = Number(job.attempts) + 1;
+          const dead = attempts >= 5;
           await em.query('UPDATE notifications SET status=?,attempts=?,next_retry_at=TIMESTAMPADD(SECOND,?,NOW(6)) WHERE id=?',
-            [attempts >= 5 ? 'DEAD' : 'FAILED', attempts, 30 * 2 ** (attempts - 1), job.id]);
+            [dead ? 'DEAD' : 'FAILED', attempts, 30 * 2 ** (attempts - 1), job.id]);
           logger.warn({ notificationId: job.id, attempts }, 'visitor_pass.delivery_failed');
+          // A DEAD pass will never be retried automatically: surface it loudly so an operator can alarm on it.
+          if (dead) {
+            const code = (error as { code?: string })?.code;
+            logger.error({
+              event: 'visitor_pass.dead', notificationId: job.id, visitId: job.visitId, template: job.template, attempts,
+              code: typeof code === 'string' && /^[A-Za-z0-9_]+$/.test(code) ? code : 'DELIVERY_FAILURE',
+            }, 'visitor_pass.delivery_dead');
+          }
         }
         return true;
       });

@@ -167,7 +167,8 @@ def run():
     assert http("GET", "/v1/employees", 200, admin)["rows"][0]["id"] == emp_id
     roster = {"email": f"bulk-{code}@example.test", "fullName": "Contract bulk employee",
               "department": "QA", "employeeCode": f"BULK-{code}", "password": initial}
-    assert http("POST", "/v1/employees/bulk", 201, admin, {"branchId": "branch-blr", "rows": [roster]}) == {"created": 1}
+    imported = http("POST", "/v1/employees/bulk", 201, admin, {"branchId": "branch-blr", "rows": [roster]})
+    assert imported["created"] == 1 and [row["welcomeEmail"] for row in imported["employees"]] == ["queued"]
     http("PATCH", f"/v1/employees/{emp_id}", 200, admin, {**employee, "department": "Testing"}, "/v1/employees/{id}")
     assert http("GET", "/v1/employees?search=" + employee["email"], 200, admin)["rows"][0]["department"] == "Testing"
     old = login(employee["email"], initial)

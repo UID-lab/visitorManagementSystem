@@ -2,10 +2,17 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { DataSource, EntityManager } from 'typeorm';
-import { WelcomeMailer } from './welcome-mailer';
+import { WelcomeMailer, type WelcomeStatus } from './welcome-mailer';
 import type { AuthedUser } from '../../common/auth.types';
 import { assertResourcePermission } from '../../common/guards/permissions.guard';
 import { CreateEmployeeInput, EmployeeImportInput, EmployeeInput, employeeRoles, staffRoles } from './employee.dto';
+
+/** Stored form of an employee ID: upper-cased, and still within the 32 character column afterwards. */
+const employeeCodeKey = (code: string) => {
+  const key = code.toUpperCase();
+  if ([...key].length > 32) throw new BadRequestException('Employee ID is too long');
+  return key;
+};
 
 type Filters = { branchId?: string; role?: string; status?: string; search?: string; page?: string };
 type Assignment = { role: string; branchId: string | null };
@@ -63,14 +70,15 @@ export class EmployeesService {
     this.assertAssignment(user, input);
     const passwordHash = await argon2.hash(input.password);
     const id = await this.write(user, em => this.insert(em, user, input, passwordHash));
-    const welcomeEmailSent = await this.welcome.send(id, input.fullName, input.email.toLowerCase(), input.password);
-    return { id, welcomeEmailSent };
+    // The account exists regardless of the outcome; report exactly what happened to the email.
+    const welcomeEmailSent = await this.welcome.send(id, input.fullName, input.email.toLowerCase());
+    return { id, welcomeEmailSent, welcomeEmail: (welcomeEmailSent ? 'sent' : 'failed') as WelcomeStatus };
   }
 
   async bulk(user: AuthedUser, input: EmployeeImportInput) {
     assertResourcePermission(user, user.tenantId, input.branchId, 'employee.manage');
     const emails = new Set(input.rows.map(row => row.email.toLowerCase()));
-    const employeeCodes = new Set(input.rows.map(row => row.employeeCode.toUpperCase()));
+    const employeeCodes = new Set(input.rows.map(row => employeeCodeKey(row.employeeCode)));
     if (emails.size !== input.rows.length || employeeCodes.size !== input.rows.length) {
       throw new ConflictException('The import contains a repeated email or employee ID');
     }
@@ -81,10 +89,17 @@ export class EmployeesService {
         passwordHash: await argon2.hash(password),
       });
     }
-    return this.write(user, async em => {
-      for (const { profile, passwordHash } of accounts) await this.insert(em, user, profile, passwordHash);
-      return { created: accounts.length };
+    const created = await this.write(user, async em => {
+      const rows: { id: string; name: string; email: string }[] = [];
+      for (const { profile, passwordHash } of accounts) {
+        rows.push({ id: await this.insert(em, user, profile, passwordHash), name: profile.fullName, email: profile.email.toLowerCase() });
+      }
+      return rows;
     });
+    // Welcome emails go out after the import commits. A mail problem never undoes or fails the import, and
+    // the response says "queued" (not "sent") because delivery happens in the background.
+    this.welcome.sendInBackground(created);
+    return { created: created.length, employees: created.map(({ id, email }) => ({ id, email, welcomeEmail: 'queued' as WelcomeStatus })) };
   }
 
   private async insert(em: EntityManager, user: AuthedUser, input: EmployeeInput, passwordHash: string) {
@@ -92,7 +107,7 @@ export class EmployeesService {
     const id = randomUUID();
     await em.query(
       'INSERT INTO users (id,tenant_id,email,password_hash,full_name,employee_code,department_id) VALUES (?,?,?,?,?,?,?)',
-      [id, user.tenantId, input.email.toLowerCase(), passwordHash, input.fullName, input.employeeCode.toUpperCase(), assignment.departmentId],
+      [id, user.tenantId, input.email.toLowerCase(), passwordHash, input.fullName, employeeCodeKey(input.employeeCode), assignment.departmentId],
     );
     await this.grant(em, user, id, assignment.roleId, assignment.roleBranch);
     return id;
@@ -106,7 +121,7 @@ export class EmployeesService {
       const assignment = await this.resolveAssignment(em, user, input);
       await em.query(
         'UPDATE users SET email=?, full_name=?, employee_code=?, department_id=?, auth_version=auth_version+1 WHERE id=?',
-        [input.email.toLowerCase(), input.fullName, input.employeeCode.toUpperCase(), assignment.departmentId, id],
+        [input.email.toLowerCase(), input.fullName, employeeCodeKey(input.employeeCode), assignment.departmentId, id],
       );
       await em.query('DELETE FROM user_roles WHERE user_id=?', [id]);
       await this.grant(em, user, id, assignment.roleId, assignment.roleBranch);

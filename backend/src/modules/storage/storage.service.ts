@@ -12,6 +12,10 @@ export class StorageService {
     ...(process.env.AWS_ENDPOINT ? { endpoint: process.env.AWS_ENDPOINT, forcePathStyle: true } : {}),
   });
   private bucket = process.env.DOCUMENTS_BUCKET!;
+
+  onModuleDestroy() {
+    this.s3.destroy();
+  }
   async putIdentity(key: string, bytes: Buffer) {
     this.assertIdentityKey(key);
     assertIdentityJpeg(bytes);
