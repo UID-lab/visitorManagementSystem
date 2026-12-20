@@ -37,6 +37,19 @@ describe('check-in / check-out mail', () => {
     void mailer;
   });
 
+  it('attaches the visitor QR pass without exposing the raw token in email text', async () => {
+    const { sendMail, mailer } = setup({ ...visit, status: 'APPROVED' });
+    const token = 'signed-visitor-pass-secret';
+    await mailer('invite.send', { visitId: 'v1', qrToken: token }, 'evt-invite');
+    const message = sendMail.mock.calls[0][0];
+    expect(message.text).toContain('visitor pass QR code is attached');
+    expect(message.text).not.toContain(token);
+    expect(message.attachments).toHaveLength(1);
+    expect(message.attachments[0].filename).toBe('hatsoff-visitor-pass.png');
+    expect(Buffer.isBuffer(message.attachments[0].content)).toBe(true);
+    expect(message.attachments[0].content.length).toBeGreaterThan(0);
+  });
+
   it('uses the same layout for check-in', async () => {
     const { sendMail, mailer } = setup({ ...visit, status: 'CHECKED_IN' });
     await mailer('checkin.notify', { visitId: 'v1' }, 'evt-2');
