@@ -42,8 +42,9 @@ export class CheckinService {
     const pass = verifyPass(qrToken);
     if (!pass || await redisClient.get(`qr:revoked:${pass.visitId}`))
       throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
-    return this.performCheckIn(pass.visitId, gateId, undefined, user, evidence.map(({ face, governmentId }) => ({
+    return this.performCheckIn(pass.visitId, gateId, undefined, user, evidence.map(({ face, governmentId, gadgetPhoto }) => ({
       face: decodeIdentityImage(face), governmentId: decodeIdentityImage(governmentId),
+      gadgetPhoto: gadgetPhoto ? decodeIdentityImage(gadgetPhoto) : undefined,
     })));
   }
 
@@ -87,7 +88,7 @@ export class CheckinService {
   }
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
-    arrival?: { face: Buffer; governmentId: Buffer }[]): Promise<CheckInResult> {
+    arrival?: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }[]): Promise<CheckInResult> {
     return this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons,
@@ -132,8 +133,8 @@ export class CheckinService {
         if (!v.visitor_email?.trim()) throw new UnprocessableEntityException('Visitor email is required before entry');
         if (!arrival.length || arrival.length !== Number(v.no_of_persons))
           throw new UnprocessableEntityException('Capture a face photo and government ID for every visitor in the booking');
-        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id, archive_next_at) VALUES ' +
-          arrival.map(() => '(?,?,?,?,IF(?,NOW(6),NULL))').join(','), arrival.flatMap((person, index) => [...evidenceRow(visitId, index, person), Boolean(process.env.DOCUMENTS_BUCKET)]));
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id, gadget_photo, archive_next_at) VALUES ' +
+          arrival.map(() => '(?,?,?,?,?,IF(?,NOW(6),NULL))').join(','), arrival.flatMap((person, index) => [...evidenceRow(visitId, index, person), Boolean(process.env.DOCUMENTS_BUCKET)]));
         await em.query(`UPDATE approval_steps SET status='SKIPPED', decided_at=NOW(6), decided_by=?,
           comment='Entry verified by gate staff' WHERE visit_id=? AND status='PENDING'`, [user!.userId, visitId]);
         await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
