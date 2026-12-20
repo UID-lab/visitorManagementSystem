@@ -1,4 +1,4 @@
-import { sendVisitorPass } from '../src/modules/queue/pass-email';
+import { recordVisitorPass, sendVisitorPass } from '../src/modules/queue/pass-email';
 
 jest.mock('../src/modules/checkin/pass-token', () => ({ signPass: () => 'signed' }));
 
@@ -22,5 +22,37 @@ describe('visitor pass email', () => {
     expect(types).toEqual(['image/png', 'image/gif', 'image/png']);
     for (const a of attachments) expect(html).toContain(`cid:${a.cid}`);
     expect(attachments[1].content.subarray(0, 6).toString()).toBe('GIF89a');
+  });
+});
+
+describe('group visitor pass recipients', () => {
+  it('queues one QR pass email for the lead and every companion, deduplicating case-insensitively', async () => {
+    const query = jest.fn()
+      .mockResolvedValueOnce([{ tenantId: 'tenant-1', email: ' lead@example.test ', companions: [
+        { email: 'companion@example.test' }, { email: 'LEAD@example.test' },
+      ] }])
+      .mockResolvedValueOnce([{ email: 'companion@example.test ' }, { email: 'second@example.test' }])
+      .mockResolvedValue([]);
+    const queued = await recordVisitorPass({ query } as any, 'visit-1', 'confirmed');
+    expect(queued).toBe(true);
+    const inserts = query.mock.calls.filter(([sql]: [string]) => String(sql).includes('INSERT INTO notifications'));
+    expect(inserts.map(([, params]: [string, unknown[]]) => params[2])).toEqual([
+      'lead@example.test', 'companion@example.test', 'second@example.test',
+    ]);
+    expect(inserts.every(([, params]: [string, unknown[]]) => params[3] === 'VISITOR_PASS_confirmed')).toBe(true);
+  });
+
+  it('returns false when a visit has no visitor email or companion email', async () => {
+    const query = jest.fn()
+      .mockResolvedValueOnce([{ tenantId: 'tenant-1', email: null, companions: [] }])
+      .mockResolvedValueOnce([]);
+    await expect(recordVisitorPass({ query } as any, 'visit-2', 'pending')).resolves.toBe(false);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns false when the visit does not exist', async () => {
+    const query = jest.fn().mockResolvedValueOnce([]);
+    await expect(recordVisitorPass({ query } as any, 'missing', 'pending')).resolves.toBe(false);
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });

@@ -13,9 +13,18 @@ export async function recordVisitorPass(db: EntityManager, visitId: string, stag
   const [visit] = await db.query(`SELECT v.tenant_id AS tenantId,
     COALESCE(v.submitted_visitor->>'$.email',vi.email) AS email,v.group_companions AS companions
     FROM visits v JOIN visitors vi ON vi.id=v.visitor_id WHERE v.id=?`, [visitId]);
+  if (!visit) return false;
   const companions: { email?: string }[] = typeof visit.companions === 'string' ? JSON.parse(visit.companions) : visit.companions ?? [];
-  const recipients = new Set([visit.email, ...companions.map(person => person.email)].filter(Boolean).map(email => email.toLowerCase()));
-  for (const recipient of recipients) {
+  const companionRows: { email?: string }[] = await db.query(
+    "SELECT email FROM visit_companions WHERE visit_id=? AND email IS NOT NULL AND TRIM(email)<>''", [visitId],
+  );
+  const recipients = new Map<string, string>();
+  for (const candidate of [visit.email, ...companions.map(person => person.email), ...companionRows.map(person => person.email)]) {
+    if (typeof candidate !== 'string' || !candidate.trim()) continue;
+    const email = candidate.trim();
+    recipients.set(email.toLowerCase(), email);
+  }
+  for (const recipient of recipients.values()) {
     await db.query(`INSERT INTO notifications (id,tenant_id,channel,recipient,template,payload,visit_id,next_retry_at)
       VALUES (?,?,'EMAIL',?,?,JSON_OBJECT(),?,NOW(6))`, [randomUUID(), visit.tenantId, recipient, 'VISITOR_PASS_' + stage, visitId]);
   }
@@ -112,7 +121,6 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
         const valid = pending ? ['PENDING_APPROVAL'] : active ? ['CHECKED_IN', 'CHECKED_OUT'] : ['INVITED', 'APPROVED', 'CHECKED_IN'];
         if (!visit || new Date(visit.ends).getTime() + (active ? 6 * 3600e3 : 0) <= Date.now() || !valid.includes(visit.status)) {
           await em.query("UPDATE notifications SET status='DEAD',provider_ref='Pass superseded or expired' WHERE id=?", [job.id]);
-          // Expected outcome (the visit moved on), so informational rather than an error.
           logger.info({ event: 'visitor_pass.superseded', notificationId: job.id, visitId: job.visitId, template: job.template }, 'visitor_pass.superseded');
           return true;
         }
@@ -126,7 +134,6 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
           await em.query('UPDATE notifications SET status=?,attempts=?,next_retry_at=TIMESTAMPADD(SECOND,?,NOW(6)) WHERE id=?',
             [dead ? 'DEAD' : 'FAILED', attempts, 30 * 2 ** (attempts - 1), job.id]);
           logger.warn({ notificationId: job.id, attempts }, 'visitor_pass.delivery_failed');
-          // A DEAD pass will never be retried automatically: surface it loudly so an operator can alarm on it.
           if (dead) {
             const code = (error as { code?: string })?.code;
             logger.error({
