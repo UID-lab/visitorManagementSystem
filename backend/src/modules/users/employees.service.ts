@@ -96,10 +96,11 @@ export class EmployeesService {
       }
       return rows;
     });
-    // Welcome emails go out after the import commits. A mail problem never undoes or fails the import, and
-    // the response says "queued" (not "sent") because delivery happens in the background.
-    this.welcome.sendInBackground(created);
-    return { created: created.length, employees: created.map(({ id, email }) => ({ id, email, welcomeEmail: 'queued' as WelcomeStatus })) };
+    // Every imported employee gets a welcome email once the import has committed. A mail problem never undoes or
+    // fails the import; each employee reports whether the mail server really accepted their message.
+    const delivery = await this.welcome.sendAll(created);
+    const employees = created.map(({ id, email }) => ({ id, email, welcomeEmail: (delivery.get(id) ? 'sent' : 'failed') as WelcomeStatus }));
+    return { created: created.length, welcomeEmailsSent: employees.filter(item => item.welcomeEmail === 'sent').length, employees };
   }
 
   private async insert(em: EntityManager, user: AuthedUser, input: EmployeeInput, passwordHash: string) {

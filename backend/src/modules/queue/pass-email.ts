@@ -33,7 +33,7 @@ const escape = (text: string) => text.replace(/[&<>"']/g, letter => escapes[lett
  * (some Gmail/Outlook builds) show the same card flat, and Outlook desktop shows the GIF's first frame.
  */
 function passHtml(o: {
-  status: string; pending: boolean; guidance: string; window: string; qrToken: string;
+  status: string; pending: boolean; guidance: string; window: string;
   visit: { visitor: string; host: string; branch: string }; cid: string; confettiCid: string; iconCid: string;
 }) {
   const label = 'font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b7a90;font-weight:bold;padding-top:14px';
@@ -60,8 +60,6 @@ function passHtml(o: {
         <td valign="top" style="${label}">Doors<div style="${value};text-transform:none;letter-spacing:0">${escape(o.visit.branch)}</div></td>
       </tr></table>
     </div>
-    <p style="margin:26px 0 6px;color:#c5d2e3;font-size:13px">If the QR cannot be scanned, show this token at the gate:</p>
-    <code style="word-break:break-all;color:#ffffff;font-size:12px">${escape(o.qrToken)}</code>
   </td></tr></table>
 </div>`;
 }
@@ -82,8 +80,8 @@ export async function sendVisitorPass(transport: Transport, from: string, to: st
   const result = await transport.sendMail({
     from, to, replyTo: replyAddress(visit.hostEmail), messageId: `<${eventId}@hal-vms>`,
     subject: pending ? 'Hatsoff visitor pass · Pending approval' : stage === 'active' ? 'Hatsoff active visitor pass' : 'Hatsoff visitor pass',
-    text: `HATSOFF visitor pass · ${status}\n\n${guidance}\nVisitor: ${visit.visitor}\nHost: ${visit.host}\nValid: ${window}\nDoors: ${visit.branch}\n\nQR image attached. If the QR cannot be scanned, show this token at the gate:\n${qrToken}`,
-    html: passHtml({ status, pending, guidance, visit, window, qrToken, cid, confettiCid, iconCid }),
+    text: `HATSOFF visitor pass · ${status}\n\n${guidance}\nVisitor: ${visit.visitor}\nHost: ${visit.host}\nValid: ${window}\nDoors: ${visit.branch}\n\nQR image attached. Show it at the gate.`,
+    html: passHtml({ status, pending, guidance, visit, window, cid, confettiCid, iconCid }),
     attachments: [
       { filename, content: qr, contentType: 'image/png', cid },
       { filename: 'celebrate.gif', content: confettiGif, contentType: 'image/gif', cid: confettiCid, contentDisposition: 'inline' },

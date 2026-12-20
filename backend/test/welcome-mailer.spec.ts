@@ -44,11 +44,29 @@ describe('employee welcome mail', () => {
     expect(createTransport).not.toHaveBeenCalled();
   });
 
-  it('attempts every employee in a background batch even when some fail', async () => {
+  it('attempts every employee in a batch, reports each outcome, and never throws', async () => {
     const instance = mailer();
-    const send = jest.spyOn(instance, 'send').mockImplementation(async id => id !== 'e2');
-    instance.sendInBackground(['e1', 'e2', 'e3', 'e4', 'e5'].map(id => ({ id, name: id, email: `${id}@example.test` })), 2);
-    for (let tick = 0; tick < 20 && send.mock.calls.length < 5; tick++) await new Promise(resolve => setImmediate(resolve));
+    const send = jest.spyOn(instance, 'sendWithRetry').mockImplementation(async id => id !== 'e2');
+    const outcomes = await instance.sendAll(['e1', 'e2', 'e3', 'e4', 'e5'].map(id => ({ id, name: id, email: `${id}@example.test` })), 2);
     expect(send.mock.calls.map(call => call[0])).toEqual(['e1', 'e2', 'e3', 'e4', 'e5']);
+    expect([...outcomes]).toEqual([['e1', true], ['e2', false], ['e3', true], ['e4', true], ['e5', true]]);
+  });
+
+  it('retries a transient mail failure and then reports the message as sent', async () => {
+    const sendMail = jest.fn().mockRejectedValueOnce({ code: 'ETIMEDOUT' }).mockResolvedValue({ accepted: ['new@example.test'] });
+    (createTransport as jest.Mock).mockReturnValue({ sendMail });
+    await expect(mailer().sendWithRetry('user-1', 'Test Employee', 'new@example.test', 3, 1)).resolves.toBe(true);
+    expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after the last attempt, and does not retry a rejected recipient', async () => {
+    const failing = jest.fn().mockRejectedValue({ code: 'ETIMEDOUT' });
+    (createTransport as jest.Mock).mockReturnValue({ sendMail: failing });
+    await expect(mailer().sendWithRetry('user-1', 'Test Employee', 'new@example.test', 3, 1)).resolves.toBe(false);
+    expect(failing).toHaveBeenCalledTimes(3);
+    const rejected = jest.fn().mockResolvedValue({ accepted: [] });
+    (createTransport as jest.Mock).mockReturnValue({ sendMail: rejected });
+    await expect(mailer().sendWithRetry('user-2', 'Test Employee', 'bad@example.test', 3, 1)).resolves.toBe(false);
+    expect(rejected).toHaveBeenCalledTimes(1);
   });
 });

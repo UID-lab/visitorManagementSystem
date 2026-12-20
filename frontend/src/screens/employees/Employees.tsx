@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CopyOutlined, DeleteOutlined, EditOutlined, PlusOutlined, TeamOutlined, UserAddOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined, TeamOutlined, UserAddOutlined } from '@ant-design/icons';
 import { Modal } from 'antd';
 import axios from 'axios';
 import { initialPassword } from '../../lib/employeeRoster';
@@ -221,14 +221,11 @@ export function Employees() {
       <p>{remove.fullName} will lose access immediately. Existing visits and approval records are kept.</p>
       {deactivate.isError && <Callout tone="error">Could not deactivate this account.</Callout>}
     </Modal>}
-    {credential && <Modal open title="Share the initial password securely" okText="Done" cancelButtonProps={{ hidden: true }} maskClosable={false}
+    {credential && <Modal open title="Employee created" okText="Done" cancelButtonProps={{ hidden: true }} maskClosable={false}
       onOk={() => setCredential(null)} onCancel={() => setCredential(null)}>
-      <p>{credential.welcomeEmailSent ? `The mail server accepted the welcome email for ${credential.email}.` : `The account for ${credential.email} was created, but the welcome email could not be sent. Share the initial password through an approved channel.`}</p>
-      <div className="employee-secret"><code>{credential.password}</code>
-        <button type="button" className="button button--secondary button--small" onClick={() => {
-          void navigator.clipboard.writeText(credential.password).then(() => toast('Password copied.', 'success'),
-            () => toast('Copy the password from this dialog.', 'status'));
-        }}><CopyOutlined aria-hidden="true" /> Copy</button></div>
+      {credential.welcomeEmailSent
+        ? <p>The mail server accepted the welcome email for {credential.email}. <strong>SENT</strong></p>
+        : <p>The account for {credential.email} was created, but the welcome email could not be sent. Use Reset password to send the employee a one-time link.</p>}
     </Modal>}
   </>;
 }

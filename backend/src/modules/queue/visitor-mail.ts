@@ -1,6 +1,7 @@
 import { reminderRecipients } from '../approvals/pending-step';
 import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { createHash } from 'node:crypto';
+import { toBuffer } from 'qrcode';
 import { renderEmail } from '../../common/mail/templates';
 import type { SendMailOptions } from 'nodemailer';
 import type { DataSource } from 'typeorm';
@@ -33,8 +34,7 @@ export function createVisitorMailer(db: DataSource) {
         await deliverOnce(eventId, email, {
           from,
           subject: 'Hatsoff visitor approval reminder',
-          text: `${visitor} is awaiting your approval at ${branch}. Open Visit approvals to review the request.
-Visit reference: ${payload.visitId}`,
+          text: `${visitor} is awaiting your approval at ${branch}. Open Visit approvals to review the request.`,
         });
       }
       return;
@@ -51,17 +51,26 @@ Visit reference: ${payload.visitId}`,
     const to = invitation ? visit.visitorEmail : visit.hostEmail;
     if (!to) return;
     const action = kind === 'checkin.notify' ? 'checked in' : 'checked out';
-    const content = invitation ? undefined : renderEmail({
-      title: `Visitor ${action}`,
-      badge: action === 'checked in' ? 'Checked in' : 'Checked out',
-      greeting: `Hi ${visit.hostName || 'there'},`,
-      paragraphs: [`${visit.visitor} has ${action} at ${visit.branch}.`],
-      signoff: 'Thank you!',
-    });
+    const content: SendMailOptions = invitation
+      ? {
+          text: `Your visit to ${visit.branch} is confirmed. The visitor pass QR code is attached. Show it at the gate.`,
+          attachments: [{
+            filename: 'hatsoff-visitor-pass.png',
+            content: await toBuffer(payload.qrToken!, { type: 'png', width: 320, margin: 4, errorCorrectionLevel: 'M' }),
+            contentType: 'image/png',
+          }],
+        }
+      : renderEmail({
+          title: `Visitor ${action}`,
+          badge: action === 'checked in' ? 'Checked in' : 'Checked out',
+          greeting: `Hi ${visit.hostName || 'there'},`,
+          paragraphs: [`${visit.visitor} has ${action} at ${visit.branch}.`],
+          signoff: 'Thank you!',
+        });
     await deliverOnce(eventId, to, {
       from, replyTo: invitation ? replyAddress(visit.hostEmail) : undefined,
       subject: invitation ? 'Hatsoff visitor pass' : `Hatsoff visitor ${action}`,
-      ...(content ?? { text: `Your visit to ${visit.branch} is confirmed. Give this pass token to the gate officer:\n\n${payload.qrToken}` }),
+      ...content,
     });
   };
 }

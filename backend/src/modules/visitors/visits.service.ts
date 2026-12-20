@@ -60,7 +60,7 @@ export class VisitsService {
     }
   }
 
-  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string; passEmailScheduled: boolean }> {
+  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }, options: { preApproved?: boolean; actorId?: string } = {}): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string; passEmailScheduled: boolean }> {
     this.assertPhone(input.visitor.phone, input.visitor.nationality);
     for (const person of input.companions ?? []) {
       if (person.phone) this.assertPhone(person.phone, person.nationality);
@@ -86,15 +86,24 @@ export class VisitsService {
     const requestKey = request && createHash('sha256').update(JSON.stringify([tenantId, request.actor, request.key])).digest('hex');
     const bodyHash = requestKey && createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const { result, replay } = await this.ds.transaction(async (em) => {
-      const host = await em.query(
-        `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
-         JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
-         WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
-           AND r.code = 'HOST' AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(?)`,
-        [input.hostUserId, tenantId, input.branchId, tenantId, input.hostEmployeeId],
-      );
-      if (!host.length) throw new ForbiddenException('Host employee ID does not match an active host at this branch');
-      const assignedApprover = input.assignedApproverId;
+      // Super Admin pre-registrations are pre-approved and name no host or approver: the Super Admin is the host,
+      // and must confirm their own employee ID, which has to match their account.
+      const host = options.preApproved
+        ? await em.query(
+          `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN branches b ON b.tenant_id = u.tenant_id
+           WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(TRIM(?))`,
+          [options.actorId, tenantId, input.branchId, input.hostEmployeeId])
+        : await em.query(
+          `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
+           JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
+           WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
+             AND r.code = 'HOST' AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(?)`,
+          [input.hostUserId, tenantId, input.branchId, tenantId, input.hostEmployeeId]);
+      if (!host.length) throw new ForbiddenException(options.preApproved
+        ? 'Enter your own employee ID exactly as it appears on your account'
+        : 'Host employee ID does not match an active host at this branch');
+      const hostUserId: string = host[0].id;
+      const assignedApprover = options.preApproved ? undefined : input.assignedApproverId;
       const response = (visit: Visit) => ({
         visit, qrToken: signPass(visit.id, visit.scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName,
       });
@@ -115,7 +124,7 @@ export class VisitsService {
           JOIN roles r ON r.id=ur.role_id WHERE u.id=? AND u.tenant_id=? AND u.is_active
           AND u.must_change_password=FALSE AND ur.branch_id=? AND r.code='APPROVER' FOR SHARE`,
         [assignedApprover, tenantId, input.branchId]);
-        if (input.source !== 'PRE_REG' || assignedApprover === input.hostUserId || !eligible)
+        if (input.source !== 'PRE_REG' || assignedApprover === hostUserId || !eligible)
           throw new UnprocessableEntityException('Choose an active approver assigned to this branch');
       }
       const visitor = await this.resolveVisitor(tenantId, input.visitor, em);
@@ -124,11 +133,11 @@ export class VisitsService {
 
       const visit = await em.save(Visit, {
         id: randomUUID(), tenantId, branchId: input.branchId, visitorId: visitor.id,
-        hostUserId: input.hostUserId, purpose: input.meeting.category,
+        hostUserId, purpose: input.meeting.category,
         meetingDetails: input.meeting, declaredGadgets: gadgets, source: input.source ?? 'WALK_IN',
         scheduledStart, scheduledEnd,
         submittedVisitor: { ...input.visitor }, visitorDivision: input.visitor.division ?? visitor.division,
-        status: 'PENDING_APPROVAL', approvalPolicy: assignedApprover && input.approvalPolicy !== 'APPROVER_ONLY'
+        status: 'PENDING_APPROVAL', approvalPolicy: options.preApproved ? 'HOST_ONLY' : assignedApprover && input.approvalPolicy !== 'APPROVER_ONLY'
           ? 'HOST_THEN_APPROVER' : input.source !== 'PRE_REG' && input.approvalPolicy !== 'HOST_THEN_APPROVER'
           ? 'APPROVER_ONLY' : gadgets.length && !['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(input.approvalPolicy ?? '')
           ? 'APPROVER_ONLY' : input.approvalPolicy ?? 'HOST_ONLY',
@@ -149,7 +158,8 @@ export class VisitsService {
       }
 
       // Resolve approval plan; AUTO rules can approve immediately.
-      const plan = await this.approvalPlan.build(visit, visitor, screen, em, assignedApprover, Boolean(assignedApprover && input.approvalPolicy === 'HOST_ONLY'));
+      const plan = options.preApproved ? { autoApproved: true, steps: [] }
+        : await this.approvalPlan.build(visit, visitor, screen, em, assignedApprover, Boolean(assignedApprover && input.approvalPolicy === 'HOST_ONLY'));
       // HOST_ONLY: host creating the visit implicitly approves it → INVITED.
       // HOST_THEN_APPROVER / APPROVER_ONLY: needs an explicit decision → PENDING_APPROVAL.
       // AUTO: rule fired → APPROVED.

@@ -22,34 +22,38 @@ function setup(welcome: object) {
 const inserts = (em: { query: jest.Mock }) => em.query.mock.calls.filter(([sql]) => String(sql).startsWith('INSERT INTO users'));
 
 describe('bulk employee creation welcome email', () => {
-  it('creates every account and queues one welcome email per employee', async () => {
-    const welcome = { send: jest.fn(), sendInBackground: jest.fn() };
+  const delivered = (sent: Record<string, boolean>) => jest.fn(async (list: { id: string; email: string }[]) =>
+    new Map(list.map(item => [item.id, sent[item.email] ?? true])));
+
+  it('creates every account and sends one welcome email per employee', async () => {
+    const welcome = { send: jest.fn(), sendAll: delivered({}) };
     const { em, service } = setup(welcome);
     const result = await service.bulk(admin, { branchId: 'b1', rows: [row(1), row(2)] } as any);
     expect(inserts(em)).toHaveLength(2);
-    expect(welcome.sendInBackground).toHaveBeenCalledTimes(1);
-    expect(welcome.sendInBackground.mock.calls[0][0]).toEqual([
+    expect(welcome.sendAll).toHaveBeenCalledTimes(1);
+    expect(welcome.sendAll.mock.calls[0][0]).toEqual([
       expect.objectContaining({ name: 'Host 1', email: 'host1@example.test' }),
       expect.objectContaining({ name: 'Host 2', email: 'host2@example.test' }),
     ]);
-    expect(result.created).toBe(2);
-    expect(result.employees).toEqual([
-      expect.objectContaining({ email: 'host1@example.test', welcomeEmail: 'queued' }),
-      expect.objectContaining({ email: 'host2@example.test', welcomeEmail: 'queued' }),
-    ]);
+    expect(result).toMatchObject({ created: 2, welcomeEmailsSent: 2, employees: [
+      { email: 'host1@example.test', welcomeEmail: 'sent' }, { email: 'host2@example.test', welcomeEmail: 'sent' },
+    ] });
   });
 
-  it('still succeeds, and reports "queued" rather than "sent", when the mailer cannot deliver', async () => {
-    const welcome = { sendInBackground: jest.fn(() => { /* delivery failures are logged in the background */ }) };
+  it('still succeeds and reports exactly which emails the mail server did not accept', async () => {
+    const welcome = { sendAll: delivered({ 'host2@example.test': false }) };
     const { service } = setup(welcome);
-    await expect(service.bulk(admin, { branchId: 'b1', rows: [row(1)] } as any)).resolves.toMatchObject({ created: 1 });
+    await expect(service.bulk(admin, { branchId: 'b1', rows: [row(1), row(2)] } as any)).resolves.toMatchObject({
+      created: 2, welcomeEmailsSent: 1,
+      employees: [{ welcomeEmail: 'sent' }, { email: 'host2@example.test', welcomeEmail: 'failed' }],
+    });
   });
 
   it('sends no welcome email when the import is rejected', async () => {
-    const welcome = { sendInBackground: jest.fn() };
+    const welcome = { sendAll: jest.fn() };
     const { service } = setup(welcome);
     await expect(service.bulk(admin, { branchId: 'b1', rows: [row(1), row(1)] } as any)).rejects.toThrow('repeated email');
-    expect(welcome.sendInBackground).not.toHaveBeenCalled();
+    expect(welcome.sendAll).not.toHaveBeenCalled();
   });
 });
 

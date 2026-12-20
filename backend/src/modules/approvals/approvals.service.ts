@@ -101,14 +101,15 @@ export class ApprovalsService {
       LEFT JOIN users assignee ON assignee.id=s.approver_user_id AND assignee.tenant_id=v.tenant_id
       WHERE v.tenant_id=? AND v.branch_id=? AND s.decided_at>=? AND s.decided_at<?
         ${privileged ? '' : "AND (s.decided_by=? OR s.approver_user_id=?)"}
-        ${search?.trim() ? "AND (LOCATE(?,vi.full_name)>0 OR LOCATE(?,h.full_name)>0 OR LOCATE(?,vi.company)>0)" : ''}`;
+        ${search?.trim() ? "AND (LOCATE(?,COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name))>0 OR LOCATE(?,h.full_name)>0 OR LOCATE(?,COALESCE(v.submitted_visitor->>'$.company',vi.company))>0)" : ''}`;
     const args = [user.tenantId, branchId, start.toJSDate(), end.toJSDate(),
       ...(privileged ? [] : [user.userId, user.userId]), ...(search?.trim() ? Array(3).fill(search.trim()) : [])];
     const [totals] = await this.ds.query(`SELECT COUNT(*) AS total, COALESCE(SUM(s.status='APPROVED'),0) AS approved,
       COALESCE(SUM(s.status='REJECTED'),0) AS rejected ${scope}`, args);
     const limit = 20;
     const rows = await this.ds.query(`SELECT s.id, s.visit_id AS visitId, s.status, s.decided_at AS decidedAt, s.comment,
-      COALESCE(actor.full_name, assignee.full_name) AS reviewer, vi.full_name AS visitor, vi.company,
+      COALESCE(actor.full_name, assignee.full_name) AS reviewer, COALESCE(v.submitted_visitor->>'$.fullName', vi.full_name) AS visitor,
+      COALESCE(v.submitted_visitor->>'$.company', vi.company) AS company,
       h.full_name AS host, v.visitor_division AS division, v.no_of_persons AS persons, v.vehicle_no AS vehicleNo,
       v.declared_gadgets AS gadgets ${scope} ${status ? 'AND s.status=?' : ''}
       ORDER BY s.decided_at DESC, s.id DESC LIMIT ? OFFSET ?`, [...args, ...(status ? [status] : []), limit, (page - 1) * limit]);

@@ -15,7 +15,9 @@ describe('visitor pass email', () => {
     for (const label of ['Visitor', 'Host', 'Valid', 'Doors']) expect(html).toContain(label);
     expect(html).toContain('Arjun &lt;b&gt;');
     expect(html).toContain('rotate(-2deg)');
-    expect(html).toContain('token-123');
+    expect(html).not.toContain('token-123');
+    expect(html).not.toContain('show this token');
+    expect(sendMail.mock.calls[0][0].text).not.toContain('token-123');
     const types = attachments.map((a: any) => a.contentType);
     expect(types).toEqual(['image/png', 'image/gif', 'image/png']);
     for (const a of attachments) expect(html).toContain(`cid:${a.cid}`);

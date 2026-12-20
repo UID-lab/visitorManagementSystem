@@ -113,8 +113,9 @@ def check_pass_email(email, token, pending=False, active=False):
             message_url = mailpit + "/api/v1/message/" + item["ID"]
             with urllib.request.urlopen(message_url) as response:
                 message = json.load(response)
-            if token not in message["Text"]:
+            if "cid:visitor-pass-" not in message["HTML"]:
                 continue
+            assert token not in message["Text"], "Raw QR token must not appear in email text"
             assert "cid:visitor-pass-" in message["HTML"]
             assert expected_text in message["Text"]
             attachment = next(part for part in (message.get("Attachments") or []) + (message.get("Inline") or [])
@@ -168,7 +169,7 @@ def run():
     roster = {"email": f"bulk-{code}@example.test", "fullName": "Contract bulk employee",
               "department": "QA", "employeeCode": f"BULK-{code}", "password": initial}
     imported = http("POST", "/v1/employees/bulk", 201, admin, {"branchId": "branch-blr", "rows": [roster]})
-    assert imported["created"] == 1 and [row["welcomeEmail"] for row in imported["employees"]] == ["queued"]
+    assert imported["created"] == 1 and imported["welcomeEmailsSent"] == 1 and [row["welcomeEmail"] for row in imported["employees"]] == ["sent"]
     http("PATCH", f"/v1/employees/{emp_id}", 200, admin, {**employee, "department": "Testing"}, "/v1/employees/{id}")
     assert http("GET", "/v1/employees?search=" + employee["email"], 200, admin)["rows"][0]["department"] == "Testing"
     old = login(employee["email"], initial)

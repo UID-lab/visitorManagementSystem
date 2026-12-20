@@ -27,7 +27,7 @@ describe('Employee directory (HTTP integration)', () => {
   }
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false, sendInBackground: () => undefined }).compile();
+    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false, sendAll: async (list: { id: string }[]) => new Map(list.map(item => [item.id, true])) }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.setGlobalPrefix('v1');
@@ -143,8 +143,8 @@ describe('Employee directory (HTTP integration)', () => {
     await importRows('branch-nsk', [first]).expect(403);
     await importRows('branch-blr', [{ ...first, role: 'SUPER_ADMIN' }]).expect(400);
     const imported = await importRows('branch-blr', [first, second]).expect(201);
-    expect(imported.body).toMatchObject({ created: 2, employees: [
-      { email: first.email, welcomeEmail: 'queued' }, { email: second.email, welcomeEmail: 'queued' },
+    expect(imported.body).toMatchObject({ created: 2, welcomeEmailsSent: 2, employees: [
+      { email: first.email, welcomeEmail: 'sent' }, { email: second.email, welcomeEmail: 'sent' },
     ] });
     const latest = await list(branchToken, { role: 'HOST', search: suffix }).expect(200);
     expect(latest.body.rows.slice(0, 2)).toEqual([

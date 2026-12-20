@@ -25,6 +25,31 @@ describe('check-in / check-out mail', () => {
     expect(JSON.stringify(message)).not.toContain('06dd60e0');
   });
 
+  it('does not put the internal visit reference in the approval reminder', async () => {
+    const { sendMail, mailer } = setup(visit);
+    const db = { query: jest.fn().mockResolvedValue([{ email: 'approver@example.test', visitor: 'Stanley', branch: 'Bengaluru' }]),
+      transaction: async (fn: any) => fn({ query: jest.fn(async (sql: string) => (sql.includes('SELECT accepted_at') ? [{ accepted_at: null }] : [])) }) };
+    sendMail.mockResolvedValue({ accepted: ['approver@example.test'], messageId: 'm2' });
+    await createVisitorMailer(db as any)('approval.remind', { visitId: '06dd60e0-e6bc-469d-8942-e6abf17242fe', stepId: 's1' }, 'evt-3');
+    const message = sendMail.mock.calls[0][0];
+    expect(message.text).toContain('Stanley is awaiting your approval at Bengaluru.');
+    expect(JSON.stringify(message)).not.toMatch(/Visit reference|06dd60e0/);
+    void mailer;
+  });
+
+  it('attaches the visitor QR pass without exposing the raw token in email text', async () => {
+    const { sendMail, mailer } = setup({ ...visit, status: 'APPROVED' });
+    const token = 'signed-visitor-pass-secret';
+    await mailer('invite.send', { visitId: 'v1', qrToken: token }, 'evt-invite');
+    const message = sendMail.mock.calls[0][0];
+    expect(message.text).toContain('visitor pass QR code is attached');
+    expect(message.text).not.toContain(token);
+    expect(message.attachments).toHaveLength(1);
+    expect(message.attachments[0].filename).toBe('hatsoff-visitor-pass.png');
+    expect(Buffer.isBuffer(message.attachments[0].content)).toBe(true);
+    expect(message.attachments[0].content.length).toBeGreaterThan(0);
+  });
+
   it('uses the same layout for check-in', async () => {
     const { sendMail, mailer } = setup({ ...visit, status: 'CHECKED_IN' });
     await mailer('checkin.notify', { visitId: 'v1' }, 'evt-2');

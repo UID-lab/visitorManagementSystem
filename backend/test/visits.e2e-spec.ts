@@ -404,6 +404,26 @@ describe('Visitor lifecycle (e2e)', () => {
     expect((await history(admin, { status: 'REJECTED' }).expect(200)).body.rows).toEqual([]);
   });
 
+  it('pre-approves a Super Admin pre-registration hosted by the admin, who must give their own employee ID', async () => {
+    const routes = request(app.getHttpServer());
+    const superToken = (await routes.post('/v1/auth/login').send({ email: 'super.admin@hal.example.com', password: 'Dev@12345' }).expect(200)).body.accessToken;
+    const schedule = { scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString() };
+    const body = (employeeId: string, extra: object = {}) => ({ branchId: 'branch-blr', hostEmployeeId: employeeId, meeting, source: 'PRE_REG', ...schedule,
+      visitor: { fullName: 'Super admin guest ' + checkinKey, email: 'super-guest@example.test', phone: '+919' + String(Date.now()).slice(-9) }, ...extra });
+    const create = (payload: object) => routes.post('/v1/visits').set('Authorization', 'Bearer ' + superToken).send(payload);
+    await create(body('EMP-0005')).expect(403); // another employee's ID is not accepted
+    await create(body('')).expect(400);          // the employee ID is mandatory
+    const created = (await create(body('emp-0001', { approvalPolicy: 'APPROVER_ONLY', assignedApproverId: 'user-approver-blr' })).expect(201)).body;
+    expect(created.visit.status).toBe('APPROVED'); // pre-approved: no approver was applied
+    expect(created.hostName).toBe('V. Sharma (Super Admin)');
+    const stored = await app.get(DataSource).query('SELECT host_user_id AS host FROM visits WHERE id=?', [created.visit.id]);
+    expect(stored).toEqual([{ host: 'user-super' }]);
+    expect(await app.get(DataSource).query('SELECT id FROM approval_steps WHERE visit_id=?', [created.visit.id])).toEqual([]);
+    // Other roles still have to be the host themselves.
+    await routes.post('/v1/visits').set('Authorization', 'Bearer ' + host)
+      .send(body('EMP-0005', { hostUserId: 'user-host-meera' })).expect(403);
+  });
+
   afterAll(async () => {
     await app?.close();
     redisClient.disconnect();

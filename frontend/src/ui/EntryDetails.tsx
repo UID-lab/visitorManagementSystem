@@ -36,7 +36,7 @@ function encodePicture(video: HTMLVideoElement) {
   throw new Error('The picture is too detailed. Move farther away and try again.');
 }
 
-export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly = false }: { value: EntryDetails; onChange: (value: EntryDetails) => void; onBusy: (busy: boolean) => void; employeeIdReadOnly?: boolean }) {
+export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly = false, employeeIdLabel = 'Host employee ID' }: { value: EntryDetails; onChange: (value: EntryDetails) => void; onBusy: (busy: boolean) => void; employeeIdReadOnly?: boolean; employeeIdLabel?: string }) {
   const [pictureError, setPictureError] = useState('');
   const [camera, setCamera] = useState<number>();
   const [ready, setReady] = useState(false);
@@ -86,7 +86,7 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
   return <Panel title="Entry details" subtitle={employeeIdReadOnly ? "The employee ID comes from the selected host. Declared gadgets require approval." : "The host confirms their employee ID. Declared gadgets require approval."} icon={<IdcardOutlined />}>
     <fieldset className="entry-fields">
       <div className="form-grid">
-        <Field id="entry-employee" label="Host employee ID"><input id="entry-employee" readOnly={employeeIdReadOnly} required maxLength={32} value={value.hostEmployeeId} onChange={event => set('hostEmployeeId', event.target.value)} /></Field>
+        <Field id="entry-employee" label={employeeIdLabel}><input id="entry-employee" readOnly={employeeIdReadOnly} required maxLength={32} value={value.hostEmployeeId} onChange={event => set('hostEmployeeId', event.target.value)} /></Field>
         <Field id="entry-subject" label="Meeting subject"><input id="entry-subject" required minLength={2} maxLength={120} value={value.subject} onChange={event => set('subject', event.target.value)} /></Field>
         <Field id="entry-location" label="Location (optional)"><input id="entry-location" maxLength={120} value={value.location} onChange={event => set('location', event.target.value)} /></Field>
         <Field id="entry-agenda" label="Meeting agenda"><textarea id="entry-agenda" required minLength={2} maxLength={1000} rows={3} value={value.agenda} onChange={event => set('agenda', event.target.value)} /></Field>

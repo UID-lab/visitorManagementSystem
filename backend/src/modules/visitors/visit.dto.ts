@@ -44,7 +44,7 @@ export class CompanionInput {
 
 export class CreateVisitInput {
   @IsString() @Length(1, 36) branchId!: string;
-  @IsString() @Length(1, 36) hostUserId!: string;
+  @IsOptional() @IsString() @Length(1, 36) hostUserId?: string;
   @IsDefined() @ValidateNested() @Type(() => VisitorInput) visitor!: VisitorInput;
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => IdentityEvidenceInput)
   identityEvidence?: IdentityEvidenceInput[];
