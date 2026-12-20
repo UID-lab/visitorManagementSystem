@@ -12,7 +12,7 @@ afterEach(() => {
 
 it('encrypts each proof with a unique nonce and restores only the matching visit, person and kind', () => {
   process.env.IDENTITY_DATA_KEY = Buffer.alloc(32, 5).toString('base64');
-  const [, , face, id] = evidenceRow('visit-1', 2, { face: jpeg, governmentId: jpeg }) as [string, number, Buffer, Buffer];
+  const [, , face, id] = evidenceRow('visit-1', 2, { face: jpeg, governmentId: jpeg }) as [string, number, Buffer, Buffer, Buffer | null];
   expect(face).not.toEqual(jpeg);
   expect(face).not.toEqual(id);
   expect(sealEvidence(jpeg, 'visit-1', 2, 'face')).not.toEqual(face);
