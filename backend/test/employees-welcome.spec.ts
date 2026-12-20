@@ -30,6 +30,9 @@ describe('bulk employee creation welcome email', () => {
     const { em, service } = setup(welcome);
     const result = await service.bulk(admin, { branchId: 'b1', rows: [row(1), row(2)] } as any);
     expect(inserts(em)).toHaveLength(2);
+    expect(em.query).toHaveBeenCalledWith('SELECT id FROM roles WHERE code=?', ['HOST']);
+    expect(em.query).toHaveBeenCalledWith('INSERT INTO user_roles (id,user_id,role_id,branch_id,granted_by) VALUES (?,?,?,?,?)',
+      expect.arrayContaining([expect.any(String), expect.any(String), 'r1', 'b1', 'admin']));
     expect(welcome.sendAll).toHaveBeenCalledTimes(1);
     expect(welcome.sendAll.mock.calls[0][0]).toEqual([
       expect.objectContaining({ name: 'Host 1', email: 'host1@example.test' }),
