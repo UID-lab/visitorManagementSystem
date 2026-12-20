@@ -31,14 +31,10 @@ export class CheckinService {
   constructor(private ds: DataSource, private queue: QueueProducer) {}
 
   async checkInByQr(qrToken: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
-    // 1. Stateless verify
     const parsed = verifyPass(qrToken);
     if (!parsed) throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR code is invalid or expired' });
-
-    // 2. Revocation (invite canceled, visit cancelled)
     if (await redisClient.get(`qr:revoked:${parsed.visitId}`))
       throw new GoneException({ code: 'QR_REVOKED', message: 'This invite was cancelled' });
-
     return this.performCheckIn(parsed.visitId, gateId, pin, user);
   }
 
@@ -73,10 +69,7 @@ export class CheckinService {
       const current: string | null = record[key] ?? null;
       const provided: string | null = submitted?.[key] ?? null;
       const normalize = (value: string | null) => value?.trim().toLocaleLowerCase() || '';
-      return {
-        key, submitted: provided, stored: current,
-        match: submitted ? normalize(provided) === normalize(current) : null,
-      };
+      return { key, submitted: provided, stored: current, match: submitted ? normalize(provided) === normalize(current) : null };
     });
     const history = await this.ds.query(
       `SELECT v.id, v.status, v.purpose, v.scheduled_start AS scheduledStart, v.checked_in_at AS checkedInAt,
@@ -100,7 +93,10 @@ export class CheckinService {
         `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
                 EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
-                vi.is_blacklisted, vi.blacklist_until, vi.full_name, vi.company, u.full_name AS host_name, b.emergency_mode, b.name AS branch_name
+                vi.is_blacklisted, vi.blacklist_until,
+                COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS full_name,
+                COALESCE(v.submitted_visitor->>'$.company',vi.company) AS company,
+                u.full_name AS host_name, b.emergency_mode, b.name AS branch_name
          FROM visits v
          JOIN visitors vi ON vi.id = v.visitor_id
          JOIN users u ON u.id = v.host_user_id
@@ -145,8 +141,6 @@ export class CheckinService {
       }
 
       const badgeNo = `${v.tenant_id.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
-
-      // 3. Atomic check-in + presence upsert
       await em.query(
         `UPDATE visits SET status='CHECKED_IN', checked_in_at=NOW(6), checked_in_gate=?, badge_no=? WHERE id=?`,
         [gateId, badgeNo, visitId],
@@ -157,15 +151,12 @@ export class CheckinService {
          ON DUPLICATE KEY UPDATE since=VALUES(since)`,
         [visitId, v.branch_id, v.visitor_id, v.full_name, v.host_name, badgeNo],
       );
-
       const expires = new Date(v.scheduled_end);
       const qrToken = signPass(visitId, expires);
       const badgeHtml = await renderPrintBadge({
         name: v.full_name, company: v.company, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken,
       });
-      const pass = arrival ? {
-        qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active'),
-      } : {};
+      const pass = arrival ? { qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active') } : {};
       await this.queue.enqueueCheckInNotification(visitId, em);
       return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostNotified: true };
     });
@@ -184,7 +175,6 @@ export class CheckinService {
     });
   }
 
-  /** Emergency roll-call (D9): single indexed read on the primary. */
   async rollCall(branchId: string, tenantId: string, division?: string) {
     const rows = await this.ds.query(
       `SELECT p.visit_id, p.visitor_name, p.host_name, p.badge_no, p.since,
