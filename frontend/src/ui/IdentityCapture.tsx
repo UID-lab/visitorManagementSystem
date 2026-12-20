@@ -106,6 +106,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
       </div>
       <p>Place the ID inside the frame. Keep the visible details readable and mask numbers {atGate ? 'gate staff do' : 'reception does'} not need.</p>
     </div>
+    {atGate && (
     <div className="identity-capture__card">
       <h3><LaptopOutlined aria-hidden="true" /> Capture Gadget Photo <small>Optional</small></h3>
       <div className="identity-capture__preview">
@@ -125,6 +126,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
       </div>
       <p>Optional — take a photo of the declared laptop, tablet, or equipment present.</p>
     </div>
+    )}
     {error && <p className="identity-capture__error" role="alert">{error}</p>}
   </div>;
 }
