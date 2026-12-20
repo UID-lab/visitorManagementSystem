@@ -59,8 +59,8 @@ export class VisitorsController {
   create(@Req() req: Request & { user: AuthedUser }, @Body() input: CreateVisitInput) {
     assertResourcePermission(req.user, req.user.tenantId, input.branchId,
       input.source === 'PRE_REG' ? 'visit.pre_register' : 'visit.walk_in');
-    // A Super Admin pre-registers on behalf of an employee: no host or approver is chosen, the host is resolved
-    // from the mandatory employee ID and the visit is pre-approved (no approval workflow).
+    // A Super Admin pre-registers on behalf of an employee: no host or approver is chosen, the Super Admin is the
+    // host and must give their own employee ID; the visit is pre-approved (no approval workflow).
     const superAdminPreRegistration = input.source === 'PRE_REG' && req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN');
     if (input.source === 'PRE_REG' && !superAdminPreRegistration && input.hostUserId !== req.user.userId) {
       throw new ForbiddenException('Pre-registration must be submitted by its host');
@@ -71,7 +71,7 @@ export class VisitorsController {
     }
     const key = req.get('Idempotency-Key');
     return this.visits.createVisit(req.user.tenantId, input, key ? { actor: req.user.userId, key } : undefined,
-      { preApproved: superAdminPreRegistration });
+      { preApproved: superAdminPreRegistration, actorId: req.user.userId });
   }
 
   @Post('visitors/:id/photo')

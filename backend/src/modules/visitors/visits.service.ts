@@ -60,7 +60,7 @@ export class VisitsService {
     }
   }
 
-  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }, options: { preApproved?: boolean } = {}): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string; passEmailScheduled: boolean }> {
+  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }, options: { preApproved?: boolean; actorId?: string } = {}): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string; passEmailScheduled: boolean }> {
     this.assertPhone(input.visitor.phone, input.visitor.nationality);
     for (const person of input.companions ?? []) {
       if (person.phone) this.assertPhone(person.phone, person.nationality);
@@ -86,16 +86,22 @@ export class VisitsService {
     const requestKey = request && createHash('sha256').update(JSON.stringify([tenantId, request.actor, request.key])).digest('hex');
     const bodyHash = requestKey && createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const { result, replay } = await this.ds.transaction(async (em) => {
-      // Pre-approved (Super Admin) pre-registrations name no host: the mandatory employee ID identifies the host,
-      // so the stored host is always the employee entered and never the signed-in administrator.
-      const host = await em.query(
-        `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
-         JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
-         WHERE ${options.preApproved ? '' : 'u.id = ? AND '}u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
-           AND r.code = 'HOST' AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(TRIM(?))`,
-        [...(options.preApproved ? [] : [input.hostUserId]), tenantId, input.branchId, tenantId, input.hostEmployeeId],
-      );
-      if (!host.length) throw new ForbiddenException('Host employee ID does not match an active host at this branch');
+      // Super Admin pre-registrations are pre-approved and name no host or approver: the Super Admin is the host,
+      // and must confirm their own employee ID, which has to match their account.
+      const host = options.preApproved
+        ? await em.query(
+          `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN branches b ON b.tenant_id = u.tenant_id
+           WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(TRIM(?))`,
+          [options.actorId, tenantId, input.branchId, input.hostEmployeeId])
+        : await em.query(
+          `SELECT u.id, u.full_name AS hostName, b.name AS branchName FROM users u JOIN user_roles ur ON u.id = ur.user_id
+           JOIN roles r ON r.id = ur.role_id JOIN branches b ON b.id = ur.branch_id
+           WHERE u.id = ? AND u.tenant_id = ? AND b.id = ? AND b.tenant_id = ?
+             AND r.code = 'HOST' AND u.is_active = TRUE AND UPPER(TRIM(u.employee_code)) = UPPER(?)`,
+          [input.hostUserId, tenantId, input.branchId, tenantId, input.hostEmployeeId]);
+      if (!host.length) throw new ForbiddenException(options.preApproved
+        ? 'Enter your own employee ID exactly as it appears on your account'
+        : 'Host employee ID does not match an active host at this branch');
       const hostUserId: string = host[0].id;
       const assignedApprover = options.preApproved ? undefined : input.assignedApproverId;
       const response = (visit: Visit) => ({

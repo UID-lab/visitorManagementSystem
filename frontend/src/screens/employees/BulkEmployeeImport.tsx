@@ -9,6 +9,7 @@ import { WorkspaceSelect } from '../../ui/Controls';
 import { Callout, Field } from '../../ui/components';
 
 type Batch = { key: string; filename: string; rows: (RosterRow & { password: string })[] };
+type ImportResult = { created: number; welcomeEmailsSent: number; employees: { email: string; welcomeEmail: 'sent' | 'failed' | 'queued' }[] };
 
 export function BulkEmployeeImport({ branches, onImported }: {
   branches: { value: string; label: string }[]; onImported: () => void;
@@ -18,12 +19,14 @@ export function BulkEmployeeImport({ branches, onImported }: {
   const [parsing, setParsing] = useState(false);
   const [issue, setIssue] = useState('');
   const [credentials, setCredentials] = useState<Batch>();
+  const [result, setResult] = useState<ImportResult>();
+  const failedEmails = result?.employees.filter(item => item.welcomeEmail !== 'sent').map(item => item.email) ?? [];
   const branch = branches.find(option => option.value === selected) ?? branches[0];
 
   const send = useMutation({
-    mutationFn: (ready: Batch) => api.post<{ created: number }>('/employees/bulk', { branchId: branch?.value, rows: ready.rows },
+    mutationFn: (ready: Batch) => api.post<ImportResult>('/employees/bulk', { branchId: branch?.value, rows: ready.rows },
       { headers: { 'Idempotency-Key': ready.key } }),
-    onSuccess: (_response, ready) => { setCredentials(ready); setBatch(undefined); onImported(); },
+    onSuccess: (response, ready) => { setCredentials(ready); setResult(response.data); setBatch(undefined); onImported(); },
     onError: error => setIssue(axios.isAxiosError(error) && typeof error.response?.data?.message === 'string'
       ? error.response.data.message : 'The roster could not be imported. Check the entries and try again.'),
   });
@@ -69,10 +72,13 @@ export function BulkEmployeeImport({ branches, onImported }: {
       setIssue(''); send.mutate(batch);
     }}>{send.isPending ? 'Importing…' : `Import ${batch.rows.length} as Hosts`}</button>}
     {credentials && <>
-      <Callout tone="success">{credentials.rows.length} Host accounts created. Welcome emails with a password setup link are being sent in the background; if one does not arrive, share that person's initial password from the download. Download the initial passwords before switching forms.</Callout>
+      <Callout tone={failedEmails.length ? 'warning' : 'success'}>{credentials.rows.length} Host accounts created. {result
+        ? `Welcome emails with a password setup link were accepted by the mail server for ${result.welcomeEmailsSent} of ${result.employees.length} employees.`
+        : 'Welcome emails with a password setup link have been sent.'}{failedEmails.length > 0 && ` Not sent: ${failedEmails.join(', ')}. Use Reset password for these employees to send the link again, or share the initial password from the download.`} Download the initial passwords before switching forms.</Callout>
       <button type="button" className="button button--secondary" onClick={() => {
         downloadCsv('initial-employee-passwords.csv', [['Email', 'Initial password'], ...credentials.rows.map(row => [row.email, row.password])]);
         setCredentials(undefined);
+        setResult(undefined);
         send.reset();
       }}>Download initial passwords</button>
       <p className="muted">This download contains credentials. Share each password privately and delete the file after use.</p>

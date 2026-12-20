@@ -214,7 +214,7 @@ export function HostPreRegistration() {
           </div>
         </Panel>
         {create.isError && <Callout tone="error">{(create.error as any)?.response?.data?.message ?? 'Could not create'}</Callout>}
-        <EntryDetailsFields value={entry} onChange={setEntry} onBusy={setImageBusy} />
+        <EntryDetailsFields value={entry} onChange={setEntry} onBusy={setImageBusy} employeeIdLabel={superAdmin ? 'Super Admin employee ID' : undefined} />
         <div className="form-actions">
           <button className="button button--primary" disabled={create.isPending || imageBusy}>
             {create.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
@@ -233,7 +233,7 @@ export function HostPreRegistration() {
           ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name],
           ...(superAdmin ? [] : [['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'] as SummaryRow]),
-          ['Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],
+          [superAdmin ? 'Super Admin employee ID' : 'Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],
           ['Meeting category', purposes.find(purpose => purpose.value === review.purpose)?.label], ['Meeting subject', entry.subject],
           ['Meeting agenda', entry.agenda], ['Location', entry.location], ...(superAdmin ? [['Approval', 'Pre-approved (Super Admin)'] as SummaryRow] : [['Approval policy', approvalLabels[review.approvalPolicy]] as SummaryRow,
             ['Allocated approver', approvers.find(option => option.value === review.assignedApproverId)?.label] as SummaryRow]),
