@@ -11,7 +11,7 @@ import { RequirePermissions } from '../../common/guards/permissions.guard';
 function loginRateLimit() {
   const configured = Number(process.env.LOGIN_RATE_LIMIT);
   const valid = Number.isSafeInteger(configured) && configured > 0;
-  if (process.env.NODE_ENV === 'development') return valid ? configured : 20;
+  if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') return valid ? configured : 20;
   return valid ? Math.min(configured, 5) : 5;
 }
 
