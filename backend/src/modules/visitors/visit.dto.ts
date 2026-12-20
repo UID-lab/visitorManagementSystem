@@ -33,6 +33,7 @@ export class GadgetInput {
 export class IdentityEvidenceInput {
   @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) face!: string;
   @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) governmentId!: string;
+  @IsOptional() @IsString() @MaxLength(87500) @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/) gadgetPhoto?: string;
 }
 
 export class CompanionInput {
