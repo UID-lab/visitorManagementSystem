@@ -22,7 +22,7 @@ export async function recordVisitorPass(db: EntityManager, visitId: string, stag
   for (const candidate of [visit.email, ...companions.map(person => person.email), ...companionRows.map(person => person.email)]) {
     if (typeof candidate !== 'string' || !candidate.trim()) continue;
     const email = candidate.trim();
-    recipients.set(email.toLowerCase(), email);
+    recipients.set(email.toLowerCase(), email.toLowerCase());
   }
   for (const recipient of recipients.values()) {
     await db.query(`INSERT INTO notifications (id,tenant_id,channel,recipient,template,payload,visit_id,next_retry_at)
