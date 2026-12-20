@@ -113,8 +113,9 @@ def check_pass_email(email, token, pending=False, active=False):
             message_url = mailpit + "/api/v1/message/" + item["ID"]
             with urllib.request.urlopen(message_url) as response:
                 message = json.load(response)
-            if token not in message["Text"]:
+            if "cid:visitor-pass-" not in message["HTML"]:
                 continue
+            assert token not in message["Text"], "Raw QR token must not appear in email text"
             assert "cid:visitor-pass-" in message["HTML"]
             assert expected_text in message["Text"]
             attachment = next(part for part in (message.get("Attachments") or []) + (message.get("Inline") or [])
