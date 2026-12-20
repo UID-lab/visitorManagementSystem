@@ -1,6 +1,6 @@
 import { isRestrictedBootstrap, isSyntheticVisitorEmail } from '../../config/deployment-mode';
 import { StorageService } from '../storage/storage.service';
-import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res, Header, NotImplementedException, ParseIntPipe } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res, Header, NotImplementedException, ParseIntPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
@@ -59,15 +59,19 @@ export class VisitorsController {
   create(@Req() req: Request & { user: AuthedUser }, @Body() input: CreateVisitInput) {
     assertResourcePermission(req.user, req.user.tenantId, input.branchId,
       input.source === 'PRE_REG' ? 'visit.pre_register' : 'visit.walk_in');
-    if (input.source === 'PRE_REG' && input.hostUserId !== req.user.userId &&
-        ((input.assignedApproverId && input.approvalPolicy === 'HOST_ONLY') || !req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN'))) {
+    // A Super Admin pre-registers on behalf of an employee: no host or approver is chosen, the host is resolved
+    // from the mandatory employee ID and the visit is pre-approved (no approval workflow).
+    const superAdminPreRegistration = input.source === 'PRE_REG' && req.user.roles.some(role => role.roleCode === 'SUPER_ADMIN');
+    if (input.source === 'PRE_REG' && !superAdminPreRegistration && input.hostUserId !== req.user.userId) {
       throw new ForbiddenException('Pre-registration must be submitted by its host');
     }
+    if (!superAdminPreRegistration && !input.hostUserId) throw new BadRequestException('hostUserId is required');
     if (isRestrictedBootstrap() && [input.visitor, ...(input.companions ?? [])].some(visitor => !isSyntheticVisitorEmail(visitor.email))) {
       throw new ForbiddenException('Use synthetic .test visitor email addresses during restricted bootstrap');
     }
     const key = req.get('Idempotency-Key');
-    return this.visits.createVisit(req.user.tenantId, input, key ? { actor: req.user.userId, key } : undefined);
+    return this.visits.createVisit(req.user.tenantId, input, key ? { actor: req.user.userId, key } : undefined,
+      { preApproved: superAdminPreRegistration });
   }
 
   @Post('visitors/:id/photo')

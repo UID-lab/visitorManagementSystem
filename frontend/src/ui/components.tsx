@@ -4,10 +4,9 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
   InfoCircleOutlined,
-  LoadingOutlined, CopyOutlined, IdcardOutlined,
+  LoadingOutlined, IdcardOutlined,
 } from '@ant-design/icons';
-import { useState, type ReactNode } from 'react';
-import { toast } from './Toast';
+import type { ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function Brand({ publicOnly = false }: { publicOnly?: boolean }) {
@@ -111,20 +110,9 @@ export interface CreatedPass {
 export function PassSummary({ title, instructions, pass, visitor, children }: {
   title: string; instructions: string; pass: CreatedPass; visitor: string; children: ReactNode;
 }) {
-  const [copy, setCopy] = useState('');
   const pending = pass.visit.status === 'PENDING_APPROVAL';
   const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
   const valid = [pass.visit.scheduledStart, pass.visit.scheduledEnd].map(value => dateFormat.format(new Date(value))).join(' – ');
-
-  async function copyToken() {
-    try {
-      await navigator.clipboard.writeText(pass.qrToken);
-      setCopy('QR token copied.');
-      toast('QR token copied.', 'success');
-    } catch {
-      setCopy('Select and copy the token from the field below.');
-    }
-  }
 
   return (
     <div className="pass-summary">
@@ -147,13 +135,8 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
         </article>
       </div>
       <div className="pass-actions">
-        <button type="button" className="button button--primary" onClick={copyToken}><CopyOutlined aria-hidden="true" /> Copy QR token</button>
         {children}
       </div>
-      <p className="muted" role="status">{copy}</p>
-      <details className="pass-token"><summary>Show QR token</summary>
-        <textarea readOnly aria-label="Generated QR token" value={pass.qrToken} rows={2} onFocus={event => event.target.select()} />
-      </details>
     </div>
   );
 }

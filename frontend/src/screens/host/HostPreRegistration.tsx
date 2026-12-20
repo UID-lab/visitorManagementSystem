@@ -39,6 +39,7 @@ const schema = z.object({
 }).refine(d => !isPastVisitTime(d.date, d.from), { message: 'Choose a start time in the current minute or later.', path: ['from'] })
   .refine((d) => d.to > d.from, { message: 'End time after start', path: ['to'] }).refine(d => Boolean(toVisitorPhone(d.phone, d.nationality)), { path: ['phone'], message: 'Choose a country and enter its phone number.' });
 
+type SummaryRow = [string, string | undefined];
 const approvalLabels = { AUTO: 'Automatic rules', HOST_ONLY: 'Host approval', HOST_THEN_APPROVER: 'Host and approver', APPROVER_ONLY: 'Approver only' };
 
 export function HostPreRegistration() {
@@ -54,6 +55,7 @@ export function HostPreRegistration() {
     return () => window.clearInterval(interval);
   }, []);
   const { data } = useWorkspace();
+  const superAdmin = Boolean(data?.isSuperAdmin);
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { nationality: 'IN', phone: '', branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY' } });
   const [invite, setInvite] = useState<CreatedPass | null>(null);
@@ -61,12 +63,12 @@ export function HostPreRegistration() {
   const create = useMutation({
     meta: { successToast: 'Visit registered.', errorToast: 'Could not register the visit.' },
     mutationFn: (d: z.infer<typeof schema>) => submitVisit({
-      branchId: d.branchId, hostUserId: data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
+      branchId: d.branchId, hostUserId: superAdmin ? undefined : data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
       visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email, company: d.company, division: d.division || undefined },
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
       scheduledStart: visitTime(d.date, d.from).toISOString(),
       scheduledEnd: visitTime(d.date, d.to).toISOString(),
-      approvalPolicy: d.approvalPolicy, assignedApproverId: d.assignedApproverId || undefined, meetingRoomId: d.meetingRoomId || undefined,
+      approvalPolicy: superAdmin ? undefined : d.approvalPolicy, assignedApproverId: superAdmin ? undefined : d.assignedApproverId || undefined, meetingRoomId: d.meetingRoomId || undefined,
       ...booking.payload(), recurrenceRule: d.recurring || undefined,
     }),
     onSuccess: result => { setInvite(result); return refreshVisitLists(client); },
@@ -104,7 +106,7 @@ export function HostPreRegistration() {
   const hosts = chosenBranch?.hosts;
   const approvers = chosenBranch?.approvers?.filter(option => option.value !== (form.watch('hostUserId') || data?.userId)) ?? [];
   const prepareReview = (values: z.output<typeof schema>) => {
-    if (values.assignedApproverId && !approvers.some(option => option.value === values.assignedApproverId)) {
+    if (!superAdmin && values.assignedApproverId && !approvers.some(option => option.value === values.assignedApproverId)) {
       form.setError('assignedApproverId', { message: 'Select an approver for the current branch.' });
       return;
     }
@@ -163,7 +165,7 @@ export function HostPreRegistration() {
                 id="pre-branch" value={field.value} onChange={value => { field.onChange(value); form.setValue('hostUserId', ''); form.setValue('assignedApproverId', ''); lookup.reset(); }} options={branches.map(branch => ({ value: branch.id, label: branch.name }))}
                 invalid={Boolean(errors.branchId)} />} />
             </Field>
-            {data?.permissions.includes('visit.walk_in') && <Field id="pre-host" label="Host">
+            {!superAdmin && data?.permissions.includes('visit.walk_in') && <Field id="pre-host" label="Host">
               <Controller name="hostUserId" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-host" value={field.value} onChange={field.onChange} options={hosts ?? []} />} />
             </Field>}
@@ -189,8 +191,9 @@ export function HostPreRegistration() {
           </div>
         </Panel>
         <Panel title="Approval and visit settings" icon={<SafetyCertificateOutlined />}>
+          {superAdmin && <Callout tone="success"><strong>Super Admin Pre-registration</strong> • Pre-approved (no approval workflow required)</Callout>}
           <div className="form-grid">
-            <Field id="pre-approval" label="Approval policy" error={errors.approvalPolicy?.message}>
+            {!superAdmin && <><Field id="pre-approval" label="Approval policy" error={errors.approvalPolicy?.message}>
               <Controller name="approvalPolicy" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-approval" value={field.value} onChange={field.onChange} options={[{value:'HOST_ONLY', label:'I approve (host)'}, {value:'HOST_THEN_APPROVER', label:'Me + approver'}, {value:'APPROVER_ONLY', label:'Approver only'}]}
                 invalid={Boolean(errors.approvalPolicy)} />} />
@@ -199,7 +202,7 @@ export function HostPreRegistration() {
               <Controller name="assignedApproverId" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-assigned-approver" value={field.value || 'none'} onChange={value => field.onChange(value === 'none' ? '' : value)}
                 options={[{ value: 'none', label: 'No named approver' }, ...approvers]} />} />
-            </Field>
+            </Field></>}
             <Field id="pre-room" label="Meeting room">
               <Controller name="meetingRoomId" control={form.control} render={({ field }) => <WorkspaceSelect
                 id="pre-room" value="unavailable" onChange={field.onChange} disabled
@@ -229,11 +232,11 @@ export function HostPreRegistration() {
         summary={[
           ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name],
-          ['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'],
+          ...(superAdmin ? [] : [['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'] as SummaryRow]),
           ['Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],
           ['Meeting category', purposes.find(purpose => purpose.value === review.purpose)?.label], ['Meeting subject', entry.subject],
-          ['Meeting agenda', entry.agenda], ['Location', entry.location], ['Approval policy', approvalLabels[review.approvalPolicy]],
-          ['Allocated approver', approvers.find(option => option.value === review.assignedApproverId)?.label],
+          ['Meeting agenda', entry.agenda], ['Location', entry.location], ...(superAdmin ? [['Approval', 'Pre-approved (Super Admin)'] as SummaryRow] : [['Approval policy', approvalLabels[review.approvalPolicy]] as SummaryRow,
+            ['Allocated approver', approvers.find(option => option.value === review.assignedApproverId)?.label] as SummaryRow]),
           ['Recurrence', review.recurring],
         ]} />}
 

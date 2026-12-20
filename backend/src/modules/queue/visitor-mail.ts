@@ -33,8 +33,7 @@ export function createVisitorMailer(db: DataSource) {
         await deliverOnce(eventId, email, {
           from,
           subject: 'Hatsoff visitor approval reminder',
-          text: `${visitor} is awaiting your approval at ${branch}. Open Visit approvals to review the request.
-Visit reference: ${payload.visitId}`,
+          text: `${visitor} is awaiting your approval at ${branch}. Open Visit approvals to review the request.`,
         });
       }
       return;
