@@ -47,6 +47,7 @@ export class CreateVisitInput {
   @IsString() @Length(1, 36) branchId!: string;
   @IsOptional() @IsString() @Length(1, 36) hostUserId?: string;
   @IsDefined() @ValidateNested() @Type(() => VisitorInput) visitor!: VisitorInput;
+  @IsOptional() @IsIn(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General']) visitorType?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => IdentityEvidenceInput)
   identityEvidence?: IdentityEvidenceInput[];
   @Transform(trim) @IsString() @Length(1, 32) hostEmployeeId!: string;
