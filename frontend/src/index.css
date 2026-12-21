@@ -811,8 +811,8 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .directory-table .directory-detail { min-height: 28px; padding: 3px 8px; border-radius: 7px; font-size: .75rem; white-space: nowrap; }
 .directory-list .directory-pagination { margin: 0; padding: 12px 16px; color: var(--muted); font-size: .84rem; }
 .directory-list > .status-message { margin: 16px; }
-.identity-ring { position: relative; overflow: visible; }
-.identity-ring img { border-radius: 50%; }
+.identity-ring { position: relative; width: 46px; height: 46px; min-width: 46px; min-height: 46px; aspect-ratio: 1 / 1; flex: 0 0 46px; overflow: visible; }
+.identity-ring img { display: block; width: 100%; height: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 50%; clip-path: circle(50%); }
 .identity-ring-mark { position: absolute; inset-inline-end: -3px; inset-block-end: -1px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; color: var(--good-text); background: var(--good-bg); border: 1px solid var(--chart-accent); font-size: 8px; }
 [data-theme="dark"] :is(.approval-record, .directory-list) { background: linear-gradient(120deg, #18283a, #142131 62%, #172639); border-color: #30465d; }
 [data-theme="dark"] .approval-record.approval-card--reminded { border-color: #b97316; }
@@ -903,6 +903,8 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 420px) { .arrival-facts { grid-template-columns: 1fr; } }
 /* Gate verification shows all three capture cards together, as in the gate workflow. */
 .arrival-verification .identity-capture { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.identity-capture__gadget-toggle { grid-column: 1 / -1; justify-self: stretch; }
+.super-admin-prereg-callout { margin-bottom: 12px; }
 @media (max-width: 900px) {
   .arrival-verification .identity-capture { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
