@@ -111,7 +111,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const directory = (token: string, branchId: string) => routes.get('/v1/visits/directory')
       .query({ branchId, search: visitorName }).set('Authorization', 'Bearer '+token);
     const result = await directory(guard, 'branch-blr').expect(200);
-    expect(result.body.rows[0]).toMatchObject({ id: created.visit.id, evidenceCount: 2 });
+    expect(result.body.rows[0]).toMatchObject({ id: created.visit.id, evidenceCount: 2, visitorType: 'Auditor', visitor: visitorName });
     await directory(guard, 'branch-nsk').expect(403);
     await directory(host, 'branch-blr').expect(403);
     const path = '/v1/visits/' + created.visit.id + '/identity/1/government-id';
