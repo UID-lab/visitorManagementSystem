@@ -31,6 +31,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [gadgetOpen, setGadgetOpen] = useState(false);
   function stop() {
     stream.current?.getTracks().forEach(track => track.stop());
     stream.current = undefined;
@@ -106,8 +107,12 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
       </div>
       <p>Place the ID inside the frame. Keep the visible details readable and mask numbers {atGate ? 'gate staff do' : 'reception does'} not need.</p>
     </div>
-    {atGate && (
-    <div className="identity-capture__card">
+    {atGate && <button type="button" className="button button--secondary identity-capture__gadget-toggle"
+      aria-expanded={gadgetOpen} aria-controls={`${id}-gadget-card`} onClick={() => setGadgetOpen(open => !open)}>
+      <LaptopOutlined aria-hidden="true" /> {gadgetOpen ? 'Hide Gadget Photo' : value?.gadgetPhoto ? 'View Gadget Photo' : 'Add Gadget Photo (Optional)'}
+    </button>}
+    {atGate && gadgetOpen && (
+    <div id={`${id}-gadget-card`} className="identity-capture__card identity-capture__gadget-card">
       <h3><LaptopOutlined aria-hidden="true" /> Capture Gadget Photo <small>Optional</small></h3>
       <div className="identity-capture__preview">
         <video ref={gadgetVideo} hidden={live !== 'gadgetPhoto'} autoPlay playsInline muted onCanPlay={() => { if (stream.current) setReady(true); }} />
@@ -125,6 +130,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
           onClick={() => { stop(); setLive(undefined); setReady(false); }}>Close camera</button>}
       </div>
       <p>Optional — take a photo of the declared laptop, tablet, or equipment present.</p>
+      <button type="button" className="button button--secondary" onClick={() => { stop(); setLive(undefined); setReady(false); setGadgetOpen(false); }}>Close gadget card</button>
     </div>
     )}
     {error && <p className="identity-capture__error" role="alert">{error}</p>}
