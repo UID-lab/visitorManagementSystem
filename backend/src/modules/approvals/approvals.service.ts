@@ -12,8 +12,10 @@ import { isAssignee, priorUnresolved, reminderRecipients, type StepScope } from 
 export class ApprovalsService {
   constructor(private ds: DataSource, private queue: QueueProducer) {}
 
-  async pending(user: AuthedUser, branchId: string, includeTracked = false) {
-    assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
+  async pending(user: AuthedUser, branchId: string | undefined, includeTracked = false) {
+    const superAdmin = user.roles.some(role => role.roleCode === 'SUPER_ADMIN');
+    if (branchId) assertResourcePermission(user, user.tenantId, branchId, 'visit.approve');
+    else if (!superAdmin) throw new ForbiddenException();
     const steps: (StepScope & { id: string; visitId: string; evidenceCount: string | number; visitStatus: string;
       hostOwner: string; blocked: string | number; stepStatus: string; nextRole: string | null; nextId: string | null;
       gadgets: unknown[] | string | null; companions: unknown[] | string | null })[] = await this.ds.query(
@@ -37,18 +39,18 @@ export class ApprovalsService {
        LEFT JOIN departments d ON d.id=u.department_id AND d.branch_id=v.branch_id
        LEFT JOIN approval_steps pending ON pending.id=(SELECT nxt.id FROM approval_steps nxt
          WHERE nxt.visit_id=v.id AND nxt.status='PENDING' ORDER BY nxt.seq,nxt.id LIMIT 1)
-       WHERE v.tenant_id=? AND v.branch_id=? AND (
+       WHERE v.tenant_id=? ${branchId ? 'AND v.branch_id=?' : ''} AND (
          (v.status='PENDING_APPROVAL' AND s.status='PENDING' AND NOT (${priorUnresolved}))
-         ${includeTracked ? "OR (v.source='PRE_REG' AND (v.host_user_id=? OR s.approver_user_id=?))" : ''})
+         ${includeTracked ? "OR (?=1 OR (v.source='PRE_REG' AND (v.host_user_id=? OR s.approver_user_id=?)))" : ''})
        ORDER BY (v.status='PENDING_APPROVAL') DESC, remindedAt DESC, v.created_at DESC, v.id DESC, s.seq ASC, s.id ASC`,
-      [user.tenantId, branchId, ...(includeTracked ? [user.userId, user.userId] : [])],
+      [user.tenantId, ...(branchId ? [branchId] : []), ...(includeTracked ? [superAdmin ? 1 : 0, user.userId, user.userId] : [])],
     );
     const visible = new Map<string, object>();
     const actionable = new Set<string>();
     for (const { tenant_id, branch_id, source, approver_user_id, approver_role, hostOwner, stepStatus, blocked, nextRole, nextId, ...details } of steps) {
       const assigned = isAssignee({ tenant_id, branch_id, source, approver_user_id, approver_role }, user);
       const canDecide = assigned && stepStatus === 'PENDING' && details.visitStatus === 'PENDING_APPROVAL' && !Number(blocked);
-      const mayTrack = includeTracked && source === 'PRE_REG' && (hostOwner === user.userId || (approver_user_id === user.userId && assigned));
+      const mayTrack = includeTracked && (superAdmin || (source === 'PRE_REG' && (hostOwner === user.userId || (approver_user_id === user.userId && assigned))));
       if ((!canDecide && !mayTrack) || (visible.has(details.visitId) && (!canDecide || actionable.has(details.visitId)))) continue;
       const gadgets = typeof details.gadgets === 'string' ? JSON.parse(details.gadgets) : details.gadgets;
       const companions = typeof details.companions === 'string' ? JSON.parse(details.companions) : details.companions;
