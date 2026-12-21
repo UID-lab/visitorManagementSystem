@@ -28,9 +28,11 @@ export function createVisitorMailer(db: DataSource) {
   return async (kind: MailJob, payload: { visitId: string; qrToken?: string; stepId?: string }, eventId: string) => {
     if (kind === 'approval.remind') {
       if (!payload.stepId) return;
-      const recipients: { email: string; visitor: string; branch: string }[] =
+      const recipients: { visitId: string; email: string; visitor: string; branch: string }[] =
         await db.query(reminderRecipients, [payload.stepId, payload.visitId]);
-      for (const { email, visitor, branch } of recipients) {
+      for (const { visitId, email, visitor, branch } of recipients) {
+        // A reminder must be built from the exact visit that gate staff re-triggered.
+        if (visitId !== payload.visitId) continue;
         await deliverOnce(eventId, email, {
           from,
           subject: 'Hatsoff visitor approval reminder',
