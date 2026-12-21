@@ -91,7 +91,7 @@ export class CheckinService {
     arrival?: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }[]): Promise<CheckInResult> {
     return this.ds.transaction(async (em) => {
       const rows = await em.query(
-        `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons,
+        `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons, v.visitor_type AS visitor_type,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
                 EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until,
@@ -155,7 +155,7 @@ export class CheckinService {
       const expires = new Date(v.scheduled_end);
       const qrToken = signPass(visitId, expires);
       const badgeHtml = await renderPrintBadge({
-        name: v.full_name, company: v.company, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken,
+        name: v.full_name, company: v.company, visitorType: v.visitor_type, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken,
       });
       const pass = arrival ? { qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active') } : {};
       await this.queue.enqueueCheckInNotification(visitId, em);
