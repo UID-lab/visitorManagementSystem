@@ -2,11 +2,12 @@ import { renderPrintBadge } from './print-badge';
 
 it('prints a self-contained badge with real codes, the Bangalore timezone and escaped visitor fields', async () => {
   const html = await renderPrintBadge({
-    name: '<script>alert(1)</script>', company: 'R&D', host: 'Test Host', branch: 'Bengaluru HQ',
+    name: '<script>alert(1)</script>', company: 'R&D', visitorType: 'Pilot', host: 'Test Host', branch: 'Bengaluru HQ',
     badgeNo: 'TENA-TEST123', visitId: '1234abcd-1234-1234-1234-12345678abcd',
     expires: new Date('2026-12-15T07:00:00Z'), qrToken: 'v1|synthetic-pass-for-print',
   });
   expect(html).toContain('<h1>VISITOR PASS</h1>');
+  expect(html).toContain('<div class="category">Pilot</div>');
   expect(html).toContain('Bengaluru HQ');
   expect(html).toMatch(/12:30:00\s*pm IST/i);
   expect(html).toContain('ID: 1234ABCD');
