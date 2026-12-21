@@ -133,7 +133,7 @@ export class VisitsService {
 
       const visit = await em.save(Visit, {
         id: randomUUID(), tenantId, branchId: input.branchId, visitorId: visitor.id,
-        hostUserId, purpose: input.meeting.category,
+        hostUserId, purpose: input.meeting.category, visitorType: input.visitorType ?? 'General',
         meetingDetails: input.meeting, declaredGadgets: gadgets, source: input.source ?? 'WALK_IN',
         scheduledStart, scheduledEnd,
         submittedVisitor: { ...input.visitor }, visitorDivision: input.visitor.division ?? visitor.division,
