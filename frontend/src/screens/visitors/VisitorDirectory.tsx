@@ -6,6 +6,7 @@ import { LaptopOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons'
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
+import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { BranchField, WorkspaceSelect } from '../../ui/Controls';
 import { IdentityImage, IdentityThumbnails } from '../../ui/IdentityThumbnails';
 import { Field, PageHeader, StatusMessage } from '../../ui/components';
@@ -29,7 +30,7 @@ const tone = (status: string) => ['CHECKED_IN', 'APPROVED'].includes(status) ? '
 interface Visit extends Booking {
   id: string; status: string; visitor: string; company?: string; phone?: string; email?: string; nationality?: string;
   host: string; division?: string; badgeNo?: string; starts: string; checkedInAt?: string; checkedOutAt?: string;
-  gadgetNames?: string[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
+  gadgetNames?: string[]; gadgets?: Gadget[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
 }
 type Result = { rows: Visit[]; total: number; inside: number; approved: number; invited: number; pageSize: number };
 
@@ -111,6 +112,7 @@ export function VisitorDirectory() {
         <div><dt>Agenda</dt><dd>{selected.meeting?.agenda ?? '—'}</dd></div>
       </dl>
       <BookingSummary {...selected} />
+      <DeclaredGadgets gadgets={selected.gadgets} />
       {Array.from({ length: Number(selected.evidenceCount) }, (_, index) => <section key={index}>
         <h3>{index === 0 ? selected.visitor : selected.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}</h3>
         <div className="identity-full-grid"><IdentityImage visitId={selected.id} person={index} kind="face" />
