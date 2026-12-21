@@ -152,7 +152,7 @@ export function Employees() {
             onClick={() => setShowResetQueue(value => !value)}>Reset requests ({resets.data?.length ?? 0})</button>
           {showResetQueue && (resets.isError ? <p role="alert">Could not load reset requests.</p> :
             resets.data?.length ? <ul>{resets.data.map(item => <li key={item.userId}>
-              <div><strong>{item.fullName}</strong><small>{item.email}</small><small>Requested {new Date(item.requestedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST</small></div>
+              <div><strong>{item.fullName}</strong><small>{item.email}</small><small>Request raised: {new Date(item.requestedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST</small></div>
               <button type="button" className="button button--primary button--small"
                 onClick={() => setResetTarget({ id: item.userId, name: item.fullName })}>Approve reset</button>
             </li>)}</ul> : <p>No reset requests are waiting.</p>)}
