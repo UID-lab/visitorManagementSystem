@@ -153,8 +153,8 @@ export class VisitsService {
       }
 
       if (evidence.length) {
-        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id, archive_next_at) VALUES ' +
-          evidence.map(() => '(?,?,?,?,IF(?,NOW(6),NULL))').join(','), evidence.flatMap((person, index) => [...evidenceRow(visit.id, index, person), Boolean(process.env.DOCUMENTS_BUCKET)]));
+        await em.query('INSERT INTO visit_identity_evidence (visit_id, person_index, face, government_id, gadget_photo, archive_next_at) VALUES ' +
+          evidence.map(() => '(?,?,?,?,?,IF(?,NOW(6),NULL))').join(','), evidence.flatMap((person, index) => [...evidenceRow(visit.id, index, person), Boolean(process.env.DOCUMENTS_BUCKET)]));
       }
 
       // Resolve approval plan; AUTO rules can approve immediately.

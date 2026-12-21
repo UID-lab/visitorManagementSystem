@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const marker = Buffer.from('HAT-ID\x01');
-export type EvidenceKind = 'face' | 'government-id';
+export type EvidenceKind = 'face' | 'government-id' | 'gadget-photo';
 
 export function identityDataKey(): Buffer | undefined {
   const encoded = process.env.IDENTITY_DATA_KEY;
@@ -35,6 +35,7 @@ export function openEvidence(bytes: Buffer, visitId: string, personIndex: number
   return Buffer.concat([decipher.update(bytes.subarray(end, -16)), decipher.final()]);
 }
 
-export function evidenceRow(visitId: string, index: number, { face, governmentId }: { face: Buffer; governmentId: Buffer }) {
-  return [visitId, index, sealEvidence(face, visitId, index, 'face'), sealEvidence(governmentId, visitId, index, 'government-id')];
+export function evidenceRow(visitId: string, index: number, { face, governmentId, gadgetPhoto }: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }) {
+  return [visitId, index, sealEvidence(face, visitId, index, 'face'), sealEvidence(governmentId, visitId, index, 'government-id'),
+    gadgetPhoto ? sealEvidence(gadgetPhoto, visitId, index, 'gadget-photo') : null];
 }

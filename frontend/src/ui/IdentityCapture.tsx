@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CameraOutlined, IdcardOutlined, UserOutlined } from '@ant-design/icons';
+import { CameraOutlined, IdcardOutlined, LaptopOutlined, UserOutlined } from '@ant-design/icons';
 
-export type IdentityEvidence = { face: string; governmentId: string };
+export type IdentityEvidence = { face: string; governmentId: string; gadgetPhoto?: string };
 
 function jpeg(canvas: HTMLCanvasElement, source: CanvasImageSource, width: number, height: number) {
   const context = canvas.getContext('2d');
@@ -24,6 +24,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
 }) {
   const faceVideo = useRef<HTMLVideoElement>(null);
   const idVideo = useRef<HTMLVideoElement>(null);
+  const gadgetVideo = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream>();
   const mounted = useRef(true);
   const [live, setLive] = useState<keyof IdentityEvidence>();
@@ -35,6 +36,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
     stream.current = undefined;
     if (faceVideo.current) faceVideo.current.srcObject = null;
     if (idVideo.current) idVideo.current.srcObject = null;
+    if (gadgetVideo.current) gadgetVideo.current.srcObject = null;
   }
   useEffect(() => {
     mounted.current = true;
@@ -48,7 +50,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
       const camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: field === 'face' ? 'user' : 'environment' }, width: { ideal: 960 } }, audio: false });
       if (!mounted.current) { camera.getTracks().forEach(track => track.stop()); return; }
       stream.current = camera;
-      const preview = field === 'face' ? faceVideo.current : idVideo.current;
+      const preview = field === 'face' ? faceVideo.current : field === 'governmentId' ? idVideo.current : gadgetVideo.current;
       if (preview) preview.srcObject = camera;
       setLive(field);
     } catch {
@@ -59,7 +61,7 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
   }
 
   function capture(field: keyof IdentityEvidence) {
-    const preview = field === 'face' ? faceVideo.current : idVideo.current;
+    const preview = field === 'face' ? faceVideo.current : field === 'governmentId' ? idVideo.current : gadgetVideo.current;
     if (!preview) return;
     try {
       onChange({ [field]: jpeg(document.createElement('canvas'), preview, preview.videoWidth, preview.videoHeight) });
@@ -104,6 +106,27 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
       </div>
       <p>Place the ID inside the frame. Keep the visible details readable and mask numbers {atGate ? 'gate staff do' : 'reception does'} not need.</p>
     </div>
+    {atGate && (
+    <div className="identity-capture__card">
+      <h3><LaptopOutlined aria-hidden="true" /> Capture Gadget Photo <small>Optional</small></h3>
+      <div className="identity-capture__preview">
+        <video ref={gadgetVideo} hidden={live !== 'gadgetPhoto'} autoPlay playsInline muted onCanPlay={() => { if (stream.current) setReady(true); }} />
+        {live !== 'gadgetPhoto' && (value?.gadgetPhoto
+          ? <img src={value.gadgetPhoto} alt="Captured gadget" />
+          : <LaptopOutlined aria-hidden="true" />)}
+      </div>
+      <div className="button-group">
+        <button type="button" className="button button--secondary"
+          disabled={busy || (live === 'gadgetPhoto' ? !ready : Boolean(live))}
+          onClick={() => live === 'gadgetPhoto' ? capture('gadgetPhoto') : start('gadgetPhoto')}>
+          <CameraOutlined aria-hidden="true" /> {live === 'gadgetPhoto' ? 'Capture gadget' : value?.gadgetPhoto ? 'Retake gadget photo' : 'Capture gadget (optional)'}
+        </button>
+        {live === 'gadgetPhoto' && <button type="button" className="button button--secondary"
+          onClick={() => { stop(); setLive(undefined); setReady(false); }}>Close camera</button>}
+      </div>
+      <p>Optional — take a photo of the declared laptop, tablet, or equipment present.</p>
+    </div>
+    )}
     {error && <p className="identity-capture__error" role="alert">{error}</p>}
   </div>;
 }

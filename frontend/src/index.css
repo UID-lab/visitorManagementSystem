@@ -901,3 +901,11 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .active-gate-qr { display: grid; justify-items: start; gap: 5px; margin-block: 10px; }
 @media (max-width: 760px) { .arrival-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .arrival-facts { grid-template-columns: 1fr; } }
+/* Gate verification shows all three capture cards together, as in the gate workflow. */
+.arrival-verification .identity-capture { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  .arrival-verification .identity-capture { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .arrival-verification .identity-capture { grid-template-columns: 1fr; }
+}
