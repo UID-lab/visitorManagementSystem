@@ -714,7 +714,7 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .identity-capture__card { min-width: 0; display: grid; align-content: start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); padding: 14px; }
 .identity-capture__card h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: .96rem; }
 .identity-capture__info { display: inline-grid; place-items: center; border: 0; padding: 2px; color: var(--muted); background: transparent; cursor: pointer; }
-.identity-capture__info:hover, .identity-capture__info:focus-visible { color: var(--text); }
+.identity-capture__info:hover, .identity-capture__info:focus-visible { color: var(--ink); }
 .identity-capture__card small, .directory-status { display: inline-block; padding: 3px 8px; border: 1px solid var(--line); border-radius: 20px; font-size: .75rem; }
 .identity-capture__card p, .identity-no-images, .directory-table small { color: var(--muted); font-size: .8rem; }
 .identity-capture__preview { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--surface); border: 1px dashed var(--line); }
