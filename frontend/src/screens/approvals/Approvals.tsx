@@ -9,7 +9,7 @@ import { nationalityName } from '../../ui/VisitorPhoneFields';
 import { MailOutlined, PhoneOutlined, PlusOutlined, SearchOutlined, TeamOutlined, LaptopOutlined } from '@ant-design/icons';
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
-import { BranchField } from '../../ui/Controls';
+import { BranchField, WorkspaceSelect } from '../../ui/Controls';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { Field, PageHeader, StatusMessage } from '../../ui/components';
 
@@ -31,11 +31,13 @@ export function Approvals() {
   const [view, setView] = useState<'pending' | 'upcoming' | 'decisions'>('pending');
   const branches = eligibleBranches(data?.branches, 'visit.approve');
   const branch = branches.find(item => item.id === branchId) ?? branches[0];
+  const superAdmin = Boolean(data?.isSuperAdmin);
+  const queryBranchId = superAdmin ? branchId === 'all' ? undefined : branchId || undefined : branch?.id;
   const pending = useQuery({
-    queryKey: ['approvals', branch?.id],
-    enabled: Boolean(branch),
+    queryKey: ['approvals', queryBranchId],
+    enabled: Boolean(queryBranchId) || superAdmin,
     refetchInterval: 2500,
-    queryFn: () => api.get<Step[]>('/approvals/pending', { params: { branchId: branch?.id, includeTracked: true } }).then(result => result.data),
+    queryFn: () => api.get<Step[]>('/approvals/pending', { params: { branchId: queryBranchId, includeTracked: true } }).then(result => result.data),
   });
 
   const term = search.trim().toLowerCase();
@@ -46,7 +48,7 @@ export function Approvals() {
       [step.visitor, step.host, step.company, step.division].some(value => value?.toLowerCase().includes(term))));
   return <div className="approval-screen">
     <div className="approval-heading">
-      <PageHeader title="Visit approvals" description="Review visit requests assigned to you and confirm declared equipment before entry." />
+      <PageHeader title="Visit approvals" description={superAdmin ? 'Review host and approver activity across all branches.' : 'Review visit requests assigned to you and confirm declared equipment before entry.'} />
       <div className="approval-toolbar">
         <Field id="approval-search" label="Search pending approvals">
           <div className="registry-search"><SearchOutlined aria-hidden="true" /><input id="approval-search" value={search}
@@ -58,7 +60,9 @@ export function Approvals() {
           <button type="button" aria-pressed={view === 'decisions'} onClick={() => setView('decisions')}>Recent decisions</button>
           <Link to="/approvals/history">History</Link>
         </div>
-        {branches.length > 1 && <BranchField id="approval-branch" branches={branches} value={branch?.id ?? ''} onChange={setBranchId} />}
+        {superAdmin && branches.length > 1 ? <Field id="approval-branch" label="Branch"><WorkspaceSelect id="approval-branch" value={branchId || 'all'}
+          options={[{ value: 'all', label: 'All branches' }, ...branches.map(item => ({ value: item.id, label: item.name }))]} onChange={setBranchId} /></Field>
+          : branches.length > 1 && <BranchField id="approval-branch" branches={branches} value={branch?.id ?? ''} onChange={setBranchId} />}
       </div>
     </div>
     <div className="review-stack">
