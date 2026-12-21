@@ -30,7 +30,8 @@ function setup(sendMail: jest.Mock, existingStatus = 'PENDING_ADMIN_REVIEW') {
     }),
   };
   const transaction = jest.fn(async (fn: any) => { inTransaction = true; try { return await fn(em); } finally { inTransaction = false; } });
-  return { service: new PasswordResetService({ transaction } as any), log, transaction, inTransaction: () => inTransaction };
+  const db = { transaction, query: jest.fn(async (sql: string) => sql.includes('SELECT DISTINCT admin.email') ? [{ email: 'admin@example.test' }] : []) };
+  return { service: new PasswordResetService(db as any), log, transaction, inTransaction: () => inTransaction };
 }
 
 describe('password reset link delivery', () => {
