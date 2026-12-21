@@ -191,7 +191,7 @@ export function HostPreRegistration() {
           </div>
         </Panel>
         <Panel title="Approval and visit settings" icon={<SafetyCertificateOutlined />}>
-          {superAdmin && <Callout tone="success"><strong>Super Admin Pre-registration</strong> • Pre-approved (no approval workflow required)</Callout>}
+          {superAdmin && <div className="super-admin-prereg-callout"><Callout tone="success"><strong>Super Admin Pre-registration</strong> • Pre-approved (no approval workflow required)</Callout></div>}
           <div className="form-grid">
             {!superAdmin && <><Field id="pre-approval" label="Approval policy" error={errors.approvalPolicy?.message}>
               <Controller name="approvalPolicy" control={form.control} render={({ field }) => <WorkspaceSelect
