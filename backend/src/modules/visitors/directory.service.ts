@@ -42,7 +42,7 @@ export class DirectoryService {
     const [counts] = await this.ds.query(`SELECT COUNT(*) AS total,
       SUM(v.status='CHECKED_IN') AS inside, SUM(v.status='APPROVED') AS approved,
       SUM(v.status='INVITED') AS invited ${from}`, args);
-    const rows = await this.ds.query(`SELECT v.id, v.source, v.status, vi.full_name AS visitor, vi.company, vi.phone, COALESCE(v.submitted_visitor->>'$.email',vi.email) AS email,
+    const rows = await this.ds.query(`SELECT v.id, v.source, v.status, v.visitor_type AS visitorType, COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor, vi.company, vi.phone, COALESCE(v.submitted_visitor->>'$.email',vi.email) AS email,
       vi.nationality, v.visitor_division AS division, u.full_name AS host, v.badge_no AS badgeNo,
       v.scheduled_start AS starts, v.checked_in_at AS checkedInAt, v.checked_out_at AS checkedOutAt,
       v.meeting_details AS meeting, v.vehicle_no AS vehicleNo, v.group_companions AS companions,
