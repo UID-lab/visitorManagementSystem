@@ -3,7 +3,7 @@ import { AuthedUser } from '../../common/auth.types';
 export const priorUnresolved = `EXISTS (SELECT 1 FROM approval_steps prev
   WHERE prev.visit_id=s.visit_id AND prev.seq<s.seq AND prev.status NOT IN ('APPROVED','SKIPPED'))`;
 
-export const reminderRecipients = `SELECT DISTINCT u.email, vi.full_name AS visitor, b.name AS branch
+export const reminderRecipients = `SELECT DISTINCT v.id AS visitId, u.email, COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor, b.name AS branch
   FROM approval_steps s JOIN visits v ON v.id=s.visit_id
   JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
   JOIN branches b ON b.id=v.branch_id AND b.tenant_id=v.tenant_id

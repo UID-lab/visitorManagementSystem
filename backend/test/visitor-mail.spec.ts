@@ -27,14 +27,25 @@ describe('check-in / check-out mail', () => {
 
   it('does not put the internal visit reference in the approval reminder', async () => {
     const { sendMail, mailer } = setup(visit);
-    const db = { query: jest.fn().mockResolvedValue([{ email: 'approver@example.test', visitor: 'Stanley', branch: 'Bengaluru' }]),
+    const db = { query: jest.fn().mockResolvedValue([{ visitId: '06dd60e0-e6bc-469d-8942-e6abf17242fe', email: 'approver@example.test', visitor: 'Alex', branch: 'Bengaluru' }]),
       transaction: async (fn: any) => fn({ query: jest.fn(async (sql: string) => (sql.includes('SELECT accepted_at') ? [{ accepted_at: null }] : [])) }) };
     sendMail.mockResolvedValue({ accepted: ['approver@example.test'], messageId: 'm2' });
     await createVisitorMailer(db as any)('approval.remind', { visitId: '06dd60e0-e6bc-469d-8942-e6abf17242fe', stepId: 's1' }, 'evt-3');
     const message = sendMail.mock.calls[0][0];
-    expect(message.text).toContain('Stanley is awaiting your approval at Bengaluru.');
+    expect(message.text).toBe('Alex is awaiting your approval at Bengaluru. Open Visit approvals to review the request.');
     expect(JSON.stringify(message)).not.toMatch(/Visit reference|06dd60e0/);
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name)"),
+      ['s1', '06dd60e0-e6bc-469d-8942-e6abf17242fe']);
     void mailer;
+  });
+
+  it('does not send a reminder when the lookup returns a different visit than the gate re-triggered', async () => {
+    const sendMail = jest.fn();
+    jest.mocked(createMailTransport).mockReturnValue({ sendMail } as any);
+    const db = { query: jest.fn().mockResolvedValue([{ visitId: 'another-visit', email: 'approver@example.test', visitor: 'Wrong visitor', branch: 'Bengaluru' }]),
+      transaction: async (fn: any) => fn({ query: jest.fn(async (sql: string) => (sql.includes('SELECT accepted_at') ? [{ accepted_at: null }] : [])) }) };
+    await createVisitorMailer(db as any)('approval.remind', { visitId: 'retriggered-visit', stepId: 'step-1' }, 'evt-mismatch');
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it('attaches the visitor QR pass without exposing the raw token in email text', async () => {

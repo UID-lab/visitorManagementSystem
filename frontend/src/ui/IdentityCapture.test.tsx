@@ -1,0 +1,12 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { IdentityCapture } from './IdentityCapture';
+
+describe('gate gadget capture disclosure', () => {
+  it('keeps the optional gadget card collapsed until requested', () => {
+    const markup = renderToStaticMarkup(<IdentityCapture id="gate-capture" atGate onChange={() => undefined} />);
+    expect(markup).toContain('Add Gadget Photo (Optional)');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).not.toContain('Capture Gadget Photo');
+  });
+});
