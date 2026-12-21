@@ -20,7 +20,7 @@ export class ApprovalsController {
   constructor(private approvals: ApprovalsService) {}
 
   @Get('pending')
-  pending(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string, @Query('includeTracked') includeTracked?: string) {
+  pending(@Req() req: Request & { user: AuthedUser }, @Query('branchId') branchId: string | undefined, @Query('includeTracked') includeTracked?: string) {
     return this.approvals.pending(req.user, branchId, includeTracked === 'true');
   }
 
