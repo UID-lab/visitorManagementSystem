@@ -71,7 +71,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Authorization', `Bearer ${at}`)
       .set('Idempotency-Key', randomUUID())
       .send({
-        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN',
+        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN', visitorType: 'Auditor',
         identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }],
         visitor: { fullName: visitorName, email: checkinKey + '@example.test', phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
@@ -80,7 +80,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .expect(201);
     expect(res.body.qrToken).toMatch(/^v1\|/);
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
-    expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2 });
+    expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2, visitorType: 'Auditor' });
     expect(await app.get(DataSource).query(
       'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
       [res.body.visit.id],
@@ -119,6 +119,8 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.get(path).set('Authorization', 'Bearer '+host).expect(403);
     await routes.get(path).set('Authorization', 'Bearer '+approver).expect(200)
       .expect('Content-Type', /image\/jpeg/).expect('Cache-Control', 'private, no-store');
+    await routes.get('/v1/visits/' + created.visit.id + '/identity/0/face').set('Authorization', 'Bearer '+guard).expect(200).expect('Content-Type', /image\/jpeg/);
+    await routes.get('/v1/visits/' + created.visit.id + '/identity/0/government-id').set('Authorization', 'Bearer '+guard).expect(200).expect('Content-Type', /image\/jpeg/);
     await routes.get(path).set('Authorization', 'Bearer '+guard).expect(200);
   });
 
@@ -159,6 +161,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' })
       .expect(200);
     expect(res.body.status).toBe('CHECKED_IN');
+    expect(res.body.badgeHtml).toContain('<div class="category">Auditor</div>');
     expect(res.body.badgeNo).toMatch(/-/);
 
     const presence = await request(app.getHttpServer())
