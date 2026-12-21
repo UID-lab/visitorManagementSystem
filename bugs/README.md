@@ -16,6 +16,14 @@
 | Employee ID limited to letters, digits and hyphen | Fixed | Any visible characters, 1 to 32, validated consistently in API, OpenAPI, CSV import and form. See [VMS-13](VMS-13.md). |
 | Password reset email sent while holding the tenant lock | Fixed | Sent after commit; an undelivered token is withdrawn so the request can be retried. See [VMS-13](VMS-13.md). |
 
+## Recent pull-request bug audit
+
+- [PR #21 — Health and startup checks](PR-21-health-startup.md)
+- [PR #22 — Reports, email delivery, employee IDs and approval history](PR-22-reports-email-employee-ids.md)
+- [PR #23 — Pre-registration, credential exposure and employee onboarding](PR-23-preregistration-and-employee-onboarding.md)
+- [PR #24 — Visitor snapshots and group pass delivery](PR-24-visitor-snapshots-and-group-email.md)
+- [PR #25 — Gate gadget evidence migration](PR-25-gadget-evidence-migration.md)
+
 ## Pending
 
 - Notification delivery across MySQL and external providers has no transactional outbox. Visit and employee creation commit first. An SMTP welcome failure is reported and logged, and the administrator can share the initial password securely. Welcome mail applies to individual and bulk account creation; bulk sends in the background and reports `queued`. CSV credentials remain available.
