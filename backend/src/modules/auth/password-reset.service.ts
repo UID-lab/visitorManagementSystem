@@ -52,13 +52,14 @@ export class PasswordResetService {
         token_hash=NULL, expires_at=NULL, requested_at=NOW(6)`, [randomUUID(), user.id]);
       const [branch] = await db.query(`SELECT MIN(branch_id) AS branch_id FROM user_roles WHERE user_id=?`, [user.id]);
       await this.audit(db, { ...user, branch_id: branch.branch_id }, 'PASSWORD_RESET_REQUESTED');
-      return user;
+      const [request] = await db.query('SELECT requested_at AS requestedAt FROM password_reset_requests WHERE user_id=?', [user.id]);
+      return { ...user, requestedAt: request.requestedAt };
     });
     if (user) void this.notifyAdmins(user).catch(() => logger.warn({ userId: user.id }, 'password_reset.admin_notification_failed'));
     return confirmation;
   }
 
-  private async notifyAdmins(user: { id: string; tenant_id: string }) {
+  private async notifyAdmins(user: { id: string; tenant_id: string; requestedAt: Date | string }) {
     const admins: { email: string }[] = await this.db.query(`SELECT DISTINCT admin.email FROM users admin
       JOIN user_roles ur ON ur.user_id=admin.id JOIN roles r ON r.id=ur.role_id
       WHERE admin.tenant_id=? AND admin.is_active=TRUE AND admin.id<>? AND (
@@ -68,8 +69,9 @@ export class PasswordResetService {
     [user.tenant_id, user.id, user.id, user.id]);
     if (!admins.length || !process.env.VISITOR_MAIL_FROM) return;
     const mailer = transport();
+    const requestedAt = new Date(user.requestedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
     for (const { email } of admins) await mailer.sendMail({ from: process.env.VISITOR_MAIL_FROM, to: email,
-      subject: 'HATSOFF password reset request', text: 'A staff password reset request is pending in Employee & Admin Management.' });
+      subject: 'HATSOFF password reset request', text: `A staff password reset request was raised at ${requestedAt} IST. Review it in Employee & Admin Management.` });
   }
 
   async pending(actor: AuthedUser) {
