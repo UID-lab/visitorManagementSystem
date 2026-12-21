@@ -131,6 +131,10 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.post('/v1/checkin/manual').set('Authorization', 'Bearer '+guard)
       .send({ visitId: created.visit.id, gateId: qr.gateId }).expect(403);
     const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
+    const superToken = (await routes.post('/v1/auth/login').send({ email: 'super.admin@hal.example.com', password: 'Dev@12345' }).expect(200)).body.accessToken;
+    const superPending = await routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', 'Bearer '+superToken).expect(200);
+    expect(superPending.body.find((row: any) => row.visitId === created.visit.id)).toMatchObject({ visitor: visitorName, canDecide: false });
+    await routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', 'Bearer '+host).expect(403);
     const step = pending.body.find((row: any) => row.visitId === created.visit.id);
     expect(pending.body.some((item: { visitId: string }) => item.visitId === created.visit.id)).toBe(true);
     const decide = (token: string) => routes.post(`/v1/approvals/${step.id}/decide`)
