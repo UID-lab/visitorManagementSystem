@@ -126,6 +126,24 @@ export const moduleGuides: ModuleGuide[] = [
       field('primaryAccentColor','Primary Accent Color',['accent','accent color','primary color'],true,'Choose a six-digit hexadecimal color value.'),
       field('brandName','Brand Name Display',['brand name','brand display'],true,'Enter the displayed organization name; 2–60 characters.')
     ] },
+  { id: 'overview', title: 'Overview', route: '/', keywords: ['overview','home','workspace','workflow cards','announcement'], roles: ['HOST','SECURITY','RECEPTION','APPROVER','BRANCH_ADMIN','SUPER_ADMIN'],
+    summary: 'Overview is the workspace landing page. It displays the organization announcement and only the workflow cards permitted for your signed-in role.',
+    steps: ['Open Overview from the workspace navigation.','Read the current organization announcement.','Choose one of the workflow cards available to your role.'],
+    fields: [
+      field('announcement','Overview announcement',['announcement','overview message'],false,'This is published by Super Admin in branding settings and is read-only on Overview.'),
+      field('workflowCards','Available workflow cards',['workflow cards','modules','available modules'],false,'Only workflows permitted by the signed-in role are shown. If a module is missing, ask an administrator to review role permissions.')
+    ] },
+  { id: 'emergency-rollcall', title: 'Emergency roll-call', route: '/emergency/rollcall', keywords: ['emergency','roll call','roll-call','muster','accounted','unaccounted','assembly point'], roles: ['SECURITY','BRANCH_ADMIN','SUPER_ADMIN'],
+    summary: 'Track people currently on site during an emergency and mark each booking accounted for only after confirming every person has reached the assembly point.',
+    steps: ['Open Emergency roll-call and select the branch.','Use search, Division/Department and roll-call status filters to narrow the muster list.','Confirm each visitor or group at the assembly point.','Mark a booking accounted for only when all people in it are present.','Print the muster sheet or export the CSV when needed.'],
+    fields: [
+      field('branch','Branch',['branch','muster branch'],true,'Choose the branch whose on-site visitors need to be accounted for.'),
+      field('search','Search muster checklist',['search','visitor','host','badge','group'],false,'Search visitor, host, badge, company or individual/group label.'),
+      field('division','Division/Department',['division','department'],false,'Filter the checklist to one division or choose All divisions/departments.'),
+      field('filter','Roll-call status',['roll-call status','accounted','unaccounted','departed'],false,'Choose All bookings, Unaccounted, Accounted or Checked out today.'),
+      field('accounted','Accounted for',['accounted for','mark accounted','assembly point'],false,'Check the box only after confirming everyone in the booking is present at the assembly point. The control is available only when branch.emergency.set permission is granted.'),
+      field('export','Print or export',['print muster','export csv','muster sheet'],false,'Print the muster sheet or download the visible checklist as CSV.')
+    ] },
   { id: 'approval-history', title: 'Approvals history', route: '/approvals/history', keywords: ['approval history','history','decision log','approved','rejected','reviewer','export decisions'], roles: ['APPROVER','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Review recorded approval decisions, filter by branch, date, visitor and decision status, and export the current page.',
     steps: ['Open Visit approvals history.','Select a branch and a valid date range.','Search by visitor, host or company.','Filter to All, Approved or Rejected decisions.','Open a decision for its comment and equipment details or export the page CSV.'],
