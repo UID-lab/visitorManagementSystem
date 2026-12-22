@@ -69,7 +69,7 @@ export async function renderPrintBadge(badge: Badge) {
 <body><main class="sheet"><div class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="frame"><article class="pass">
   <svg class="watermark" aria-hidden="true" viewBox="226 3 214 186"><path d="${rotor}"/></svg>
   <header class="header"><svg class="logo" role="img" aria-label="HATSOFF" viewBox="0 0 440 195"><path d="${wordmark}" transform="translate(0 117) scale(.92)"/><path d="${rotor}"/></svg>
-  <div class="heading"><h1>VISITOR PASS</h1><div class="category">${escape(badge.visitorType ?? 'VISITOR')}</div></div></header>
+  <div class="heading"><h1>VISITOR PASS</h1><div class="category">${escape(badge.visitorType ?? 'General')}</div></div></header>
   <div class="details"><div><div class="name">${escape(badge.name)}</div><div class="company">${escape(badge.company ?? '')}</div>
   <div class="facts"><strong>Host:</strong> ${escape(badge.host)}<br><strong>Location:</strong> ${escape(badge.branch)}</div></div>
   <div class="qr" role="img" aria-label="Visit QR code">${qr}</div>${facePhoto}</div>
