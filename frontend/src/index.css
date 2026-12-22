@@ -1065,3 +1065,24 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .gadget-photo-control .field { flex-basis: 100%; }
   .gadget-photo-control > .button { width: 100%; }
 }
+
+
+/* VMS-19: role-aware Guide navigation and gate gadget FAQs */
+.assistant-questions { margin-top: 14px; }
+.assistant-questions h3, .assistant-questions h4 { margin: 12px 0 7px; }
+.assistant-questions > p { color: #c0d2df; font-size: 12px; line-height: 1.5; }
+.assistant-module-links { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 12px; }
+.assistant-module-links button { border: 1px solid #42647b; border-radius: 9px; padding: 7px 9px; color: #e8f1fa; background: #172d43; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.assistant-module-links button:hover, .assistant-module-links button:focus-visible { border-color: #6bc6b6; background: #214653; outline-offset: 2px; }
+.assistant-questions details { margin: 7px 0; border: 1px solid #304c63; border-radius: 9px; padding: 8px 10px; background: #14263a; }
+.assistant-questions details details { margin-left: 8px; background: #102034; }
+.assistant-questions summary { color: #f1f6fb; font-size: 13px; font-weight: 700; cursor: pointer; }
+.assistant-questions details p { color: #c5d5e2; font-size: 12px; line-height: 1.5; }
+.assistant-questions details > button { border: 1px solid #42647b; border-radius: 7px; padding: 6px 9px; color: #e8f1fa; background: #1c3b4c; cursor: pointer; }
+.gate-gadget-capture { margin-top: 14px; padding: 12px; border: 1px solid var(--line, #d6e0e8); border-radius: 12px; }
+.gate-gadget-section { margin: 14px 0; }
+@media (max-width: 600px) {
+  .assistant-panel { max-height: min(78vh, 720px); }
+  .assistant-module-links { display: grid; grid-template-columns: 1fr; }
+  .assistant-module-links button { width: 100%; }
+}
