@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DeclaredGadgets, emptyEntry, entryPayload } from './EntryDetails';
+import { DeclaredGadgets, emptyEntry, entryPayload, EntryDetailsFields } from './EntryDetails';
 
 describe('declared visitor equipment', () => {
   it('numbers gadgets and labels the attached photo', () => {
@@ -21,5 +21,24 @@ describe('declared visitor equipment', () => {
       meeting: { category: 'AUDIT', subject: 'Site visit', agenda: 'Inspect the line', location: undefined },
       gadgets: [],
     });
+  });
+
+  it('preserves multiple gadget photos in the visit payload', () => {
+    const details = { ...emptyEntry(), gadgets: [
+      { name: 'Laptop', serialNumber: 'L-100', picture: 'data:image/jpeg;base64,bGFwdG9w' },
+      { name: 'Tablet', serialNumber: 'T-200', picture: 'data:image/jpeg;base64,dGFibGV0' },
+    ] };
+    expect(entryPayload(details, 'MEETING').gadgets).toEqual(details.gadgets);
+  });
+
+  it('renders add/remove controls and mobile camera photo input for multiple gadgets', () => {
+    const markup = renderToStaticMarkup(<EntryDetailsFields value={{
+      ...emptyEntry(), gadgets: [{ name: 'Laptop', serialNumber: 'L-100' }, { name: 'Tablet', serialNumber: 'T-200' }],
+    }} onChange={() => undefined} />);
+    expect(markup).toContain('Add gadget');
+    expect(markup).toContain('Remove gadget');
+    expect(markup).toContain('capture="environment"');
+    expect(markup).toContain('type="file"');
+    expect(markup).toContain('Gadget 2 name');
   });
 });
