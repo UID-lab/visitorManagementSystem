@@ -52,6 +52,10 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
             {count > 1 && <h4>{index === 0 ? field('fullName') : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}</h4>}
             <IdentityCapture id={`arrival-identity-${index}`} atGate value={item}
               onChange={patch => setCaptures(previous => ({ ...previous, [index]: { ...previous[index], ...patch } }))} />
+            <GadgetCaptureFields personIndex={index}
+              visitorLabel={index === 0 ? field('fullName') : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}
+              value={gadgetsByPerson[index] ?? []}
+              onChange={items => setGadgetsByPerson(previous => ({ ...previous, [index]: items }))} />
           </div>)}
         </section>
         {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
