@@ -57,12 +57,21 @@ export function BrandingSettings() {
     <Callout>Saved changes appear on Overview for every role. The logo and sign-in media update on open pages within a few seconds.</Callout>
     {error && <Callout tone="error">{error}</Callout>}
     <fieldset disabled={save.isPending} className="branding-grid">
-      <Panel title="Sign-in & Overview media" icon={<PictureOutlined />} className="branding-panel">
-        <img className="branding-preview" src={settings.hero || defaultHero} alt="Sign-in hero preview" style={{ objectPosition: settings.position }} />
-        <div className="button-group">
-          <ImageField id="branding-hero" label={settings.hero ? 'Replace image' : 'Upload new media'} photo onChange={file => void setImage('hero', file)} />
-          {settings.hero && <button type="button" className="button button--secondary" onClick={() => edit({ hero: null })}>Remove image</button>}
-        </div>
+      <Panel title="Sign-in & Overview Media" icon={<PictureOutlined />} className="branding-panel"
+        actions={<span className="status-pill"><i /> Active</span>}>
+        <figure className="branding-media-card">
+          <img className="branding-preview" src={settings.hero || defaultHero} alt="Sign-in hero preview" style={{ objectPosition: settings.position }} />
+          <figcaption>
+            <span>Current sign-in background · {settings.hero ? 'Organization image' : 'Flight Simulator Hangar'}</span>
+            <div className="button-group">
+              <button type="button" className="branding-text-action" onClick={() => window.open(settings.hero || defaultHero, '_blank', 'noopener,noreferrer')}>View full</button>
+              <ImageField id="branding-hero" label="Replace" photo onChange={file => void setImage('hero', file)} />
+              {settings.hero && <button type="button" className="branding-text-action" onClick={() => edit({ hero: null })}>Delete</button>}
+            </div>
+          </figcaption>
+        </figure>
+        <ImageField id="branding-hero-upload" label="Upload new media" photo onChange={file => void setImage('hero', file)} />
+        <small className="branding-help">Recommended: 1920 × 1080 px · Max 1 MB · JPG, PNG, WebP</small>
         <Field id="branding-position" label="Image position"><WorkspaceSelect id="branding-position" value={settings.position}
           options={['center', 'left', 'right'].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }))}
           onChange={position => edit({ position: position as Settings['position'] })} /></Field>
@@ -71,16 +80,17 @@ export function BrandingSettings() {
           <img className="branding-preview" src={settings.overview || defaultHero} alt="Overview banner preview" />
           <ImageField id="branding-overview" label="Upload Overview image (optional)" photo onChange={file => void setImage('overview', file)} />
         </>}
-        <Field id="branding-headline" label="Sign-in headline"><input id="branding-headline" value={settings.headline} required maxLength={60} onChange={e => edit({ headline: e.target.value })} /><small>{settings.headline.length} / 60 · Shown on the sign-in portal</small></Field>
+        <Field id="branding-headline" label="Sign-in headline"><input id="branding-headline" value={settings.headline} required maxLength={60} onChange={e => edit({ headline: e.target.value })} /><small>{settings.headline.length} / 60 · Headline shown on the public sign-in portal.</small></Field>
       </Panel>
       <Panel title="Corporate identity & announcements" icon={<PictureOutlined />} className="branding-panel">
-        <img className="branding-logo-preview" src={settings.logo || '/hatsoff-logo.svg'} alt="Organization logo preview" />
+        <div className="branding-logo-frame"><img className="branding-logo-preview" src={settings.logo || '/hatsoff-logo.svg'} alt="Organization logo preview" /></div>
         <div className="button-group">
           <ImageField id="branding-logo" label="Upload logo" onChange={file => void setImage('logo', file)} />
           {settings.logo && <button type="button" className="button button--secondary" onClick={() => edit({ logo: null })}>Remove logo</button>}
         </div>
-        <Field id="branding-announcement" label="Overview announcement"><textarea id="branding-announcement" value={settings.announcement} maxLength={200} rows={5}
-          onChange={e => edit({ announcement: e.target.value })} /><small>{settings.announcement.length} / 200</small></Field>
+        <small className="branding-help">SVG or PNG with transparent background · Max 1 MB</small>
+        <Field id="branding-announcement" label="Overview announcement"><textarea id="branding-announcement" value={settings.announcement} maxLength={200} rows={4}
+          onChange={e => edit({ announcement: e.target.value })} /><small className="branding-counter">{settings.announcement.length} / 200</small></Field>
         <div className="branding-accent-section">
           <h3>Portal Theme Accents</h3><p>Quick Brand Settings</p>
           <div className="form-grid">
