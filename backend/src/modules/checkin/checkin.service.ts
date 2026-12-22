@@ -87,7 +87,8 @@ export class CheckinService {
       vehicleNo: record.vehicleNo, noOfPersons: record.noOfPersons,
       companions: typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [],
       branchId: record.branch_id, starts: record.starts, ends: record.ends, approvalPolicy: record.approvalPolicy,
-      branchApproved: Number(record.branchApproved) === 1, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
+      branchApproved: Number(record.branchApproved) === 1, fields, history, meeting: record.meeting,
+      gadgets: typeof record.gadgets === 'string' ? JSON.parse(record.gadgets) : record.gadgets ?? [] };
   }
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
