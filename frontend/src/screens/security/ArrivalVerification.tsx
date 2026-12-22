@@ -55,7 +55,7 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
             <GadgetCaptureFields personIndex={index}
               visitorLabel={index === 0 ? field('fullName') : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}
               value={gadgetsByPerson[index] ?? []}
-              onChange={items => setGadgetsByPerson(previous => ({ ...previous, [index]: items }))} />
+              onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))} />
           </div>)}
         </section>
         {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
