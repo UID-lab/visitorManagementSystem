@@ -50,7 +50,7 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
         {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index}
           visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}
           value={gadgetsByPerson[index] ?? []}
-          onChange={items => setGadgetsByPerson(previous => ({ ...previous, [index]: items }))} />)}
+          onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))} />)}
       </section>
       <div className="comparison-grid" role="table" aria-label="Visitor details comparison">
         <div role="row" className="comparison-row comparison-head">
