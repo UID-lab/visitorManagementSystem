@@ -7,7 +7,7 @@ import { assertResourcePermission } from '../../common/guards/permissions.guard'
 import { DataSource } from 'typeorm';
 import { redisClient } from '../../common/redis.module';
 import { decodeIdentityImage } from '../visitors/identity-evidence';
-import type { IdentityEvidenceInput } from '../visitors/visit.dto';
+import type { GadgetInput, IdentityEvidenceInput } from '../visitors/visit.dto';
 import { recordVisitorPass } from '../queue/pass-email';
 import { signPass, verifyPass } from './pass-token';
 import { QueueProducer } from '../queue/queue.producer';
@@ -30,22 +30,22 @@ export interface CheckInResult {
 export class CheckinService {
   constructor(private ds: DataSource, private queue: QueueProducer) {}
 
-  async checkInByQr(qrToken: string, gateId: string, pin?: string, user?: AuthedUser): Promise<CheckInResult> {
+  async checkInByQr(qrToken: string, gateId: string, pin?: string, user?: AuthedUser, gadgets: GadgetInput[] = []): Promise<CheckInResult> {
     const parsed = verifyPass(qrToken);
     if (!parsed) throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR code is invalid or expired' });
     if (await redisClient.get(`qr:revoked:${parsed.visitId}`))
       throw new GoneException({ code: 'QR_REVOKED', message: 'This invite was cancelled' });
-    return this.performCheckIn(parsed.visitId, gateId, pin, user);
+    return this.performCheckIn(parsed.visitId, gateId, pin, user, undefined, gadgets);
   }
 
-  async captureArrival(qrToken: string, gateId: string, user: AuthedUser, evidence: IdentityEvidenceInput[]) {
+  async captureArrival(qrToken: string, gateId: string, user: AuthedUser, evidence: IdentityEvidenceInput[], gadgets: GadgetInput[] = []) {
     const pass = verifyPass(qrToken);
     if (!pass || await redisClient.get(`qr:revoked:${pass.visitId}`))
       throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
     return this.performCheckIn(pass.visitId, gateId, undefined, user, evidence.map(({ face, governmentId, gadgetPhoto }) => ({
       face: decodeIdentityImage(face), governmentId: decodeIdentityImage(governmentId),
       gadgetPhoto: gadgetPhoto ? decodeIdentityImage(gadgetPhoto) : undefined,
-    })));
+    })), gadgets);
   }
 
   async review(qrToken: string, user: AuthedUser) {
@@ -91,11 +91,12 @@ export class CheckinService {
   }
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
-    arrival?: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }[]): Promise<CheckInResult> {
+    arrival?: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }[], gadgets: GadgetInput[] = []): Promise<CheckInResult> {
     return this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons, v.visitor_type AS visitor_type,
                 JSON_LENGTH(COALESCE(v.group_companions, JSON_ARRAY())) AS group_companion_count,
+                v.declared_gadgets AS declared_gadgets,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
                 EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until,
@@ -145,6 +146,34 @@ export class CheckinService {
           comment='Entry verified by gate staff' WHERE visit_id=? AND status='PENDING'`, [user!.userId, visitId]);
         await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
           VALUES (UUID(),?,?,?,'PRE_REG_GATE_VERIFIED','VISIT',?)`, [v.tenant_id, v.branch_id, user!.userId, visitId]);
+      }
+
+      if (gadgets.length) {
+        const existing = typeof v.declared_gadgets === 'string'
+          ? JSON.parse(v.declared_gadgets) as GadgetInput[]
+          : (v.declared_gadgets ?? []) as GadgetInput[];
+        const allGadgets = [...existing, ...gadgets.map(gadget => ({
+          ...gadget,
+          personIndex: gadget.personIndex ?? 0,
+          name: gadget.name.trim(),
+          serialNumber: gadget.serialNumber.trim(),
+        }))];
+        const serials = new Set(allGadgets.map(gadget => gadget.serialNumber.toLowerCase()));
+        if (serials.size !== allGadgets.length) throw new UnprocessableEntityException('Gadget serial numbers must be unique');
+        for (const gadget of gadgets) {
+          if (gadget.personIndex !== undefined && gadget.personIndex >= Number(v.no_of_persons))
+            throw new UnprocessableEntityException('Gadget visitor index is outside this visit group');
+          if (!gadget.picture) continue;
+          const [format, encoded] = gadget.picture.split(',');
+          const bytes = Buffer.from(encoded ?? '', 'base64');
+          const valid = format === 'data:image/png;base64' ? bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+            : format === 'data:image/jpeg;base64' ? bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))
+            : format === 'data:image/webp;base64' && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+          if (!valid || bytes.length > 36_000) throw new UnprocessableEntityException('Invalid gadget image');
+        }
+        await em.query('UPDATE visits SET declared_gadgets=? WHERE id=?', [JSON.stringify(allGadgets), visitId]);
+        await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
+          VALUES (UUID(),?,?,?,'GADGETS_CAPTURED_AT_GATE','VISIT',?)`, [v.tenant_id, v.branch_id, user?.userId ?? null, visitId]);
       }
 
       const badgeNo = `${v.tenant_id.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
