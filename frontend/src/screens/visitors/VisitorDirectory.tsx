@@ -78,7 +78,7 @@ export function VisitorDirectory() {
             <th>Check-in / out</th><th>Equipment & pass</th><th>Entry clearance</th></tr></thead>
           <tbody>{result.rows.map(visit => <tr key={visit.id}>
             <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} showPlaceholder /></td>
-            <td><strong>{visit.visitor}</strong>{visit.source === 'WALK_IN' && <span className="registry-chip">Walk-in</span>}{visit.visitorType && <span className="registry-chip">{visit.visitorType}</span>}{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
+            <td><strong>{visit.visitor}</strong>{visit.source && <span className="registry-chip">{visit.source === 'WALK_IN' ? 'Walk-in' : 'Pre-registered'}</span>}{visit.visitorType && <span className="registry-chip">{visit.visitorType}</span>}{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
             <td>{visit.phone && <div className="directory-phone">{visit.nationality && <CountryFlag country={visit.nationality} />}<span>{visit.phone}</span></div>}
               {visit.nationality && <span className="registry-chip">{nationalityName(visit.nationality)}</span>}
               {!visit.nationality && !visit.phone && '—'}</td>
