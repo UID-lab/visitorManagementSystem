@@ -188,7 +188,7 @@ export class CheckinService {
   async rollCall(branchId: string, tenantId: string, division?: string) {
     const rows = await this.ds.query(
       `SELECT p.visit_id, p.visitor_name, p.host_name, p.badge_no, p.since,
-              v.visitor_division AS division, p.accounted_at IS NOT NULL AS accounted,
+              v.visitor_division AS division, v.source AS source, p.accounted_at IS NOT NULL AS accounted,
               v.no_of_persons AS persons, vi.company
        FROM presence p JOIN branches b ON b.id = p.branch_id JOIN visits v ON v.id=p.visit_id
        JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
@@ -203,7 +203,7 @@ export class CheckinService {
     return this.ds.query(
       `SELECT v.id AS visit_id, vi.full_name AS visitor_name, h.full_name AS host_name,
        v.badge_no, v.checked_in_at AS since, v.checked_out_at AS checkedOutAt, v.visitor_division AS division,
-       v.no_of_persons AS persons, vi.company
+       v.source AS source, v.no_of_persons AS persons, vi.company
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
        JOIN users h ON h.id=v.host_user_id AND h.tenant_id=v.tenant_id
        WHERE v.tenant_id=? AND v.branch_id=? AND v.status='CHECKED_OUT'
