@@ -1,5 +1,5 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
-import { IdcardOutlined, LaptopOutlined, PlusOutlined, DeleteOutlined, CameraOutlined } from '@ant-design/icons';
+import { useState, type Dispatch } from 'react';
+import { IdcardOutlined, LaptopOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
 export type Gadget = { name: string; serialNumber: string; picture?: string };
