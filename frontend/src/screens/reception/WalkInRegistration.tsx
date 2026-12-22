@@ -64,7 +64,7 @@ export function WalkInRegistration() {
   });
 
   if (registration.data) return (
-    <PassSummary title="Walk-in registered" instructions="Share this pass with the gate. Entry requires branch approval." pass={registration.data} visitor={form.getValues('fullName')} visitorType={form.getValues('visitorType')}>
+    <PassSummary title="Walk-in registered" instructions="Share this pass with the gate. Entry requires branch approval." pass={registration.data} visitor={form.getValues('fullName')} visitorType={form.getValues('visitorType')} facePhoto={photos[0]?.face}>
       <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); setEntry(emptyEntry()); booking.reset(); setPhotos({}); setIdentityError(false); }}>Register another visitor</button>
     </PassSummary>
   );
