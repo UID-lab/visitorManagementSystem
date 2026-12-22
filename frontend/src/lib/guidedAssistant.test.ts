@@ -51,3 +51,11 @@ it('includes the Overview and emergency roll-call guides only for authorized rol
   expect(guidesForRoles(['HOST']).map(guide => guide.id)).toContain('overview');
   expect(guidesForRoles(['HOST']).map(guide => guide.id)).not.toContain('emergency-rollcall');
 });
+
+
+it('lists required and optional fields when asked for a module form overview', () => {
+  const answer = answerGuideQuestion('What fields are on the pre-registration form?', ['HOST']);
+  expect('answer' in answer && answer.answer).toContain('Visitor full name (required)');
+  expect('answer' in answer && answer.answer).toContain('Company (optional)');
+  expect('answer' in answer && answer.answer).toContain('Meeting agenda (required)');
+});
