@@ -1026,3 +1026,23 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .pass-stage { width: 100% !important; margin: 0 !important; padding: 0 !important; }
   .visitor-pass { position: static !important; width: 90mm !important; max-width: 90mm !important; margin: 0 !important; transform: none !important; box-shadow: none !important; break-inside: avoid !important; }
 }
+
+
+/* VMS-19: reference-aligned Super Admin branding and visitor pass identity icon. */
+.branding-media-card { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: var(--canvas); }
+.branding-media-card .branding-preview { max-height: 245px; border-radius: 0; }
+.branding-media-card figcaption { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 9px 11px; color: var(--muted); font-size: 11px; }
+.branding-media-card figcaption .button-group { align-items: center; gap: 10px; }
+.branding-media-card .branding-upload { margin: 0; min-height: 28px; padding: 2px 4px; border: 0; font-size: 11px; font-weight: 800; }
+.branding-text-action { border: 0; padding: 3px; color: var(--ink); background: transparent; font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+.branding-text-action:hover { color: var(--teal); text-decoration: underline; }
+.branding-help { display: block; margin-top: -25px; color: var(--muted); font-size: 11px; }
+.branding-logo-frame { display: grid; place-items: center; min-height: 86px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); }
+.branding-logo-frame .branding-logo-preview { width: 100%; max-width: 270px; height: 62px; object-position: center; }
+.branding-counter { display: block; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.branding-panel .status-pill { margin-left: auto; }
+.pass-icon { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 12px; font-size: 23px; }
+@media (max-width: 730px) {
+  .branding-media-card figcaption { align-items: flex-start; flex-direction: column; }
+  .branding-media-card .button-group { flex-wrap: wrap; }
+}
