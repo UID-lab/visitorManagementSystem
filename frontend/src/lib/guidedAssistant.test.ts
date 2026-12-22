@@ -17,3 +17,26 @@ describe('role-aware local module assistant', () => {
     expect(guidesForRoles(rolesForAccess([], true))).toHaveLength(8);
   });
 });
+
+
+it('answers field-level questions from the form and validation index', () => {
+  const answer = answerGuideQuestion('How should I fill the visit start time?', ['HOST']);
+  expect('answer' in answer && answer.answer).toContain('24-hour HH:mm');
+  expect('answer' in answer && answer.answer).toContain('Required field');
+});
+
+it('keeps field context for short follow-up questions', () => {
+  const first = answerGuideQuestion('What is the visitor email field?', ['RECEPTION']);
+  expect('context' in first && first.context.fieldId).toBe('email');
+  if (!('context' in first)) throw new Error('Expected a guide context');
+  const followUp = answerGuideQuestion('Is it required?', ['RECEPTION'], first.context);
+  expect('answer' in followUp && followUp.answer).toContain('Required field');
+  expect('answer' in followUp && followUp.answer).toContain('valid visitor email');
+});
+
+it('documents the actual employee import default role and field constraints', () => {
+  const answer = answerGuideQuestion('What role is assigned in bulk employee import?', ['BRANCH_ADMIN']);
+  expect('answer' in answer && answer.answer).toContain('default role is Host');
+  const employeeId = answerGuideQuestion('What is the employee ID field limit?', ['BRANCH_ADMIN']);
+  expect('answer' in employeeId && employeeId.answer).toContain('maximum 32 characters');
+});
