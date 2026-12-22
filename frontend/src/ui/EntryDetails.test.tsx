@@ -25,10 +25,13 @@ describe('declared visitor equipment', () => {
 
   it('preserves multiple gadget photos in the visit payload', () => {
     const details = { ...emptyEntry(), gadgets: [
+      { clientId: 101, name: 'Laptop', serialNumber: 'L-100', picture: 'data:image/jpeg;base64,bGFwdG9w' },
+      { clientId: 102, name: 'Tablet', serialNumber: 'T-200', picture: 'data:image/jpeg;base64,dGFibGV0' },
+    ] };
+    expect(entryPayload(details, 'MEETING').gadgets).toEqual([
       { name: 'Laptop', serialNumber: 'L-100', picture: 'data:image/jpeg;base64,bGFwdG9w' },
       { name: 'Tablet', serialNumber: 'T-200', picture: 'data:image/jpeg;base64,dGFibGV0' },
-    ] };
-    expect(entryPayload(details, 'MEETING').gadgets).toEqual(details.gadgets);
+    ]);
   });
 
   it('renders add/remove controls and mobile camera photo input for multiple gadgets', () => {
