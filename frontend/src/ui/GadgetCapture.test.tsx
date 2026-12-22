@@ -6,7 +6,8 @@ describe('optional gate gadget capture', () => {
   it('allows staff to skip gadget capture', () => {
     const markup = renderToStaticMarkup(<GadgetCaptureFields personIndex={0} visitorLabel="A Visitor" value={[]} onChange={() => undefined} />);
     expect(markup).toContain('Optional');
-    expect(markup).toContain('up to 6 for this visitor');
+    expect(markup).toContain('Optional · up to 6');
+    expect(markup).toContain('Gadgets for A Visitor');
     expect(markup).toContain('No gadgets added');
     expect(markup).toContain('Add gadget');
   });
