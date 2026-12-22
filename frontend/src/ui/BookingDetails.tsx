@@ -6,8 +6,9 @@ import { ConfigProvider, Modal } from 'antd';
 import { DeclaredGadgets, type EntryDetails } from './EntryDetails';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from './VisitorPhoneFields';
 import { Field, Panel } from './components';
+import { visitorTypes, WorkspaceSelect } from './Controls';
 
-export type Companion = { fullName: string; email?: string; phone?: string; nationality?: string };
+export type Companion = { fullName: string; email?: string; phone?: string; nationality?: string; visitorType: string };
 export type Booking = { vehicleNo?: string; companions?: Companion[]; noOfPersons?: number };
 
 type Draft = { vehicleNo: string; companions: (Companion & { id: number })[] };
@@ -15,7 +16,7 @@ type Draft = { vehicleNo: string; companions: (Companion & { id: number })[] };
 export function useBooking() {
   const nextId = useRef(0);
   const [draft, setDraft] = useState<Draft>({ vehicleNo: '', companions: [] });
-  const add = (): Companion & { id: number } => ({ fullName: '', email: '', phone: '', nationality: 'IN', id: ++nextId.current });
+  const add = (): Companion & { id: number } => ({ fullName: '', email: '', phone: '', nationality: 'IN', visitorType: 'General', id: ++nextId.current });
   return {
     draft,
     setVehicle: (vehicleNo: string) => setDraft(previous => ({ ...previous, vehicleNo })),
@@ -32,8 +33,8 @@ export function useBooking() {
     reset: () => setDraft({ vehicleNo: '', companions: [] }),
     payload: (): Booking => ({
       vehicleNo: draft.vehicleNo.trim().toUpperCase() || undefined,
-      companions: draft.companions.map(({ fullName, email, phone, nationality }) => ({
-        fullName: fullName.trim(), email: email?.trim(), phone: toVisitorPhone(phone ?? '', nationality ?? 'IN'), nationality: nationality || undefined,
+      companions: draft.companions.map(({ fullName, email, phone, nationality, visitorType }) => ({
+        fullName: fullName.trim(), email: email?.trim(), phone: toVisitorPhone(phone ?? '', nationality ?? 'IN'), nationality: nationality || undefined, visitorType,
       })),
     }),
   };
@@ -82,6 +83,9 @@ export function BookingPanel({ booking, children, companionDetails, lead, shared
           <input id={`companion-name-${person.id}`} required minLength={2} maxLength={120} pattern={/.*\S.*\S.*/.source} value={person.fullName}
             placeholder="Visitor full name" onChange={event => booking.update(person.id, { fullName: event.target.value })} />
         </Field>
+        <Field id={`companion-type-${person.id}`} label="Visitor Type">
+          <WorkspaceSelect id={`companion-type-${person.id}`} value={person.visitorType} onChange={visitorType => booking.update(person.id, { visitorType })} options={visitorTypes} />
+        </Field>
         <VisitorPhoneFields id={`companion-phone-${person.id}`} nationality={person.nationality ?? 'IN'}
           phone={person.phone ?? ''} optional
           setNationality={value => booking.update(person.id, { nationality: value })}
@@ -109,7 +113,7 @@ export function BookingSummary({ vehicleNo, companions, noOfPersons }: Booking) 
     {Number(noOfPersons ?? (companions?.length ?? 0) + 1) > 1 &&
       <p><strong>Visitors</strong> <span>{noOfPersons ?? (companions?.length ?? 0) + 1} including the lead</span></p>}
     {Boolean(companions?.length) && <ol start={2}>{companions?.map((person, index) => <li key={index}>
-      {person.fullName}{person.nationality && <span> · {nationalityName(person.nationality)}</span>}{person.phone && <span> · {person.phone}</span>}{person.email && <span> · {person.email}</span>}
+      {person.fullName} · {person.visitorType}{person.nationality && <span> · {nationalityName(person.nationality)}</span>}{person.phone && <span> · {person.phone}</span>}{person.email && <span> · {person.email}</span>}
     </li>)}</ol>}
   </section>;
 }
