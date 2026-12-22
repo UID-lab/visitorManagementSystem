@@ -2,10 +2,13 @@ import { DirectoryService } from './directory.service';
 
 describe('visitor directory gadget mapping', () => {
   it('returns uploaded gadget pictures with the visit record', async () => {
-    const gadgets = [{ name: 'Laptop', serialNumber: 'LT-01', picture: 'data:image/jpeg;base64,ZmFrZQ==' }];
+    const gadgets = [
+      { name: 'Laptop', serialNumber: 'LT-01', picture: 'data:image/jpeg;base64,ZmFrZQ==' },
+      { name: 'Tablet', serialNumber: 'TB-02', picture: 'data:image/jpeg;base64,dGFibGV0' },
+    ];
     const query = jest.fn()
       .mockResolvedValueOnce([{ total: 1, inside: 0, approved: 1, invited: 0 }])
-      .mockResolvedValueOnce([{ id: 'visit-1', evidenceCount: 0, gadgetCount: 1, gadgetNames: '["Laptop"]', gadgets: JSON.stringify(gadgets) }]);
+      .mockResolvedValueOnce([{ id: 'visit-1', evidenceCount: 0, gadgetCount: 2, gadgetNames: '["Laptop","Tablet"]', gadgets: JSON.stringify(gadgets) }]);
     const service = new DirectoryService({ query } as any, {} as any);
     const result = await service.list({ tenantId: 'tenant-1', userId: 'admin-1', roles: [{ roleCode: 'SUPER_ADMIN', branchId: null }] } as any, 'branch-1');
     expect(result.rows[0].gadgets).toEqual(gadgets);
