@@ -18,6 +18,7 @@
 
 ## Recent pull-request bug audit
 
+- [PR #14 — Pre-registered arrival verification and active passes](PR-14-preregistered-arrival-and-active-pass.md)
 - [PR #21 — Health and startup checks](PR-21-health-startup.md)
 - [PR #22 — Reports, email delivery, employee IDs and approval history](PR-22-reports-email-employee-ids.md)
 - [PR #23 — Pre-registration, credential exposure and employee onboarding](PR-23-preregistration-and-employee-onboarding.md)
