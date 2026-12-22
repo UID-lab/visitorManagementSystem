@@ -5,11 +5,16 @@ export interface LocalRecognition {
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   onstart: (() => void) | null;
+  processLocally?: boolean;
   start(): void; stop(): void; abort(): void;
 }
 export type RecognitionConstructor = new () => LocalRecognition;
 export function recognitionConstructor(scope: { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor }): RecognitionConstructor | undefined {
   return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
+}
+export function enableOnDeviceRecognition(recognition: LocalRecognition): boolean {
+  if (!('processLocally' in recognition)) return false;
+  try { recognition.processLocally = true; return recognition.processLocally === true; } catch { return false; }
 }
 export function recognitionErrorMessage(error?: string): string {
   switch (error) {
@@ -17,7 +22,8 @@ export function recognitionErrorMessage(error?: string): string {
     case 'service-not-allowed': return 'Microphone permission or speech service access was denied. Allow microphone access in browser site settings, then try again.';
     case 'audio-capture': return 'No microphone was detected. Connect or enable a microphone, then try again.';
     case 'no-speech': return 'No speech was detected. Move closer to the microphone and try again.';
-    case 'network': return 'The browser speech recognition service is unavailable. Check connectivity or use the text assistant.';
+    case 'network': return 'The on-device speech recognition service is unavailable. Check the browser language pack or use the text assistant.';
+    case 'language-not-supported': return 'The on-device English language pack is unavailable in this browser. Install its speech pack or use the text assistant.';
     case 'aborted': return 'Voice listening was stopped.';
     default: return 'Voice recognition encountered an error. Check microphone access or use the text assistant.';
   }
