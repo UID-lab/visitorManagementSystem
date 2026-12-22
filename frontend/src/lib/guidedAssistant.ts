@@ -64,7 +64,7 @@ export const moduleGuides: ModuleGuide[] = [
     steps: ['Choose the gate branch.','Start the QR camera and scan the visitor pass to review the decoded visit.','For pre-registered arrivals, capture a face photo and Government ID for every visitor.','Optionally add a declared gadget photo.','Generate the active pass and allow entry after validation.'],
     fields: [
       field('branch','Gate branch',['branch','gate branch'],true,'Choose the branch associated with the active gate. A pass for another branch must be reviewed at its own branch.'),
-      field('qrToken','QR token',['qr','qr token','pass token','scan'],true,'Scan the visitor QR code or paste its token, then review the visitor record before check-in.'),
+      field('qrToken','QR token',['qr','qr token','pass token','scan'],true,'Use the camera to scan the visitor QR code, then review the visitor record before check-in.'),
       field('face','Face photo',['face','face photo','visitor photo'],true,'Capture a clear face photo for each person on a pre-registered visit.'),
       field('governmentId','Government ID',['government id','id document'],true,'Capture a readable Government ID for each person on a pre-registered visit.'),
       field('gadgetPhoto','Gadget photo',['gadget photo','equipment photo','laptop photo'],false,'Use Add Gadget Photo to optionally capture the declared laptop, tablet or equipment.')
