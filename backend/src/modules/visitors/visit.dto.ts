@@ -38,7 +38,7 @@ export class IdentityEvidenceInput {
 
 export class CompanionInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
-  @IsIn(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General']) visitorType!: string;
+  @Transform(({ value }) => value ?? 'General') @IsIn(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General']) visitorType = 'General';
   @IsOptional() @Transform(trim) @Matches(e164) phone?: string;
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
   @Transform(trim) @IsEmail() @MaxLength(255) email!: string;
