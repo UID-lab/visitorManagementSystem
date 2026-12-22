@@ -3,7 +3,7 @@ import { DictationFlow, LocalDictation, type DictationTarget } from './LocalDict
 import { useRef, useState, type ReactNode } from 'react';
 import { CheckCircleOutlined, DeleteOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { ConfigProvider, Modal } from 'antd';
-import { DeclaredGadgets, type EntryDetails } from './EntryDetails';
+import type { EntryDetails } from './EntryDetails';
 import { nationalityName, toVisitorPhone, VisitorPhoneFields } from './VisitorPhoneFields';
 import { Field, Panel } from './components';
 import { visitorTypes, WorkspaceSelect } from './Controls';
@@ -133,7 +133,6 @@ export function ReviewBooking({ summary, booking, entry, onClose, onConfirm, pen
         {summary.filter(([, value]) => Boolean(value?.trim())).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
       <BookingSummary {...booking} />
-      <DeclaredGadgets gadgets={entry.gadgets} />
     </div>
   </Modal></ConfigProvider>;
 }
