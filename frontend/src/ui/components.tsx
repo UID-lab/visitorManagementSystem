@@ -4,7 +4,7 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
   InfoCircleOutlined,
-  LoadingOutlined, IdcardOutlined, PrinterOutlined,
+  LoadingOutlined, PrinterOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -120,8 +120,7 @@ export function PassSummary({ title, instructions, pass, visitor, visitorType, f
       <div className="pass-stage">
         <RegistrationConfetti />
         <article className="visitor-pass" aria-label="Visitor pass">
-          <header><span className="pass-icon" aria-hidden="true"><IdcardOutlined /></span>
-            <h2>Visitor pass</h2>
+          <header><h2>Visitor pass</h2>
             <span className={pending ? 'pass-state pass-state--pending' : 'pass-state'}>{pending ? 'Pending approval' : 'Approved'}</span>
           </header>
           <div className="pass-identity">
