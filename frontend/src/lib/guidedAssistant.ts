@@ -144,7 +144,7 @@ export function rolesForAccess(permissions: string[], isSuperAdmin: boolean): Gu
 export function guidesForRoles(roles: GuideRole[]): ModuleGuide[] {
   return moduleGuides.filter(guide => guide.roles.some(role => roles.includes(role)));
 }
-const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\\s-]/g, ' ').replace(/\\s+/g, ' ').trim();
+const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
 export function answerGuideQuestion(question: string, roles: GuideRole[], previous?: GuideContext): { guide: ModuleGuide; answer: string; context: GuideContext } | { unavailable: true; message: string } {
   const query = normalize(question);
   const accessible = guidesForRoles(roles);
