@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { IdcardOutlined, LaptopOutlined, PlusOutlined, DeleteOutlined, CameraOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
@@ -62,21 +62,20 @@ async function compressGadgetPhoto(file: File): Promise<string> {
 
 export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly = false, employeeIdLabel = 'Host employee ID' }: {
   value: EntryDetails;
-  onChange: (value: EntryDetails) => void;
+  onChange: Dispatch<SetStateAction<EntryDetails>>;
   onBusy?: (busy: boolean) => void;
   employeeIdReadOnly?: boolean;
   employeeIdLabel?: string;
 }) {
   const [photoError, setPhotoError] = useState('');
   const set = (key: 'hostEmployeeId' | 'subject' | 'agenda' | 'location', text: string) =>
-    onChange({ ...value, [key]: text });
+    onChange(previous => ({ ...previous, [key]: text }));
   const updateGadget = (index: number, patch: Partial<Gadget>) =>
-    onChange({ ...value, gadgets: value.gadgets.map((gadget, itemIndex) => itemIndex === index ? { ...gadget, ...patch } : gadget) });
-  const addGadget = () => {
-    if (value.gadgets.length < 6) onChange({ ...value, gadgets: [...value.gadgets, { name: '', serialNumber: '' }] });
-  };
+    onChange(previous => ({ ...previous, gadgets: previous.gadgets.map((gadget, itemIndex) => itemIndex === index ? { ...gadget, ...patch } : gadget) }));
+  const addGadget = () => onChange(previous => previous.gadgets.length >= 6 ? previous :
+    ({ ...previous, gadgets: [...previous.gadgets, { name: '', serialNumber: '' }] }));
   const removeGadget = (index: number) =>
-    onChange({ ...value, gadgets: value.gadgets.filter((_, itemIndex) => itemIndex !== index) });
+    onChange(previous => ({ ...previous, gadgets: previous.gadgets.filter((_, itemIndex) => itemIndex !== index) }));
   const capturePhoto = async (index: number, file?: File) => {
     if (!file) return;
     setPhotoError('');
