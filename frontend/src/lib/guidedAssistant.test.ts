@@ -36,7 +36,7 @@ it('keeps field context for short follow-up questions', () => {
 
 it('documents the actual employee import default role and field constraints', () => {
   const answer = answerGuideQuestion('What role is assigned in bulk employee import?', ['BRANCH_ADMIN']);
-  expect('answer' in answer && answer.answer).toContain('default role is Host');
+  expect('answer' in answer && answer.answer).toContain('Host role by default');
   const employeeId = answerGuideQuestion('What is the employee ID field limit?', ['BRANCH_ADMIN']);
   expect('answer' in employeeId && employeeId.answer).toContain('maximum 32 characters');
 });
