@@ -71,7 +71,7 @@ export function BrandingSettings() {
           <img className="branding-preview" src={settings.overview || defaultHero} alt="Overview banner preview" />
           <ImageField id="branding-overview" label="Upload Overview image (optional)" photo onChange={file => void setImage('overview', file)} />
         </>}
-        <Field id="branding-headline" label="Sign-in headline"><input id="branding-headline" value={settings.headline} required maxLength={60} onChange={e => edit({ headline: e.target.value })} /></Field>
+        <Field id="branding-headline" label="Sign-in headline"><input id="branding-headline" value={settings.headline} required maxLength={60} onChange={e => edit({ headline: e.target.value })} /><small>{settings.headline.length} / 60 · Shown on the sign-in portal</small></Field>
       </Panel>
       <Panel title="Corporate identity & announcements" icon={<PictureOutlined />} className="branding-panel">
         <img className="branding-logo-preview" src={settings.logo || '/hatsoff-logo.svg'} alt="Organization logo preview" />
@@ -80,7 +80,7 @@ export function BrandingSettings() {
           {settings.logo && <button type="button" className="button button--secondary" onClick={() => edit({ logo: null })}>Remove logo</button>}
         </div>
         <Field id="branding-announcement" label="Overview announcement"><textarea id="branding-announcement" value={settings.announcement} maxLength={200} rows={5}
-          onChange={e => edit({ announcement: e.target.value })} /></Field>
+          onChange={e => edit({ announcement: e.target.value })} /><small>{settings.announcement.length} / 200</small></Field>
         <div className="branding-accent-section">
           <h3>Portal Theme Accents</h3><p>Quick Brand Settings</p>
           <div className="form-grid">
