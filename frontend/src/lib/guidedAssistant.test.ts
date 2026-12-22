@@ -11,7 +11,7 @@ describe('role-aware local module assistant', () => {
   });
   it('answers from local indexed guide content', () => {
     const answer = answerGuideQuestion('How do I scan a visitor QR at the gate?', ['SECURITY']);
-    expect('answer' in answer && answer.answer).toContain('Scan or enter');
+    expect('answer' in answer && answer.answer).toContain('Scan the visitor QR code');
   });
   it('gives Super Admin the full module index', () => {
     expect(guidesForRoles(rolesForAccess([], true))).toHaveLength(11);
