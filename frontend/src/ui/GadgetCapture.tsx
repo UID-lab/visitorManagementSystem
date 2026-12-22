@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { CameraOutlined, DeleteOutlined, LaptopOutlined, PlusOutlined } from '@ant-design/icons';
 import type { Gadget } from './EntryDetails';
 
@@ -37,7 +37,7 @@ async function compressPhoto(file: File): Promise<string> {
 
 export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel }: {
   value: Gadget[];
-  onChange: (gadgets: Gadget[]) => void;
+  onChange: Dispatch<SetStateAction<Gadget[]>>;
   personIndex: number;
   visitorLabel: string;
 }) {
@@ -46,12 +46,12 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
   const nextId = useRef(0);
   const add = () => {
     if (value.length >= 6) return;
-    onChange([...value, { clientId: ++nextId.current, personIndex, name: '', serialNumber: '' }]);
+    onChange(previous => [...previous, { clientId: ++nextId.current, personIndex, name: '', serialNumber: '' }]);
   };
   const patch = (id: number, changes: Partial<Gadget>) =>
-    onChange(value.map((gadget, index) => (gadget.clientId ?? index + 1) === id ? { ...gadget, ...changes } : gadget));
+    onChange(previous => previous.map((gadget, index) => (gadget.clientId ?? index + 1) === id ? { ...gadget, ...changes } : gadget));
   const remove = (id: number) =>
-    onChange(value.filter((gadget, index) => (gadget.clientId ?? index + 1) !== id));
+    onChange(previous => previous.filter((gadget, index) => (gadget.clientId ?? index + 1) !== id));
   const photo = async (id: number, file?: File) => {
     if (!file) return;
     setError('');
