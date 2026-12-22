@@ -163,9 +163,18 @@ describe('Visitor lifecycle (e2e)', () => {
       .post('/v1/checkin/qr')
       .set('Authorization', `Bearer ${guard}`)
       .set('Idempotency-Key', checkinKey)
-      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' })
+      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main', gadgets: [
+        { personIndex: 0, name: 'Gate Laptop', serialNumber: 'GATE-LAPTOP-01', picture: sampleImage },
+        { personIndex: 1, name: 'Gate Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage },
+      ] })
       .expect(200);
     expect(res.body.status).toBe('CHECKED_IN');
+    const directoryAfterGateCapture = await request(app.getHttpServer()).get('/v1/visits/directory')
+      .query({ branchId: 'branch-blr', search: visitorName }).set('Authorization', 'Bearer '+guard).expect(200);
+    expect(directoryAfterGateCapture.body.rows[0].gadgets).toEqual([
+      expect.objectContaining({ personIndex: 0, name: 'Gate Laptop', serialNumber: 'GATE-LAPTOP-01', picture: sampleImage }),
+      expect.objectContaining({ personIndex: 1, name: 'Gate Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage }),
+    ]);
     expect(res.body.badgeHtml).toContain('<div class="category">Auditor</div>');
     expect(res.body.badgeNo).toMatch(/-/);
 
