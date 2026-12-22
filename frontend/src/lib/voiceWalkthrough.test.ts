@@ -30,7 +30,7 @@ describe('microphone capture and recognition fallback', () => {
   });
   it('reports denied and unsupported microphone capture without throwing', async () => {
     await expect(requestMicrophonePermission({ getUserMedia: async () => { throw new Error('denied'); } })).resolves.toBe('denied');
-    await expect(requestMicrophonePermission(undefined)).resolves.toBe('unsupported');
+    await expect(requestMicrophonePermission({} as never)).resolves.toBe('unsupported');
   });
   it('provides specific messages for common recognition failures', () => {
     expect(recognitionErrorMessage('not-allowed')).toContain('permission');
