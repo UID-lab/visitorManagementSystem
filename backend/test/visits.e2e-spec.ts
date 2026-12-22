@@ -287,7 +287,7 @@ describe('Visitor lifecycle (e2e)', () => {
       branchId:'branch-blr', hostUserId:'user-host-ravi', hostEmployeeId:'EMP-0005',
       source:'PRE_REG', approvalPolicy:'HOST_THEN_APPROVER', meeting, visitor,
       scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
-      gadgets:[{name:'Laptop',serialNumber:'SER-01'}],
+      gadgets:[{name:'Laptop',serialNumber:'SER-01',picture:'data:image/jpeg;base64,/9j/2Q=='},{name:'Tablet',serialNumber:'SER-02',picture:'data:image/jpeg;base64,/9j/2Q=='}],
       vehicleNo: 'KA-02-BB-1234', companions: [{ fullName: 'Test Companion', email: 'test-companion@example.test' }],
     };
     const routes = request(app.getHttpServer());
@@ -307,7 +307,10 @@ describe('Visitor lifecycle (e2e)', () => {
     const directory = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
       .set('Authorization', auth(guard)).expect(200);
     expect(directory.body.rows.find((row: { id: string }) => row.id === pass.visit.id))
-      .toMatchObject({ gadgetCount: 1, gadgetNames: ['Laptop'] });
+      .toMatchObject({ gadgetCount: 2, gadgetNames: ['Laptop', 'Tablet'], gadgets: [
+        { name: 'Laptop', serialNumber: 'SER-01', picture: 'data:image/jpeg;base64,/9j/2Q==' },
+        { name: 'Tablet', serialNumber: 'SER-02', picture: 'data:image/jpeg;base64,/9j/2Q==' },
+      ] });
     const scan = () => routes.post('/v1/checkin/qr').set('Authorization',auth(guard)).send({qrToken:pass.qrToken,gateId:'gate-blr-main'});
     await scan().expect(403);
     const pending = (token: string) => routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization',auth(token)).expect(200);
