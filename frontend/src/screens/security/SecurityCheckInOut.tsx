@@ -182,7 +182,7 @@ export function SecurityCheckInOut() {
         setSelectedBranch(id); setReviewed(null); setResult(null); setError(''); reminder.reset();
       }} /></div>
       <div className="gate-layout">
-        <Panel title="Visitor check-in" subtitle="Scan a visitor’s pass or enter its QR token." icon={<QrcodeOutlined />}>
+        <Panel title="Visitor check-in" subtitle="Start the camera and scan the visitor’s QR pass." icon={<QrcodeOutlined />}>
           <div className="scanner-frame" data-camera={camera}>
             <div id="scanner" />
             {camera !== 'active' && (
