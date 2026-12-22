@@ -960,8 +960,9 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .visitor-gadget-photos figcaption { margin-top: 5px; font-size: 12px; overflow-wrap: anywhere; }
 .workspace-assistant { position: fixed; z-index: 1200; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); }
 .assistant-launcher { display: flex; align-items: center; gap: 7px; border: 1px solid #3b9c91; border-radius: 999px; padding: 8px 13px; color: #e9fffa; background: #0c2938; box-shadow: 0 8px 24px #07172555; font: inherit; font-weight: 800; cursor: pointer; }
-.assistant-launcher svg { width: 31px; height: 31px; }
-.assistant-rotor { transform-origin: 36px 18px; animation: assistant-rotor-spin .7s linear infinite; }
+.assistant-launcher svg { width: 39px; height: 31px; }
+.assistant-helicopter-icon { overflow: visible; }
+.assistant-rotor { transform-origin: 45px 13px; animation: assistant-rotor-spin .7s linear infinite; }
 @keyframes assistant-rotor-spin { to { transform: rotate(360deg); } }
 .assistant-panel { width: min(390px, calc(100vw - 28px)); max-height: min(70vh, 620px); overflow: auto; margin-bottom: 10px; padding: 15px; border: 1px solid #31516a; border-radius: 15px; color: #e8f1fa; background: #101f32; box-shadow: 0 18px 55px #06132288; }
 .assistant-panel > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
