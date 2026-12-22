@@ -1,4 +1,4 @@
-import { useState, type Dispatch } from 'react';
+import { useRef, useState, type Dispatch } from 'react';
 import { IdcardOutlined, LaptopOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
@@ -68,6 +68,7 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
   employeeIdLabel?: string;
 }) {
   const [photoError, setPhotoError] = useState('');
+  const pendingPhotos = useRef(0);
   const set = (key: 'hostEmployeeId' | 'subject' | 'agenda' | 'location', text: string) =>
     onChange(previous => ({ ...previous, [key]: text }));
   const updateGadget = (index: number, patch: Partial<Gadget>) =>
@@ -79,6 +80,7 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
   const capturePhoto = async (index: number, file?: File) => {
     if (!file) return;
     setPhotoError('');
+    pendingPhotos.current += 1;
     onBusy?.(true);
     try {
       const picture = await compressGadgetPhoto(file);
@@ -86,7 +88,8 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
     } catch (error) {
       setPhotoError(error instanceof Error ? error.message : 'Could not process this gadget photo.');
     } finally {
-      onBusy?.(false);
+      pendingPhotos.current = Math.max(0, pendingPhotos.current - 1);
+      onBusy?.(pendingPhotos.current > 0);
     }
   };
 
