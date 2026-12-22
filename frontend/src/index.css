@@ -1046,3 +1046,21 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .branding-media-card figcaption { align-items: flex-start; flex-direction: column; }
   .branding-media-card .button-group { flex-wrap: wrap; }
 }
+
+
+/* VMS-19: responsive declared-gadget editor and captured image preview. */
+.gadget-editor-list { margin: 12px 0 0; }
+.gadget-editor-list .gadget-row { min-width: 0; }
+.gadget-editor-list .gadget-row > .form-grid { margin: 0; }
+.gadget-editor-list .gadget-row .field { min-width: 0; }
+.gadget-editor-list .gadget-row input[type="file"] { width: 100%; min-height: 42px; font-size: 12px; }
+.gadget-photo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.gadget-photo-control .field { flex: 1 1 220px; }
+.gadget-photo-control > img { width: 88px; height: 72px; flex: 0 0 88px; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
+.gadget-editor-list .booking-person-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.gadget-editor-list .booking-person-heading h3 { margin: 0; }
+@media (max-width: 560px) {
+  .gadget-photo-control { align-items: stretch; }
+  .gadget-photo-control .field { flex-basis: 100%; }
+  .gadget-photo-control > .button { width: 100%; }
+}
