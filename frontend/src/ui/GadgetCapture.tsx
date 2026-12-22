@@ -45,8 +45,8 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
   const [busyId, setBusyId] = useState<number>();
   const nextId = useRef(0);
   const add = () => {
-    if (value.length >= 6) return;
-    onChange(previous => [...previous, { clientId: ++nextId.current, personIndex, name: '', serialNumber: '' }]);
+    onChange(previous => previous.length >= 6 ? previous
+      : [...previous, { clientId: ++nextId.current, personIndex, name: '', serialNumber: '' }]);
   };
   const patch = (id: number, changes: Partial<Gadget>) =>
     onChange(previous => previous.map((gadget, index) => (gadget.clientId ?? index + 1) === id ? { ...gadget, ...changes } : gadget));
