@@ -150,7 +150,15 @@ export function answerGuideQuestion(question: string, roles: GuideRole[], previo
   const accessible = guidesForRoles(roles);
   const guideScore = (guide: ModuleGuide) => guide.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? Math.max(2, keyword.split(' ').length) : 0), 0) + (query.includes(normalize(guide.title)) ? 5 : 0);
   const ranked = accessible.map(guide => ({ guide, score: guideScore(guide) })).sort((a, b) => b.score - a.score);
-  const guide = ranked[0]?.score ? ranked[0].guide : accessible.find(item => item.id === previous?.guideId);
+  let guide = ranked[0]?.score ? ranked[0].guide : accessible.find(item => item.id === previous?.guideId);
+  if (!guide) {
+    const fieldMatches = accessible.flatMap(candidate => candidate.fields.map(item => ({
+      guide: candidate,
+      score: item.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? Math.max(2, keyword.split(' ').length) : 0), 0) +
+        (query.includes(normalize(item.label)) ? 4 : 0),
+    }))).sort((a, b) => b.score - a.score);
+    if (fieldMatches[0]?.score) guide = fieldMatches[0].guide;
+  }
   if (!guide) {
     const restricted = moduleGuides.find(item => guideScore(item) > 0);
     return restricted
