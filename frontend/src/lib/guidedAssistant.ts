@@ -7,7 +7,7 @@ const field = (id: string, label: string, keywords: string[], required: boolean,
 export const rolePermissions: Record<GuideRole, string[]> = {
   HOST: ['visit.pre_register', 'visitor.directory'], SECURITY: ['checkin.execute', 'presence.read'],
   RECEPTION: ['visit.walk_in', 'visitor.directory'], APPROVER: ['visit.approve'],
-  BRANCH_ADMIN: ['employee.manage', 'report.read', 'visitor.directory', 'visit.approve'], SUPER_ADMIN: ['*'],
+  BRANCH_ADMIN: ['employee.manage', 'report.read', 'visitor.directory', 'visit.approve', 'presence.read'], SUPER_ADMIN: ['*'],
 };
 export const moduleGuides: ModuleGuide[] = [
   { id: 'pre-registration', title: 'Pre-registration', route: '/host/pre-register', keywords: ['pre register','preregister','invite','schedule','visitor type','group roster','gadgets'], roles: ['HOST','BRANCH_ADMIN','SUPER_ADMIN'],
@@ -26,7 +26,7 @@ export const moduleGuides: ModuleGuide[] = [
       field('from','From / start time',['from','start time','start'],true,'Enter a 24-hour HH:mm start time; it must not be in the past.'),
       field('to','To / end time',['to','end time','end'],true,'Enter a 24-hour HH:mm end time later than the start time.'),
       field('hostUserId','Host',['host','host user'],false,'Select the employee who will host the visitor when host selection is available. Super Admin pre-registration uses its configured bypass.'),
-      field('approvalPolicy','Approval policy',['approval policy','approval workflow'],true,'Choose who must approve the visit. Super Admin pre-registration is pre-approved and does not show this workflow.',['AUTO','HOST_ONLY','HOST_THEN_APPROVER','APPROVER_ONLY']),
+      field('approvalPolicy','Approval policy',['approval policy','approval workflow'],true,'Choose who must approve the visit. Super Admin pre-registration is pre-approved and does not show this workflow.',['HOST_ONLY','HOST_THEN_APPROVER','APPROVER_ONLY']),
       field('assignedApproverId','Allocated approver',['approver','allocated approver'],false,'Optionally select an approver available for the selected branch.'),
       field('meetingRoomId','Meeting room',['meeting room','room'],false,'Meeting room selection is currently unavailable in this form.'),
       field('recurring','Recurrence',['recurrence','recurring','repeat'],false,'Optionally describe a recurrence pattern, for example Mon, Wed 10:00.'),
