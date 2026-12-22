@@ -120,11 +120,11 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
             <div className="form-grid">
               <Field id={`entry-gadget-name-${index}`} label={`Gadget ${index + 1} name`}>
                 <input id={`entry-gadget-name-${index}`} required minLength={1} maxLength={120} value={gadget.name}
-                  placeholder="e.g. Laptop" onChange={event => updateGadget(index, { name: event.target.value })} />
+                  placeholder="e.g. Laptop" onChange={event => updateGadget(gadget.clientId ?? index + 1, { name: event.target.value })} />
               </Field>
               <Field id={`entry-gadget-serial-${index}`} label="Serial number">
                 <input id={`entry-gadget-serial-${index}`} required minLength={1} maxLength={80} value={gadget.serialNumber}
-                  placeholder="Device serial number" onChange={event => updateGadget(index, { serialNumber: event.target.value })} />
+                  placeholder="Device serial number" onChange={event => updateGadget(gadget.clientId ?? index + 1, { serialNumber: event.target.value })} />
               </Field>
             </div>
             <div className="gadget-photo-control">
