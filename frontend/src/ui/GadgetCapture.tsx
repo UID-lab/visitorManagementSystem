@@ -67,7 +67,7 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
 
   return <section className="gadget-review gate-gadget-capture" aria-label={`Optional gadgets for ${visitorLabel}`}>
     <div className="booking-person-heading">
-      <h3><LaptopOutlined aria-hidden="true" /> Gadgets <small>Optional · up to 6 for this visitor</small></h3>
+      <h3><LaptopOutlined aria-hidden="true" /> Gadgets for {visitorLabel} <small>Optional · up to 6</small></h3>
       <button type="button" className="button button--secondary" disabled={disabled || value.length >= 6 || busyId !== undefined} onClick={add}>
         <PlusOutlined aria-hidden="true" /> Add gadget
       </button>
