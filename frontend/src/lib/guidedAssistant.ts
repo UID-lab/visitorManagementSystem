@@ -61,7 +61,7 @@ export const moduleGuides: ModuleGuide[] = [
     ] },
   { id: 'gate-checkin', title: 'Gate check-in', route: '/security/checkin', keywords: ['gate','check in','check-in','checkin','qr','scan','badge','gadget photo','identity capture'], roles: ['SECURITY','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Verify a visitor pass, compare the scanned record, capture required arrival evidence and issue the active gate badge.',
-    steps: ['Choose the gate branch.','Start the QR camera or paste the QR token and review the decoded visit.','For pre-registered arrivals, capture a face photo and Government ID for every visitor.','Optionally add a declared gadget photo.','Generate the active pass and allow entry after validation.'],
+    steps: ['Choose the gate branch.','Start the QR camera and scan the visitor pass to review the decoded visit.','For pre-registered arrivals, capture a face photo and Government ID for every visitor.','Optionally add a declared gadget photo.','Generate the active pass and allow entry after validation.'],
     fields: [
       field('branch','Gate branch',['branch','gate branch'],true,'Choose the branch associated with the active gate. A pass for another branch must be reviewed at its own branch.'),
       field('qrToken','QR token',['qr','qr token','pass token','scan'],true,'Scan the visitor QR code or paste its token, then review the visitor record before check-in.'),
