@@ -8,7 +8,7 @@ import { BranchField, WorkspaceSelect } from '../../ui/Controls';
 import { Callout, Field, PageHeader, Panel, StatusMessage } from '../../ui/components';
 import type { PresentVisitor } from '../../ui/PresenceTable';
 
-type MusterVisitor = Omit<PresentVisitor, 'since'> & { since: string | null; checkedOutAt?: string; accounted?: number; persons: number; company?: string };
+type MusterVisitor = Omit<PresentVisitor, 'since'> & { since: string | null; checkedOutAt?: string; accounted?: number; persons: number; company?: string; source?: 'PRE_REG' | 'WALK_IN' };
 const people = (rows: MusterVisitor[]) => rows.reduce((count, row) => count + row.persons, 0);
 const entryTime = (since?: string | null) => since ? new Date(since).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) : '—';
 
@@ -46,7 +46,7 @@ export function EmergencyRollCall() {
   const divisions = [...new Set(checklist.flatMap(row => row.division ? [row.division] : []))].sort();
   const filtered = checklist.filter(row => (!division || row.division === division) &&
     (filter === 'all' || (filter === 'departed' ? Boolean(row.checkedOutAt) : !row.checkedOutAt && Boolean(row.accounted) === (filter === 'accounted'))) &&
-    [row.visitor_name, row.host_name, row.badge_no, row.company, row.persons > 1 ? 'group' : 'individual']
+    [row.visitor_name, row.host_name, row.badge_no, row.company, row.source === 'WALK_IN' ? 'walk-in' : 'pre-registered', row.persons > 1 ? 'group' : 'individual']
       .some(value => value?.toLowerCase().includes(search.trim().toLowerCase())));
   const total = people(rows);
   const confirmed = people(accounted);
@@ -60,8 +60,8 @@ export function EmergencyRollCall() {
         <div className="button-group">
           <button type="button" className="button button--secondary" disabled={!checklist.length} onClick={() => window.print()}><PrinterOutlined /> Print muster sheet</button>
           <button type="button" className="button button--secondary" disabled={!checklist.length} onClick={() => downloadCsv('muster-sheet.csv', [
-            ['Visitor', 'Company', 'Host', 'Division/Department', 'Badge', 'Checked in at (ISO)', 'Checked out at (ISO)', 'People', 'Roll-call status'],
-            ...checklist.map(row => [row.visitor_name, row.company, row.host_name, row.division, row.badge_no, row.since, row.checkedOutAt, row.persons, row.checkedOutAt ? 'Checked out' : row.accounted ? 'Accounted' : 'Unaccounted']),
+            ['Visitor', 'Registration type', 'Company', 'Host', 'Division/Department', 'Badge', 'Checked in at (ISO)', 'Checked out at (ISO)', 'People', 'Roll-call status'],
+            ...checklist.map(row => [row.visitor_name, row.source === 'WALK_IN' ? 'Walk-In' : 'Pre-registered', row.company, row.host_name, row.division, row.badge_no, row.since, row.checkedOutAt, row.persons, row.checkedOutAt ? 'Checked out' : row.accounted ? 'Accounted' : 'Unaccounted']),
           ])}><DownloadOutlined /> Export CSV</button>
         </div>
       </div>
@@ -97,7 +97,7 @@ export function EmergencyRollCall() {
         {departures.isError && <StatusMessage kind="error">Could not refresh today’s departures.</StatusMessage>}
         {presence.data && !filtered.length && <StatusMessage>No bookings match the current filters.</StatusMessage>}
         {filtered.length > 0 && <div className="ops-table-wrap"><table className="ops-table muster-table">
-          <thead><tr><th scope="col">Roll-call status</th><th scope="col">Visitor and company</th><th scope="col">Host</th><th scope="col">Division/Department</th><th scope="col">Badge</th><th scope="col">Checked in (IST)</th><th scope="col">Checked out (IST)</th></tr></thead>
+          <thead><tr><th scope="col">Roll-call status</th><th scope="col">Visitor and company</th><th scope="col">Registration type</th><th scope="col">Host</th><th scope="col">Division/Department</th><th scope="col">Badge</th><th scope="col">Checked in (IST)</th><th scope="col">Checked out (IST)</th></tr></thead>
           <tbody>{filtered.map(row => <tr key={row.visit_id} className={row.accounted ? 'muster-accounted' : ''}>
             <td>{row.checkedOutAt ? <span className="ops-pill muster-departed">Checked out</span> : canMark ? <label className={`ops-pill ops-pill--${row.accounted ? 'success' : 'danger'}`}>
               <input type="checkbox" checked={Boolean(row.accounted)} disabled={mark.isPending || presence.isError}
