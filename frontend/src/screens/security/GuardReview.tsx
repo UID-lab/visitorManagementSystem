@@ -46,6 +46,12 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
       <IdentityThumbnails visitId={review.visitId} count={review.evidenceCount} />
       {review.identityMissing && <StatusMessage kind="error">Entry blocked. Reception must register this walk-in with all required identity images.</StatusMessage>}
       {groupNeedsApprover && !review.branchApproved && <StatusMessage kind="error">Entry blocked. This group visit is waiting for branch approval.</StatusMessage>}
+      <section className="gate-gadget-section" aria-label="Optional visitor gadgets">
+        {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index}
+          visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}
+          value={gadgetsByPerson[index] ?? []}
+          onChange={items => setGadgetsByPerson(previous => ({ ...previous, [index]: items }))} />)}
+      </section>
       <div className="comparison-grid" role="table" aria-label="Visitor details comparison">
         <div role="row" className="comparison-row comparison-head">
           <span role="columnheader">Field</span><span role="columnheader">Submitted</span>
@@ -57,12 +63,6 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
             {field.match === null ? 'No snapshot' : field.match ? 'Match' : 'Mismatch'}</span></span>
         </div>)}
       </div>
-      <section className="gate-gadget-section" aria-label="Optional visitor gadgets">
-        {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index}
-          visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}
-          value={gadgetsByPerson[index] ?? []}
-          onChange={items => setGadgetsByPerson(previous => ({ ...previous, [index]: items }))} />)}
-      </section>
       {review.meeting && <p><strong>{review.meeting.subject || pretty(review.meeting.category)}</strong>
         {review.meeting.agenda && <> · {review.meeting.agenda}</>}
         {review.meeting.location && <> · {review.meeting.location}</>}</p>}
