@@ -22,11 +22,10 @@ describe('shared printable registration pass', () => {
     expect(html).toContain('Print pass');
   });
 
-  it('keeps a stable portrait placeholder when no face photo was captured', () => {
+  it('leaves the portrait area empty when no face photo was captured', () => {
     const html = renderToStaticMarkup(<PassSummary title="Visit registered" instructions="Share this pass." pass={pass}
       visitor="Alex Visitor" visitorType="Auditor"><span>Back</span></PassSummary>);
     expect(html).toContain('Auditor');
-    expect(html).toContain('No visitor photo captured');
     expect(html).not.toContain('alt="Visitor face"');
     expect(html).toContain('Visitor check-in QR code');
   });
