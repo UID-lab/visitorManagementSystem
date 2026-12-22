@@ -315,6 +315,10 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .input-with-icon { position: relative; }
 .input-with-icon .anticon { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: #547281; font-size: 17px; pointer-events: none; }
 .input-with-icon > input { padding-inline-start: 41px; }
+.input-with-icon:has(.password-visibility-toggle) > input { padding-inline-end: 44px; }
+.password-visibility-toggle { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.input-with-icon .password-visibility-toggle .anticon { position: static; transform: none; color: inherit; }
+.password-visibility-toggle:focus-visible { outline: 2px solid var(--accent, #168caa); outline-offset: 1px; }
 .sign-in-submit { justify-content: space-between; margin-top: 4px; }
 
 @media (max-width: 1180px) {
