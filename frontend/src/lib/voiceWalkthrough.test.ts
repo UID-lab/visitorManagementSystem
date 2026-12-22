@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseVoice, createTourSteps, recognitionConstructor, recognitionErrorMessage, requestMicrophonePermission } from './voiceWalkthrough';
+import { chooseVoice, createTourSteps, recognitionConstructor, enableOnDeviceRecognition, recognitionErrorMessage, requestMicrophonePermission } from './voiceWalkthrough';
 describe('browser-native walkthrough helpers', () => {
   it('selects an English voice and safely falls back when voices are absent', () => {
     expect(chooseVoice([{ lang: 'hi-IN' }, { lang: 'en-IN' }])?.lang).toBe('en-IN');
@@ -38,4 +38,12 @@ describe('microphone capture and recognition fallback', () => {
     expect(recognitionErrorMessage('no-speech')).toContain('No speech');
     expect(recognitionErrorMessage('network')).toContain('unavailable');
   });
+});
+
+
+it('enables on-device recognition and rejects engines that cannot guarantee local processing', () => {
+  const localEngine = { processLocally: false } as never;
+  expect(enableOnDeviceRecognition(localEngine)).toBe(true);
+  expect(localEngine.processLocally).toBe(true);
+  expect(enableOnDeviceRecognition({} as never)).toBe(false);
 });
