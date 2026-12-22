@@ -39,7 +39,7 @@ export function WorkspaceAssistant() {
     setStep(next);
     if (voice && steps[next]) speakLocally(steps[next].narration, true);
   };
-  const exitTour = () => { setTour(false); setStep(0); stopLocalSpeech(); };
+  const exitTour = () => { setTour(false); setStep(0); stopLocalSpeech(); recognitionRef.current?.stop(); recognitionRef.current = null; setMic(false); };
   const jumpTo = (route: string) => {
     if (guides.some(guide => guide.route === route)) navigate(route);
     else setVoiceMessage('That screen is not available to your current role.');
@@ -80,7 +80,7 @@ export function WorkspaceAssistant() {
       </div>}
       <form onSubmit={event => { event.preventDefault(); ask(); }} className="assistant-input"><input aria-label="Ask a module question" value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about a module…" /><button type="submit" disabled={!question.trim()} aria-label="Send question"><SendOutlined /></button></form>
     </section>}
-    <button type="button" className="assistant-launcher" aria-label="Open HATSOFF helicopter assistant" onClick={() => setOpen(value => !value)}>
+    <button type="button" className="assistant-launcher" aria-label="Open HATSOFF helicopter assistant" onClick={() => { if (open) { recognitionRef.current?.stop(); recognitionRef.current = null; setMic(false); } setOpen(value => !value); }}>
       <svg viewBox="0 0 64 64" role="img" aria-label="Helicopter"><path d="M12 36h31l8 7H22zM27 30h12l6 6H22zM30 30l3-8h4l-1 8M47 39l9 5-2 3-12-5M31 22h8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><path d="M20 47h26" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/><path className="assistant-rotor" d="M22 18h28" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>
       <span>Guide</span>
     </button>
