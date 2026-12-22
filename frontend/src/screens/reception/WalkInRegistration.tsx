@@ -36,7 +36,6 @@ export function WalkInRegistration() {
   const [identityError, setIdentityError] = useState(false);
   const [review, setReview] = useState<z.infer<typeof schema> | null>(null);
   const [entry, setEntry] = useState(emptyEntry);
-  const [imageBusy, setImageBusy] = useState(false);
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.walk_in');
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {
@@ -128,10 +127,10 @@ export function WalkInRegistration() {
         <Panel title="Identity evidence" subtitle="Photograph the group lead’s face and government ID. Add evidence for companions on their own cards.">{identity(0)}</Panel>
         {identityError && missingEvidence && <Callout tone="error">Add a face photo and government ID for every visitor before review.</Callout>}
         {registration.isError && <Callout tone="error">Registration failed. Check the branch, host, and account permissions.</Callout>}
-        <EntryDetailsFields value={assignedEntry} onChange={setEntry} onBusy={setImageBusy} employeeIdReadOnly />
+        <EntryDetailsFields value={assignedEntry} onChange={setEntry} employeeIdReadOnly />
         {host && !host.employeeCode && <Callout tone="error">The selected host has no employee ID. Choose another host or contact your branch admin.</Callout>}
         <div className="form-actions">
-          <button className="button button--primary" disabled={registration.isPending || imageBusy || !host?.employeeCode}>
+          <button className="button button--primary" disabled={registration.isPending || !host?.employeeCode}>
             {registration.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
           </button>
         </div>
