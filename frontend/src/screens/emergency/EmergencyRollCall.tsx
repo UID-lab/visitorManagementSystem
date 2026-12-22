@@ -104,6 +104,7 @@ export function EmergencyRollCall() {
                 aria-label={`Accounted for ${row.visitor_name}`} onChange={event => mark.mutate({ id: row.visit_id, accounted: event.target.checked })} />
               {row.accounted ? 'Accounted' : 'Unaccounted'}</label> : <span>{row.accounted ? 'Accounted' : 'Unaccounted'}</span>}</td>
             <th scope="row">{row.visitor_name}<small>{row.persons > 1 ? `Group of ${row.persons}` : 'Individual'}{row.company && ` · ${row.company}`}</small></th>
+            <td><span className={`ops-pill ${row.source === 'WALK_IN' ? 'ops-pill--warning' : 'ops-pill--neutral'}`}>{row.source === 'WALK_IN' ? 'Walk-In' : 'Pre-registered'}</span></td>
             <td>{row.host_name}</td><td>{row.division ?? '—'}</td><td>{row.badge_no}</td><td>{entryTime(row.since)}</td><td>{entryTime(row.checkedOutAt)}</td>
           </tr>)}</tbody>
         </table></div>}
