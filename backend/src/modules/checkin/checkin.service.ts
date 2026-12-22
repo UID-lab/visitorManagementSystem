@@ -57,6 +57,8 @@ export class CheckinService {
               (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount,
               v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted, v.meeting_details AS meeting, v.declared_gadgets AS gadgets,
               v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons,
+              v.approval_policy AS approvalPolicy,
+              EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branchApproved,
               vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division, vi.nationality,
               u.full_name AS host, b.name AS branch
        FROM visits v JOIN visitors vi ON vi.id=v.visitor_id AND vi.tenant_id=v.tenant_id
@@ -84,7 +86,8 @@ export class CheckinService {
       identityMissing: record.source === 'WALK_IN' && Number(record.evidenceCount) !== Number(record.noOfPersons), host: record.host, branch: record.branch,
       vehicleNo: record.vehicleNo, noOfPersons: record.noOfPersons,
       companions: typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [],
-      branchId: record.branch_id, starts: record.starts, ends: record.ends, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
+      branchId: record.branch_id, starts: record.starts, ends: record.ends, approvalPolicy: record.approvalPolicy,
+      branchApproved: Number(record.branchApproved) === 1, fields, history, meeting: record.meeting, gadgets: record.gadgets ?? [] };
   }
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
