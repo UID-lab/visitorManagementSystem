@@ -131,7 +131,7 @@ export function WorkspaceAssistant() {
         <h3 id="assistant-guide-heading">Guide & common questions</h3>
         <p>Browse the modules available to your role. Open a module or expand its guide to see steps and field explanations.</p>
         <h4>Browse available modules</h4>
-        <nav className="assistant-module-links" aria-label="Open an available module">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</div>
+        <nav className="assistant-module-links" aria-label="Open an available module">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</nav>
         {guides.map(guide => <details key={guide.id}>
           <summary>How do I use {guide.title}?</summary>
           <button type="button" onClick={() => jumpTo(guide.route)}>Open {guide.title}</button>
@@ -145,7 +145,7 @@ export function WorkspaceAssistant() {
             </button>
           </details>)}
         </details>)}
-      </div>
+      </section>
       <form onSubmit={event => { event.preventDefault(); ask(); }} className="assistant-input"><input aria-label="Ask a module question" value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about a module or field…" /><button type="submit" disabled={!question.trim()} aria-label="Send question"><SendOutlined /></button></form>
     </section>}
     <button type="button" className="assistant-launcher" aria-label="Open HATSOFF helicopter assistant" onClick={() => { if (open) { recognitionRef.current?.stop(); recognitionRef.current = null; setMic(false); } setOpen(value => !value); }}>
