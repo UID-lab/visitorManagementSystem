@@ -59,3 +59,8 @@ it('lists required and optional fields when asked for a module form overview', (
   expect('answer' in answer && answer.answer).toContain('Company (optional)');
   expect('answer' in answer && answer.answer).toContain('Meeting agenda (required)');
 });
+
+it('describes the scan-only gate workflow', () => {
+  const answer = answerGuideQuestion('How do I scan a visitor QR at the gate?', ['SECURITY']);
+  expect('answer' in answer && answer.answer).not.toContain('paste the QR token');
+});
