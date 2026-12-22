@@ -60,6 +60,14 @@ it('lists required and optional fields when asked for a module form overview', (
   expect('answer' in answer && answer.answer).toContain('Meeting agenda (required)');
 });
 
+it('explains Visitor Type for every additional group visitor', () => {
+  const preRegistration = answerGuideQuestion('What Visitor Type should I choose for each additional visitor?', ['HOST']);
+  expect('answer' in preRegistration && preRegistration.answer).toContain('separately for every added visitor');
+  expect('answer' in preRegistration && preRegistration.answer).toContain('General');
+  const walkIn = answerGuideQuestion('What is the additional visitor type?', ['RECEPTION']);
+  expect('answer' in walkIn && walkIn.answer).toContain('Visitor Type');
+});
+
 it('describes the scan-only gate workflow', () => {
   const answer = answerGuideQuestion('How do I scan a visitor QR at the gate?', ['SECURITY']);
   expect('answer' in answer && answer.answer).not.toContain('paste the QR token');
