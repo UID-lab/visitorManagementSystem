@@ -4,16 +4,21 @@ import { BookingSummary } from '../../ui/BookingDetails';
 import { Callout, Panel } from '../../ui/components';
 import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
 import type { Review } from './GuardReview';
+import { GadgetCaptureFields } from '../../ui/GadgetCapture';
+import type { Gadget } from '../../ui/EntryDetails';
 
 export function ArrivalVerification({ review, pending, onConfirm }: {
-  review: Review; pending: boolean; onConfirm: (evidence: IdentityEvidence[]) => void;
+  review: Review; pending: boolean; onConfirm: (evidence: IdentityEvidence[], gadgets: Gadget[]) => void;
 }) {
   const [captures, setCaptures] = useState<Record<number, Partial<IdentityEvidence>>>({});
+  const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
   const heading = useRef<HTMLDivElement>(null);
   const names = [review.fields.find(field => field.key === 'fullName'), ...(review.companions ?? [])];
   const count = review.noOfPersons ?? names.length;
   const evidence = Array.from({ length: count }, (_, index) => captures[index]);
   const complete = evidence.every((item): item is IdentityEvidence => Boolean(item?.face && item?.governmentId));
+  const gadgets = Object.entries(gadgetsByPerson).flatMap(([person, items]) => items.map(({ clientId, ...item }) => ({ ...item, personIndex: Number(person) })));
+  const gadgetsComplete = gadgets.every(item => item.name.trim() && item.serialNumber.trim());
   const permitted = ['PENDING_APPROVAL', 'INVITED', 'APPROVED'].includes(review.status);
   const field = (key: string) => {
     const value = review.fields.find(item => item.key === key);
@@ -50,8 +55,8 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
           </div>)}
         </section>
         {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
-        <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !email}
-          onClick={() => { if (complete) onConfirm(evidence); }}>
+        <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !gadgetsComplete || !email}
+          onClick={() => { if (complete && gadgetsComplete) onConfirm(evidence, gadgets); }}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Issuing pass…' : 'Generate Pass & Allow Inside'}
         </button>
         {email && <p className="muted arrival-email">The active pass will be emailed to {email}.</p>}
