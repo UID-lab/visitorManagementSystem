@@ -126,7 +126,7 @@ export function PassSummary({ title, instructions, pass, visitor, visitorType, f
           </header>
           <div className="pass-identity">
             <div className="pass-code"><QRCodeSVG value={pass.qrToken} size={152} marginSize={4} title="Visitor check-in QR code" /></div>
-            <div className="pass-face">{facePhoto ? <img src={facePhoto} alt="Visitor face" /> : <UserOutlined aria-label="No visitor photo captured" />}</div>
+            <div className="pass-face">{facePhoto ? <img src={facePhoto} alt="Visitor face" /> : null}</div>
           </div>
           <dl>
             <div><dt>Visitor</dt><dd>{visitor}</dd></div>
