@@ -24,6 +24,7 @@ export class MeetingInput {
 }
 
 export class GadgetInput {
+  @IsOptional() @IsInt() @Min(0) @Max(49) personIndex?: number;
   @Transform(trim) @IsString() @Length(1, 120) name!: string;
   @Transform(trim) @IsString() @Length(1, 80) serialNumber!: string;
   @IsOptional() @IsString() @MaxLength(48000)
