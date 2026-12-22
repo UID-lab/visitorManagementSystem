@@ -14,7 +14,7 @@ describe('role-aware local module assistant', () => {
     expect('answer' in answer && answer.answer).toContain('Scan or enter');
   });
   it('gives Super Admin the full module index', () => {
-    expect(guidesForRoles(rolesForAccess([], true))).toHaveLength(8);
+    expect(guidesForRoles(rolesForAccess([], true))).toHaveLength(11);
   });
 });
 
@@ -39,4 +39,15 @@ it('documents the actual employee import default role and field constraints', ()
   expect('answer' in answer && answer.answer).toContain('default role is Host');
   const employeeId = answerGuideQuestion('What is the employee ID field limit?', ['BRANCH_ADMIN']);
   expect('answer' in employeeId && employeeId.answer).toContain('maximum 32 characters');
+});
+
+
+it('answers a field-only question without requiring the user to name its module', () => {
+  const answer = answerGuideQuestion('How do I fill visitor email?', ['RECEPTION']);
+  expect('answer' in answer && answer.answer).toContain('valid visitor email');
+});
+it('includes the Overview and emergency roll-call guides only for authorized roles', () => {
+  expect(guidesForRoles(['SECURITY']).map(guide => guide.id)).toContain('emergency-rollcall');
+  expect(guidesForRoles(['HOST']).map(guide => guide.id)).toContain('overview');
+  expect(guidesForRoles(['HOST']).map(guide => guide.id)).not.toContain('emergency-rollcall');
 });
