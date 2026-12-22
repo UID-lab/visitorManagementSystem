@@ -4,7 +4,7 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
   InfoCircleOutlined,
-  LoadingOutlined, IdcardOutlined, PrinterOutlined, UserOutlined,
+  LoadingOutlined, IdcardOutlined, PrinterOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
