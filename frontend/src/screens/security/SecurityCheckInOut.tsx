@@ -41,7 +41,6 @@ export function SecurityCheckInOut() {
   const [division, setDivision] = useState('');
   const [reviewed, setReviewed] = useState<{ token: string; review: Review } | null>(null);
   const [result, setResult] = useState<CheckInResult | null>(null);
-  const [token, setToken] = useState('');
   const [error, setError] = useState('');
   const [camera, setCamera] = useState<'idle' | 'starting' | 'active'>('idle');
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -80,7 +79,7 @@ export function SecurityCheckInOut() {
       api.post<CheckInResult>(identityEvidence ? '/checkin/qr/arrival' : '/checkin/qr', {
         qrToken, gateId: branch?.gateId, identityEvidence,
       }).then(r => r.data),
-    onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); void refreshVisitLists(client); },
+    onSuccess: (value) => { setResult(value); setReviewed(null); setError(''); void refreshVisitLists(client); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Check-in failed.' : 'SCAN_FAILED'),
   });
 
@@ -106,7 +105,7 @@ export function SecurityCheckInOut() {
 
   const startScanner = async () => {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setError('Camera requires HTTPS or localhost. You can paste a QR token here.');
+      setError('Camera requires HTTPS or localhost.');
       return;
     }
     if (scannerRef.current) return;
@@ -155,7 +154,7 @@ export function SecurityCheckInOut() {
       setCamera('idle');
       setError(/NotAllowed|Permission|SecurityError/i.test(String(error))
         ? 'Camera access was denied. Allow camera access in your browser, then try again.'
-        : 'Could not open a camera. Close other apps using it or paste the QR token.');
+        : 'Could not open a camera. Close other apps using it and try again.');
     }
   };
 
@@ -196,14 +195,6 @@ export function SecurityCheckInOut() {
             )}
           </div>
           {camera === 'active' && <button type="button" className="button button--secondary camera-stop" onClick={() => void stopScanner()}>Stop camera</button>}
-          <form className="token-form" aria-busy={preview.isPending || doCheckIn.isPending} onSubmit={(event) => { event.preventDefault(); preview.mutate(token.trim()); }}>
-            <Field id="gate-token" label="QR token">
-              <input id="gate-token" placeholder="Paste token" value={token} onChange={(event) => setToken(event.target.value)} required />
-            </Field>
-            <button className="button button--primary" disabled={preview.isPending || doCheckIn.isPending || !branch?.gateId}>
-              {preview.isPending ? 'Validating…' : 'Review pass'}
-            </button>
-          </form>
           {error && <Callout tone="error">{error}</Callout>}
           {result && (
             <div className="badge-summary" aria-live="polite">
