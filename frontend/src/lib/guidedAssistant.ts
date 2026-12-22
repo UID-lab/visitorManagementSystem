@@ -98,7 +98,7 @@ export const moduleGuides: ModuleGuide[] = [
       field('email','Email address',['email','email address'],true,'Enter a valid email address; maximum 255 characters.'),
       field('employeeCode','Employee ID',['employee id','employee code','employee number'],true,'Enter a unique employee identifier; maximum 32 characters.'),
       field('branchId','Branch',['branch','branch assignment'],true,'Choose the branch where the employee will work.'),
-      field('role','System role',['role','access role','permission'],true,'Choose the least-privileged role required for the employee.',['HOST','APPROVER','SECURITY','RECEPTION','BRANCH_ADMIN','SUPER_ADMIN']),
+      field('role','System role',['role','access role','permission'],true,'Choose the least-privileged role required for the employee. Branch Admin can assign Host, Approver, Security or Reception; Super Admin can additionally assign Branch Admin and Super Admin.',['HOST','APPROVER','SECURITY','RECEPTION','BRANCH_ADMIN','SUPER_ADMIN']),
       field('department','Department',['department','division'],true,'Enter the employee’s department; maximum 120 characters.'),
       field('bulkFile','Bulk import file',['bulk import','csv','xlsx','roster'],false,'Upload a CSV or XLSX roster of up to 50 employees. Required columns are Full name, Email, Employee ID and Department. Imported employees receive the Host role by default.'),
       field('passwordReset','Password reset request',['password reset','reset password','password request'],false,'The password-reset queue shows the requested employee email and request timestamp. Use the reset action to send a reset link.')
