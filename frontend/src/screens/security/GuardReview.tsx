@@ -1,5 +1,6 @@
 import { IdentityImage, IdentityThumbnails } from '../../ui/IdentityThumbnails';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
+import { GadgetCaptureFields } from '../../ui/GadgetCapture';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { useState } from 'react';
 import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
@@ -10,6 +11,7 @@ export interface Review extends Booking {
   status: string;
   source: 'PRE_REG' | 'WALK_IN';
   evidenceCount: number;
+  noOfPersons?: number;
   identityMissing: boolean;
   branch: string;
   branchId: string;
@@ -29,8 +31,12 @@ const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', 
 const pretty = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('en-IN') : '—';
 
-export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: () => void; pending: boolean }) {
+export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: (gadgets: Gadget[]) => void; pending: boolean }) {
   const [showProfile, setShowProfile] = useState(false);
+  const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
+  const gadgetCount = review.noOfPersons ?? (review.companions?.length ?? 0) + 1;
+  const gadgets = Object.entries(gadgetsByPerson).flatMap(([person, items]) => items.map(({ clientId, ...item }) => ({ ...item, personIndex: Number(person) })));
+  const gadgetsComplete = gadgets.every(item => item.name.trim() && item.serialNumber.trim());
   const groupNeedsApprover = Boolean(review.companions?.length) &&
     ['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(review.approvalPolicy ?? '');
   const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing &&
@@ -51,6 +57,12 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
             {field.match === null ? 'No snapshot' : field.match ? 'Match' : 'Mismatch'}</span></span>
         </div>)}
       </div>
+      <section className="gate-gadget-section" aria-label="Optional visitor gadgets">
+        {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index}
+          visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}
+          value={gadgetsByPerson[index] ?? []}
+          onChange={items => setGadgetsByPerson(previous => ({ ...previous, [index]: items }))} />)}
+      </section>
       {review.meeting && <p><strong>{review.meeting.subject || pretty(review.meeting.category)}</strong>
         {review.meeting.agenda && <> · {review.meeting.agenda}</>}
         {review.meeting.location && <> · {review.meeting.location}</>}</p>}
@@ -60,7 +72,7 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
       <div className="button-group">
         <button type="button" className="button button--secondary" aria-expanded={showProfile} aria-controls="visitor-profile"
           onClick={() => setShowProfile(!showProfile)}>{showProfile ? 'Close visitor profile' : 'Open visitor profile'}</button>
-        <button type="button" className="button button--primary" disabled={!ready || pending} onClick={onConfirm}>
+        <button type="button" className="button button--primary" disabled={!ready || pending || !gadgetsComplete} onClick={() => onConfirm(gadgets)}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Checking in…' : 'Confirm check-in'}
         </button>
       </div>
