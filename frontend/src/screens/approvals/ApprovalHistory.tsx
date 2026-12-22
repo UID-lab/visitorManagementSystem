@@ -81,7 +81,6 @@ export function ApprovalHistory() {
     </Panel>
     {detail && <Modal open title={detail.visitor} footer={null} onCancel={() => setDetail(null)}>
       <p>{statusLabel(detail.status)} · {formatTime(detail.decidedAt)}{detail.reviewer && ` · ${detail.reviewer}`}</p>
-      <p>Visit reference {detail.visitId}</p>
       {detail.comment && <p>{detail.comment}</p>}
       <DeclaredGadgets gadgets={detail.gadgets} />
     </Modal>}
