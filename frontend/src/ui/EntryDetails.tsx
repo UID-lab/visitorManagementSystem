@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { IdcardOutlined, LaptopOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
