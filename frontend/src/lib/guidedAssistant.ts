@@ -10,7 +10,7 @@ export const rolePermissions: Record<GuideRole, string[]> = {
   BRANCH_ADMIN: ['employee.manage', 'report.read', 'visitor.directory', 'visit.approve', 'presence.read'], SUPER_ADMIN: ['*'],
 };
 export const moduleGuides: ModuleGuide[] = [
-  { id: 'pre-registration', title: 'Pre-registration', route: '/host/pre-register', keywords: ['pre register','preregister','invite','schedule','visitor type','group roster'], roles: ['HOST','BRANCH_ADMIN','SUPER_ADMIN'],
+  { id: 'pre-registration', title: 'Pre-registration', route: '/host/pre-register', keywords: ['pre register','preregister','invite','schedule','visitor type','group roster','gadget','gadgets'], roles: ['HOST','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Create a visit before the guest arrives, assign its branch and host, schedule the visit and share the generated QR pass.',
     steps: ['Enter the lead visitor profile and Visitor Type.','Add companions and vehicle information when needed.','Choose the branch, visit purpose, date and start/end times.','Complete host employee and meeting details. Do not enter gadgets here; gate staff record optional gadgets during check-in.','Review the visit and submit. The pass remains pending until required approvals are complete.'],
     fields: [
@@ -38,7 +38,7 @@ export const moduleGuides: ModuleGuide[] = [
       field('location','Location',['meeting location','location'],false,'Enter the meeting location if known; maximum 120 characters.'),
       field('agenda','Meeting agenda',['agenda','meeting agenda'],true,'Describe the meeting agenda in 2–1000 characters.'),
     ] },
-  { id: 'walk-in', title: 'Walk-in registration', route: '/reception/walk-in', keywords: ['walk in','walk-in','reception','visitor type','nationality','face photo','identity capture'], roles: ['RECEPTION','BRANCH_ADMIN','SUPER_ADMIN'],
+  { id: 'walk-in', title: 'Walk-in registration', route: '/reception/walk-in', keywords: ['walk in','walk-in','reception','visitor type','nationality','face photo','identity capture','gadget','gadgets'], roles: ['RECEPTION','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Register a guest who has arrived without a pre-registration. A face photo and Government ID are required for each visitor before submission.',
     steps: ['Enter the lead visitor profile and Visitor Type.','Choose Indian or Foreign National and provide a valid phone number.','Capture a face photo and Government ID for the lead and each companion.','Choose the branch, host and meeting category.','Complete the host employee and meeting details. Do not add gadgets in Walk-in registration; gate staff record optional gadgets during check-in.','Review and register. The visit requires branch approval before gate entry.'],
     fields: [
