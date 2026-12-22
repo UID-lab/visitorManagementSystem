@@ -43,6 +43,20 @@ describe('CheckinService', () => {
     await expect(svc.performCheckIn('v1', 'gate1')).rejects.toMatchObject({ status: 403 });
   });
 
+  it.each(['PRE_REG', 'WALK_IN'])('rejects an unapproved %s group at the gate', async source => {
+    tx.query.mockImplementation((sql: string) => sql.includes('FOR UPDATE')
+      ? Promise.resolve([{
+        id: 'v1', status: 'APPROVED', source, scheduled_end: new Date(Date.now() + 3600e3),
+        tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
+        is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
+        no_of_persons: 2, group_companion_count: 1, approval_policy: 'APPROVER_ONLY', branch_approved: 0,
+      }])
+      : Promise.resolve([]));
+    await expect(svc.performCheckIn('v1', 'gate1')).rejects.toMatchObject({
+      status: 403, response: expect.objectContaining({ code: 'VISIT_NOT_APPROVED' }),
+    });
+  });
+
   it('rejects check-out when not checked in', async () => {
     tx.query.mockImplementation((sql: string) =>
       sql.includes('FOR UPDATE') ? Promise.resolve([{ status: 'APPROVED' }]) : Promise.resolve([]));
