@@ -18,6 +18,7 @@ export function PasswordRecovery({ completing = false }: { completing?: boolean 
     const password = String(form.get('password') ?? '');
     setError('');
     if (completing && password !== form.get('confirm')) { setError('The passwords must match.'); return; }
+    if (completing && password.length < 5) { setError('Use at least 5 characters.'); return; }
     if (completing && (!/[A-Z]/.test(password) || !/[^A-Za-z\s]/.test(password))) {
       setError('Include an uppercase letter and a number or symbol.'); return;
     }
