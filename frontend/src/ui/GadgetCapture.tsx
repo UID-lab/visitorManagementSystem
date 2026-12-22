@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { CameraOutlined, DeleteOutlined, LaptopOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, LaptopOutlined, PlusOutlined } from '@ant-design/icons';
 import type { Gadget } from './EntryDetails';
 
 async function compressPhoto(file: File): Promise<string> {
