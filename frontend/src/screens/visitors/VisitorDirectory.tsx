@@ -112,7 +112,7 @@ export function VisitorDirectory() {
         <div><dt>Agenda</dt><dd>{selected.meeting?.agenda ?? '—'}</dd></div>
       </dl></section>
       <section className="visitor-detail-section"><h3>Visit information</h3><BookingSummary {...selected} /></section>
-      {selected.gadgets?.some(item => item.picture) && <section className="visitor-detail-section"><h3>Captured gadget photos</h3><div className="visitor-gadget-photos">{selected.gadgets.filter(item => item.picture).map(item => <figure key={item.serialNumber}><img src={item.picture} alt={'Captured ' + item.name} /><figcaption>{item.name} · {item.serialNumber}</figcaption></figure>)}</div></section>}
+      {selected.gadgets?.some(item => item.picture) && <section className="visitor-detail-section"><h3>Captured gadget photos</h3><div className="visitor-gadget-photos">{selected.gadgets.filter(item => item.picture).map(item => <figure key={item.serialNumber}><img src={item.picture} alt={'Captured ' + item.name} /><figcaption>{typeof item.personIndex === 'number' ? `Visitor ${item.personIndex + 1} · ` : ''}{item.name} · {item.serialNumber}</figcaption></figure>)}</div></section>}
       <section className="visitor-detail-section"><DeclaredGadgets gadgets={selected.gadgets} /></section>
       <section className="visitor-detail-section"><h3>Identity evidence</h3>
       {Array.from({ length: Number(selected.evidenceCount) }, (_, index) => <section key={index}>
