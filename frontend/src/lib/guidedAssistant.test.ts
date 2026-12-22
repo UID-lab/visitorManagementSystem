@@ -79,6 +79,10 @@ it('documents optional multi-gadget capture only in Gate Operations', () => {
   const receptionGuide = guidesForRoles(['RECEPTION']).find(guide => guide.id === 'walk-in');
   expect(hostGuide?.fields.some(item => item.id === 'gadgets')).toBe(false);
   expect(receptionGuide?.fields.some(item => item.id === 'gadgets')).toBe(false);
+  const hostAnswer = answerGuideQuestion('How do I add multiple gadgets?', ['HOST']);
+  expect('answer' in hostAnswer && hostAnswer.answer).toContain('Do not enter gadgets here');
+  const receptionAnswer = answerGuideQuestion('How do I add multiple gadgets?', ['RECEPTION']);
+  expect('answer' in receptionAnswer && receptionAnswer.answer).toContain('Do not add gadgets in Walk-in registration');
 
   const gateGuide = guidesForRoles(['SECURITY']).find(guide => guide.id === 'gate-checkin');
   expect(gateGuide?.fields.find(item => item.id === 'gadgets')?.required).toBe(false);
