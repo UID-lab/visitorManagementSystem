@@ -87,7 +87,7 @@ export function VisitorDirectory() {
               <small>{visit.checkedOutAt ? `Out ${clock(visit.checkedOutAt)} · ${timeInside(visit.checkedInAt, visit.checkedOutAt)} inside` : `${timeInside(visit.checkedInAt)} ago`}</small></>
               : <><span>{visit.status === 'INVITED' ? 'Pre-registered' : '—'}</span>{visit.status === 'INVITED' && <small>{timestamp(visit.starts)}</small>}</>}</td>
             <td><div className="directory-equipment">
-              {visit.gadgetCount ? <><LaptopOutlined aria-hidden="true" /> {visit.gadgetNames?.length ? visit.gadgetNames.join(', ') : `${visit.gadgetCount} declared`}</>
+              {visit.gadgetCount ? <><LaptopOutlined aria-hidden="true" /> {visit.gadgets?.length ? visit.gadgets.map(item => item.name).join(', ') : `${visit.gadgetCount} declared`}</>
                 : <><StopOutlined aria-hidden="true" /> No equipment</>}
             </div>{visit.badgeNo && <small>{visit.badgeNo}</small>}</td>
             <td><span className={`registry-chip registry-chip--${tone(visit.status)} directory-clearance`}>{label(visit.status)}</span>
