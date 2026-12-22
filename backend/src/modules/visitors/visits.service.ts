@@ -147,9 +147,9 @@ export class VisitsService {
 
       const companions = input.companions ?? [];
       if (companions.length) {
-        await em.query('INSERT INTO visit_companions (visit_id, person_index, full_name, email, phone, nationality) VALUES ' +
-          companions.map(() => '(?,?,?,?,?,?)').join(','), companions.flatMap(({ fullName, email, phone, nationality }, index) =>
-            [visit.id, index + 1, fullName, email, phone ?? null, nationality ?? null]));
+        await em.query('INSERT INTO visit_companions (visit_id, person_index, full_name, email, phone, nationality, visitor_type) VALUES ' +
+          companions.map(() => '(?,?,?,?,?,?,?)').join(','), companions.flatMap(({ fullName, email, phone, nationality, visitorType }, index) =>
+            [visit.id, index + 1, fullName, email, phone ?? null, nationality ?? null, visitorType]));
       }
 
       if (evidence.length) {
