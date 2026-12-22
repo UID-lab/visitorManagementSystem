@@ -163,7 +163,7 @@ export function WorkspaceAssistant() {
           <path d="M41 21v13M49 21v13M65 37l18-10 5 2-14 13" />
           <path d="M84 23v18M78 32h12" />
           <path d="M30 44l-5 8M60 44l5 8M21 52h51" />
-          <path d="M45 19V13M23 13h45" className="assistant-rotor" />
+          <path d="M45 19V13" /><path d="M23 13h45" className="assistant-rotor" />
           <path d="M45 13h-5" />
         </g>
       </svg>
