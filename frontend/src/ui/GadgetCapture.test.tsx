@@ -1,0 +1,25 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { GadgetCaptureFields } from './GadgetCapture';
+
+describe('optional gate gadget capture', () => {
+  it('allows staff to skip gadget capture', () => {
+    const markup = renderToStaticMarkup(<GadgetCaptureFields personIndex={0} visitorLabel="A Visitor" value={[]} onChange={() => undefined} />);
+    expect(markup).toContain('Optional');
+    expect(markup).toContain('up to 6 for this visitor');
+    expect(markup).toContain('No gadgets added');
+    expect(markup).toContain('Add gadget');
+  });
+
+  it('renders multiple gadget rows with optional camera photo controls', () => {
+    const markup = renderToStaticMarkup(<GadgetCaptureFields personIndex={1} visitorLabel="B Visitor" value={[
+      { clientId: 1, personIndex: 1, name: 'Laptop', serialNumber: 'L-01' },
+      { clientId: 2, personIndex: 1, name: 'Tablet', serialNumber: 'T-02', picture: 'data:image/jpeg;base64,abcd' },
+    ]} onChange={() => undefined} />);
+    expect(markup).toContain('Gadget 2 name');
+    expect(markup).toContain('serial number');
+    expect(markup).toContain('capture="environment"');
+    expect(markup).toContain('Captured Tablet');
+    expect(markup).toContain('Remove gadget');
+  });
+});
