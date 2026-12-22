@@ -74,15 +74,24 @@ it('describes the scan-only gate workflow', () => {
 });
 
 
-it('explains multi-gadget photo capture in both registration guides', () => {
-  const preRegistration = answerGuideQuestion('How do I add multiple gadget photos?', ['HOST']);
-  expect('answer' in preRegistration && preRegistration.answer).toContain('up to six devices');
-  expect('answer' in preRegistration && preRegistration.answer).toContain('mobile camera');
-  expect('answer' in preRegistration && preRegistration.answer).toContain('Visitor Directory');
+it('documents optional multi-gadget capture only in Gate Operations', () => {
+  const hostGuide = guidesForRoles(['HOST']).find(guide => guide.id === 'pre-registration');
+  const receptionGuide = guidesForRoles(['RECEPTION']).find(guide => guide.id === 'walk-in');
+  expect(hostGuide?.fields.some(item => item.id === 'gadgets')).toBe(false);
+  expect(receptionGuide?.fields.some(item => item.id === 'gadgets')).toBe(false);
 
-  const walkIn = answerGuideQuestion('How do I capture a gadget photo during walk-in registration?', ['RECEPTION']);
-  expect('answer' in walkIn && walkIn.answer).toContain('up to six devices');
-  expect('answer' in walkIn && walkIn.answer).toContain('Visitor Directory');
+  const gateGuide = guidesForRoles(['SECURITY']).find(guide => guide.id === 'gate-checkin');
+  expect(gateGuide?.fields.find(item => item.id === 'gadgets')?.required).toBe(false);
+  const answer = answerGuideQuestion('How do I add multiple gadgets?', ['SECURITY']);
+  expect('answer' in answer && answer.answer).toContain('up to six devices for each visitor');
+  expect('answer' in answer && answer.answer).toContain('Gadgets are optional');
+  expect('answer' in answer && answer.answer).toContain('Visitor Directory');
+});
+
+it('answers whether gadget capture can be skipped at the gate', () => {
+  const answer = answerGuideQuestion('Are gadgets required at check-in?', ['SECURITY']);
+  expect('answer' in answer && answer.answer).toContain('Optional field');
+  expect('answer' in answer && answer.answer).toContain('You can skip gadgets entirely');
 });
 
 it('exposes module navigation only for guides available to the current role', () => {
