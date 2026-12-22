@@ -92,6 +92,7 @@ export class CheckinService {
     return this.ds.transaction(async (em) => {
       const rows = await em.query(
         `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons, v.visitor_type AS visitor_type,
+                JSON_LENGTH(COALESCE(v.group_companions, JSON_ARRAY())) AS group_companion_count,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
                 EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until,
@@ -116,7 +117,9 @@ export class CheckinService {
       if (arrival && (v.source !== 'PRE_REG' || !user))
         throw new ForbiddenException('Gate capture is available only for pre-registered visits');
       const allowedStatuses = arrival ? ['PENDING_APPROVAL', 'APPROVED', 'INVITED'] : ['APPROVED', 'INVITED'];
-      if (!allowedStatuses.includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)))
+      const groupRequiresBranchApproval = Number(v.group_companion_count) > 0 &&
+        ['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(v.approval_policy) && !Number(v.branch_approved);
+      if (!allowedStatuses.includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)) || groupRequiresBranchApproval)
         throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
       if (v.source === 'WALK_IN') {
         const [evidence] = await em.query(
