@@ -19,6 +19,7 @@ describe('shared printable registration pass', () => {
     expect(html).toContain('alt="Visitor face"');
     expect(html).toContain(facePhoto);
     expect(html).toContain('Visitor check-in QR code');
+    expect(html).not.toContain('pass-icon');
     expect(html).toContain('Print pass');
   });
 
