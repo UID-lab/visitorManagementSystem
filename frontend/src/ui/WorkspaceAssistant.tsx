@@ -127,6 +127,19 @@ export function WorkspaceAssistant() {
         <strong>{current.title}</strong><span>Step {step + 1} of {steps.length}</span><p>{current.description}</p>
         <div className="assistant-actions"><button type="button" disabled={step === 0} onClick={() => move(-1)}>Back</button><button type="button" onClick={() => step + 1 === steps.length ? exitTour() : move(1)}>{step + 1 === steps.length ? 'Finish' : 'Next'}</button><button type="button" onClick={exitTour}>Exit</button><button type="button" onClick={() => speakLocally(current.narration, true)}>Replay</button><button type="button" onClick={stopLocalSpeech}>Stop voice</button></div>
       </div>}
+      <div className="assistant-questions">
+        <h3>Common questions</h3>
+        {guides.map(guide => <details key={guide.id}>
+          <summary>How do I use {guide.title}?</summary>
+          <button type="button" onClick={() => jumpTo(guide.route)}>Open {guide.title}</button>
+          <p>{guide.summary}</p>
+          {guide.fields.map(field => <details key={field.id}>
+            <summary>What does {field.label} mean?</summary>
+            <p>{field.instruction}</p>
+            {field.options && <p>Options: {field.options.join(', ')}</p>}
+          </details>)}
+        </details>)}
+      </div>
       <form onSubmit={event => { event.preventDefault(); ask(); }} className="assistant-input"><input aria-label="Ask a module question" value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about a module or field…" /><button type="submit" disabled={!question.trim()} aria-label="Send question"><SendOutlined /></button></form>
     </section>}
     <button type="button" className="assistant-launcher" aria-label="Open HATSOFF helicopter assistant" onClick={() => { if (open) { recognitionRef.current?.stop(); recognitionRef.current = null; setMic(false); } setOpen(value => !value); }}>
