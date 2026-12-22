@@ -34,6 +34,8 @@ const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('
 export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: (gadgets: Gadget[]) => void; pending: boolean }) {
   const [showProfile, setShowProfile] = useState(false);
   const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
+  const [gadgetPhotoBusyByPerson, setGadgetPhotoBusyByPerson] = useState<Record<number, boolean>>({});
+  const gadgetPhotoBusy = Object.values(gadgetPhotoBusyByPerson).some(Boolean);
   const gadgetCount = review.noOfPersons ?? (review.companions?.length ?? 0) + 1;
   const gadgets = Object.entries(gadgetsByPerson).flatMap(([person, items]) => items.map(({ clientId, ...item }) => ({ ...item, personIndex: Number(person) })));
   const gadgetsComplete = gadgets.every(item => item.name.trim() && item.serialNumber.trim());
@@ -50,7 +52,8 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
         {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index}
           visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}
           value={gadgetsByPerson[index] ?? []}
-          onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))} />)}
+          onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))}
+              onBusy={busy => setGadgetPhotoBusyByPerson(previous => ({ ...previous, [index]: busy }))} />)}
       </section>
       <div className="comparison-grid" role="table" aria-label="Visitor details comparison">
         <div role="row" className="comparison-row comparison-head">
@@ -72,7 +75,7 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
       <div className="button-group">
         <button type="button" className="button button--secondary" aria-expanded={showProfile} aria-controls="visitor-profile"
           onClick={() => setShowProfile(!showProfile)}>{showProfile ? 'Close visitor profile' : 'Open visitor profile'}</button>
-        <button type="button" className="button button--primary" disabled={!ready || pending || !gadgetsComplete} onClick={() => onConfirm(gadgets)}>
+        <button type="button" className="button button--primary" disabled={!ready || pending || !gadgetsComplete || gadgetPhotoBusy} onClick={() => { if (!gadgetPhotoBusy) onConfirm(gadgets); }}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Checking in…' : 'Confirm check-in'}
         </button>
       </div>
