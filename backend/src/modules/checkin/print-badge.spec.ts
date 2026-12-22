@@ -32,3 +32,39 @@ it('places the captured visitor face photo beside the visit QR code', async () =
   expect(html).toContain('<div class="portrait"><img src="' + facePhoto + '"');
   expect(html).toContain('aria-label="Visit QR code"');
 });
+
+
+it('keeps the visitor type visible and reserves a stable portrait slot when no photo was captured', async () => {
+  const html = await renderPrintBadge({
+    name: 'Alex Visitor', visitorType: 'Auditor', host: 'Test Host', branch: 'Bengaluru HQ', badgeNo: 'TENA-NOPHOTO',
+    visitId: '1234abcd-1234-1234-1234-12345678abcd', expires: new Date('2026-12-15T07:00:00Z'),
+    qrToken: 'v1|synthetic-pass-without-photo',
+  });
+  expect(html).toContain('<div class="category">Auditor</div>');
+  expect(html).toContain('<div class="portrait" aria-hidden="true"></div>');
+  expect(html).toContain('aria-label="Visit QR code"');
+  expect(html).not.toContain('<img ');
+});
+
+it.each(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General'])(
+  'prints the selected visitor type %s without changing the badge layout',
+  async visitorType => {
+    const html = await renderPrintBadge({
+      name: 'Visitor', visitorType, host: 'Host', branch: 'Bengaluru', badgeNo: 'TENA-TYPE01',
+      visitId: '1234abcd-1234-1234-1234-12345678abcd', expires: new Date('2026-12-15T07:00:00Z'),
+      qrToken: 'v1|synthetic-pass-type',
+    });
+    expect(html).toContain('<div class="category">' + visitorType + '</div>');
+    expect(html).toContain('class="qr"');
+    expect(html).toContain('class="portrait"');
+  },
+);
+
+it('defaults an absent visitor type to General', async () => {
+  const html = await renderPrintBadge({
+    name: 'Visitor', host: 'Host', branch: 'Bengaluru', badgeNo: 'TENA-DEFAULT',
+    visitId: '1234abcd-1234-1234-1234-12345678abcd', expires: new Date('2026-12-15T07:00:00Z'),
+    qrToken: 'v1|synthetic-pass-default',
+  });
+  expect(html).toContain('<div class="category">General</div>');
+});
