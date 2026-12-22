@@ -58,7 +58,8 @@ export class BrandingController {
     const { userId, tenantId } = req.user;
     const settings = { headline: input.headline.trim(), announcement: input.announcement.trim(), syncHero: input.syncHero,
       position: input.position, hero: image(input.hero), overview: image(input.overview), logo: image(input.logo),
-      primaryAccentColor: input.primaryAccentColor ?? '#0ea5e9', brandName: (input.brandName ?? 'HATSOFF Visitor Management').trim() };
+      ...(input.primaryAccentColor ? { primaryAccentColor: input.primaryAccentColor } : {}),
+      ...(input.brandName ? { brandName: input.brandName.trim() } : {}) };
     if (!settings.headline) throw new BadRequestException('Enter a headline');
     const revision = randomUUID();
     const updatedAt = new Date();

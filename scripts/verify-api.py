@@ -155,6 +155,9 @@ def run():
         assert http("GET", "/v1/branding", 200, bearer)["settings"] == branding
         unchanged = http("GET", "/v1/branding?revision=" + published["revision"], 200, bearer)
         assert unchanged == {"revision": published["revision"], "unchanged": True}
+    accented_branding = {**branding, "primaryAccentColor": "#0ea5e9", "brandName": "HATSOFF Visitor Management"}
+    accented = http("PATCH", "/v1/branding", 200, superuser, accented_branding)
+    assert http("GET", "/v1/branding", 200, superuser)["settings"] == accented_branding
     http("PATCH", "/v1/branding", 400, superuser, {**branding, "hero": "data:image/jpeg;base64,eA=="})
     defaults = {"headline": "Visitor operations", "announcement": "Register guests, manage gate access, and see who’s on site from one workspace.",
                 "position": "center", "syncHero": True, "logo": None, "hero": None, "overview": None}
