@@ -8,7 +8,7 @@ import { nationalityName, toVisitorPhone, VisitorPhoneFields } from './VisitorPh
 import { Field, Panel } from './components';
 import { visitorTypes, WorkspaceSelect } from './Controls';
 
-export type Companion = { fullName: string; email?: string; phone?: string; nationality?: string; visitorType: string };
+export type Companion = { fullName: string; email?: string; phone?: string; nationality?: string; visitorType?: string };
 export type Booking = { vehicleNo?: string; companions?: Companion[]; noOfPersons?: number };
 
 type Draft = { vehicleNo: string; companions: (Companion & { id: number })[] };
@@ -34,7 +34,7 @@ export function useBooking() {
     payload: (): Booking => ({
       vehicleNo: draft.vehicleNo.trim().toUpperCase() || undefined,
       companions: draft.companions.map(({ fullName, email, phone, nationality, visitorType }) => ({
-        fullName: fullName.trim(), email: email?.trim(), phone: toVisitorPhone(phone ?? '', nationality ?? 'IN'), nationality: nationality || undefined, visitorType,
+        fullName: fullName.trim(), email: email?.trim(), phone: toVisitorPhone(phone ?? '', nationality ?? 'IN'), nationality: nationality || undefined, visitorType: visitorType ?? 'General',
       })),
     }),
   };
@@ -113,7 +113,7 @@ export function BookingSummary({ vehicleNo, companions, noOfPersons }: Booking) 
     {Number(noOfPersons ?? (companions?.length ?? 0) + 1) > 1 &&
       <p><strong>Visitors</strong> <span>{noOfPersons ?? (companions?.length ?? 0) + 1} including the lead</span></p>}
     {Boolean(companions?.length) && <ol start={2}>{companions?.map((person, index) => <li key={index}>
-      {person.fullName} · {person.visitorType}{person.nationality && <span> · {nationalityName(person.nationality)}</span>}{person.phone && <span> · {person.phone}</span>}{person.email && <span> · {person.email}</span>}
+      {person.fullName} · {person.visitorType ?? 'General'}{person.nationality && <span> · {nationalityName(person.nationality)}</span>}{person.phone && <span> · {person.phone}</span>}{person.email && <span> · {person.email}</span>}
     </li>)}</ol>}
   </section>;
 }
