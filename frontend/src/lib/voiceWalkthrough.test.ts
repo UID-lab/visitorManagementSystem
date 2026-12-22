@@ -42,8 +42,8 @@ describe('microphone capture and recognition fallback', () => {
 
 
 it('enables on-device recognition and rejects engines that cannot guarantee local processing', () => {
-  const localEngine = { processLocally: false } as never;
-  expect(enableOnDeviceRecognition(localEngine)).toBe(true);
+  const localEngine = { processLocally: false };
+  expect(enableOnDeviceRecognition(localEngine as never)).toBe(true);
   expect(localEngine.processLocally).toBe(true);
   expect(enableOnDeviceRecognition({} as never)).toBe(false);
 });
