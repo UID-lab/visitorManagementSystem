@@ -17,9 +17,9 @@ type Decision = {
 type HistoryPage = { total: number; approved: number; rejected: number; pageSize: number; rows: Decision[] };
 const formatTime = (value: string) => new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 const statusLabel = (status: Decision['status']) => status === 'APPROVED' ? 'Approved' : 'Rejected';
-const visibleDecisionComment = (comment: string | null) => comment?.split(/\\r?\\n/)
-  .filter(line => !/visit reference\\s+[0-9a-f]{8}-[0-9a-f-]{27}/i.test(line))
-  .join('\\n').trim() || '';
+export const visibleDecisionComment = (comment: string | null) => comment?.split(/\r?\n/)
+  .filter(line => !/visit reference\s+[0-9a-f]{8}-[0-9a-f-]{27}/i.test(line))
+  .join('\n').trim() || '';
 
 export function ApprovalHistory() {
   const { data } = useWorkspace();
