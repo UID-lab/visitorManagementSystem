@@ -189,6 +189,10 @@ export function answerGuideQuestion(question: string, roles: GuideRole[], previo
   if (!selected && previous?.guideId === guide.id && previous.fieldId && /^(how|what|why|where|which|is it|required|optional|explain|tell me|and|it|this|that)/.test(query)) {
     selected = guide.fields.find(item => item.id === previous.fieldId);
   }
+  if (!selected && /\\b(fields|form fields|inputs)\\b/.test(query)) {
+    const fieldList = guide.fields.map(item => item.label + (item.required ? ' (required)' : ' (optional)')).join('; ');
+    return { guide, answer: guide.title + ' form fields: ' + fieldList + '.', context: { guideId: guide.id } };
+  }
   if (selected) {
     const required = selected.required ? 'Required field.' : 'Optional field.';
     const options = selected.options?.length ? ' Options: ' + selected.options.join(', ') + '.' : '';
