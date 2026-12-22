@@ -364,7 +364,22 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(preview.body).toMatchObject({ vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
     await remind(guard).expect(409);
     expect(preview.body.gadgets[0].serialNumber).toBe('SER-01');
-    await scan().expect(200);
+    await routes.post('/v1/checkin/qr/arrival').set('Authorization', auth(guard)).send({
+      qrToken: pass.qrToken, gateId: 'gate-blr-main', identityEvidence: [evidence, evidence],
+      gadgets: [
+        { personIndex: 0, name: 'Gate Camera', serialNumber: 'GATE-CAMERA-01', picture: sampleImage },
+        { personIndex: 1, name: 'Visitor Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage },
+      ],
+    }).expect(200);
+    const afterGateCapture = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
+      .set('Authorization', auth(guard)).expect(200);
+    expect(afterGateCapture.body.rows.find((row: any) => row.id === pass.visit.id)).toMatchObject({
+      gadgetCount: 4,
+      gadgets: expect.arrayContaining([
+        expect.objectContaining({ personIndex: 0, name: 'Gate Camera', serialNumber: 'GATE-CAMERA-01', picture: sampleImage }),
+        expect.objectContaining({ personIndex: 1, name: 'Visitor Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage }),
+      ]),
+    });
     await routes.post('/v1/checkin/'+pass.visit.id+'/checkout').set('Authorization',auth(guard)).expect(200);
   });
 
