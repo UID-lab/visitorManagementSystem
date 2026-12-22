@@ -172,7 +172,7 @@ export function answerGuideQuestion(question: string, roles: GuideRole[], previo
   if (!guide) {
     const fieldMatches = accessible.flatMap(candidate => candidate.fields.map(item => ({
       guide: candidate,
-      score: item.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? Math.max(2, keyword.split(' ').length) : 0), 0) +
+      score: item.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? 2 + normalize(keyword).split(' ').length * 2 : 0), 0) +
         (query.includes(normalize(item.label)) ? 4 : 0),
     }))).sort((a, b) => b.score - a.score);
     if (fieldMatches[0]?.score) guide = fieldMatches[0].guide;
@@ -183,7 +183,7 @@ export function answerGuideQuestion(question: string, roles: GuideRole[], previo
       ? { unavailable: true, message: 'That topic is outside the modules available to your current role. Contact your administrator if you need access.' }
       : { unavailable: true, message: 'I could not match that question to the local module guide. Try a module name or field label from your workspace.' };
   }
-  const fieldScore = (item: GuideField) => item.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? Math.max(2, keyword.split(' ').length) : 0), 0) + (query.includes(normalize(item.label)) ? 4 : 0);
+  const fieldScore = (item: GuideField) => item.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? 2 + normalize(keyword).split(' ').length * 2 : 0), 0) + (query.includes(normalize(item.label)) ? 4 : 0);
   const rankedFields = guide.fields.map(item => ({ item, score: fieldScore(item) })).sort((a, b) => b.score - a.score);
   let selected = rankedFields[0]?.score ? rankedFields[0].item : undefined;
   if (!selected && previous?.guideId === guide.id && previous.fieldId && /^(how|what|why|where|which|is it|required|optional|explain|tell me|and|it|this|that)/.test(query)) {
