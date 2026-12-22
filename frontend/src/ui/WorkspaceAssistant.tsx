@@ -127,9 +127,11 @@ export function WorkspaceAssistant() {
         <strong>{current.title}</strong><span>Step {step + 1} of {steps.length}</span><p>{current.description}</p>
         <div className="assistant-actions"><button type="button" disabled={step === 0} onClick={() => move(-1)}>Back</button><button type="button" onClick={() => step + 1 === steps.length ? exitTour() : move(1)}>{step + 1 === steps.length ? 'Finish' : 'Next'}</button><button type="button" onClick={exitTour}>Exit</button><button type="button" onClick={() => speakLocally(current.narration, true)}>Replay</button><button type="button" onClick={stopLocalSpeech}>Stop voice</button></div>
       </div>}
-      <div className="assistant-questions">
-        <h3>Common questions</h3>
-        <div className="assistant-module-links">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</div>
+      <section className="assistant-questions" aria-labelledby="assistant-guide-heading">
+        <h3 id="assistant-guide-heading">Guide & common questions</h3>
+        <p>Browse the modules available to your role. Open a module or expand its guide to see steps and field explanations.</p>
+        <h4>Browse available modules</h4>
+        <nav className="assistant-module-links" aria-label="Open an available module">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</div>
         {guides.map(guide => <details key={guide.id}>
           <summary>How do I use {guide.title}?</summary>
           <button type="button" onClick={() => jumpTo(guide.route)}>Open {guide.title}</button>
@@ -138,6 +140,9 @@ export function WorkspaceAssistant() {
             <summary>What does {field.label} mean?</summary>
             <p>{field.instruction}</p>
             {field.options && <p>Options: {field.options.join(', ')}</p>}
+            <button type="button" onClick={() => respond(`Explain the ${field.label} field in ${guide.title}.`)}>
+              Ask about this field
+            </button>
           </details>)}
         </details>)}
       </div>
