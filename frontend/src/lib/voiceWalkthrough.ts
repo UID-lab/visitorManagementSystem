@@ -2,12 +2,36 @@ export interface TourStep { title: string; description: string; route: string; n
 export interface LocalRecognition {
   lang: string; continuous: boolean; interimResults: boolean;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((event: { error?: string }) => void) | null; onend: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  onstart: (() => void) | null;
   start(): void; stop(): void; abort(): void;
 }
 export type RecognitionConstructor = new () => LocalRecognition;
 export function recognitionConstructor(scope: { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor }): RecognitionConstructor | undefined {
   return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
+}
+export function recognitionErrorMessage(error?: string): string {
+  switch (error) {
+    case 'not-allowed':
+    case 'service-not-allowed': return 'Microphone permission or speech service access was denied. Allow microphone access in browser site settings, then try again.';
+    case 'audio-capture': return 'No microphone was detected. Connect or enable a microphone, then try again.';
+    case 'no-speech': return 'No speech was detected. Move closer to the microphone and try again.';
+    case 'network': return 'The browser speech recognition service is unavailable. Check connectivity or use the text assistant.';
+    case 'aborted': return 'Voice listening was stopped.';
+    default: return 'Voice recognition encountered an error. Check microphone access or use the text assistant.';
+  }
+}
+export async function requestMicrophonePermission(mediaDevices?: { getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream> }): Promise<'granted' | 'denied' | 'unsupported'> {
+  const devices = mediaDevices ?? (typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined);
+  if (!devices?.getUserMedia) return 'unsupported';
+  try {
+    const stream = await devices.getUserMedia({ audio: true, video: false });
+    stream.getTracks().forEach(track => track.stop());
+    return 'granted';
+  } catch {
+    return 'denied';
+  }
 }
 export function chooseVoice<T extends { lang: string; default?: boolean }>(voices: T[], language = 'en-IN'): T | undefined {
   return voices.find(voice => voice.lang.toLowerCase() === language.toLowerCase()) ??
@@ -15,7 +39,7 @@ export function chooseVoice<T extends { lang: string; default?: boolean }>(voice
 }
 export function createTourSteps(route: string): TourStep[] {
   if (route === '/host/pre-register') return [
-    { title: 'Visitor Type', description: 'Choose the category that best describes the visitor.', route, narration: 'Choose the visitor type before completing the visitor profile.' },
+    { title: 'Visitor Type', description: 'Choose Pilot, Contractor, Family, Auditor, Govt Delegate or General.', route, narration: 'Choose the visitor type before completing the visitor profile.' },
     { title: 'Super Admin host and approver bypass', description: 'Super Admin registrations use the configured bypass and do not require selecting a host or approver.', route, narration: 'Super Admin registrations use the configured host and approver bypass.' },
     { title: 'Group roster', description: 'Add companions to register multiple visitors in one visit.', route, narration: 'Add each companion to the group roster.' },
     { title: 'Gadgets', description: 'Declare laptops, tablets or other equipment for the visit.', route, narration: 'Declare any gadgets that visitors will bring.' },
@@ -37,7 +61,10 @@ export function speakLocally(text: string, enabled: boolean): boolean {
   const synthesis = window.speechSynthesis;
   synthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
+  let spoken = false;
   const speak = () => {
+    if (spoken) return;
+    spoken = true;
     const voices = synthesis.getVoices();
     const voice = chooseVoice(voices, 'en-IN');
     if (voice) utterance.voice = voice;
@@ -47,8 +74,7 @@ export function speakLocally(text: string, enabled: boolean): boolean {
   else {
     const onVoices = () => { synthesis.removeEventListener('voiceschanged', onVoices); speak(); };
     synthesis.addEventListener('voiceschanged', onVoices, { once: true });
-    // Some browsers never fire voiceschanged; default voice selection is still safe.
-    window.setTimeout(() => { synthesis.removeEventListener('voiceschanged', onVoices); if (!synthesis.speaking) speak(); }, 900);
+    window.setTimeout(() => { synthesis.removeEventListener('voiceschanged', onVoices); speak(); }, 900);
   }
   return true;
 }
