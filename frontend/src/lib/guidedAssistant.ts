@@ -10,9 +10,9 @@ export const rolePermissions: Record<GuideRole, string[]> = {
   BRANCH_ADMIN: ['employee.manage', 'report.read', 'visitor.directory', 'visit.approve', 'presence.read'], SUPER_ADMIN: ['*'],
 };
 export const moduleGuides: ModuleGuide[] = [
-  { id: 'pre-registration', title: 'Pre-registration', route: '/host/pre-register', keywords: ['pre register','preregister','invite','schedule','visitor type','group roster','gadgets'], roles: ['HOST','BRANCH_ADMIN','SUPER_ADMIN'],
+  { id: 'pre-registration', title: 'Pre-registration', route: '/host/pre-register', keywords: ['pre register','preregister','invite','schedule','visitor type','group roster'], roles: ['HOST','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Create a visit before the guest arrives, assign its branch and host, schedule the visit and share the generated QR pass.',
-    steps: ['Enter the lead visitor profile and Visitor Type.','Add companions and vehicle information when needed.','Choose the branch, visit purpose, date and start/end times.','Complete host employee and meeting details; declare gadgets when applicable.','Review the visit and submit. The pass remains pending until required approvals are complete.'],
+    steps: ['Enter the lead visitor profile and Visitor Type.','Add companions and vehicle information when needed.','Choose the branch, visit purpose, date and start/end times.','Complete host employee and meeting details. Do not enter gadgets here; gate staff record optional gadgets during check-in.','Review the visit and submit. The pass remains pending until required approvals are complete.'],
     fields: [
       field('fullName','Visitor full name',['visitor name','full name','name'],true,'Enter the visitor’s full name; at least 2 characters are required.'),
       field('visitorType','Visitor Type',['visitor type','type'],true,'Choose the category that best describes the visitor.',['Pilot','Contractor','Family','Auditor','Govt Delegate','General']),
@@ -37,11 +37,10 @@ export const moduleGuides: ModuleGuide[] = [
       field('subject','Meeting subject',['meeting subject','subject'],true,'Enter a meeting subject of at least 2 and at most 120 characters.'),
       field('location','Location',['meeting location','location'],false,'Enter the meeting location if known; maximum 120 characters.'),
       field('agenda','Meeting agenda',['agenda','meeting agenda'],true,'Describe the meeting agenda in 2–1000 characters.'),
-      field('gadgets','Declared gadgets',['gadget','gadgets','equipment','serial number','gadget photo','device photo'],false,'Add up to six devices. Enter a name and serial number for each, then use the photo control to take a picture with a mobile camera or choose an image file. Photos are compressed before upload, saved with the visit and displayed in Visitor Directory details.')
     ] },
   { id: 'walk-in', title: 'Walk-in registration', route: '/reception/walk-in', keywords: ['walk in','walk-in','reception','visitor type','nationality','face photo','identity capture'], roles: ['RECEPTION','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Register a guest who has arrived without a pre-registration. A face photo and Government ID are required for each visitor before submission.',
-    steps: ['Enter the lead visitor profile and Visitor Type.','Choose Indian or Foreign National and provide a valid phone number.','Capture a face photo and Government ID for the lead and each companion.','Choose the branch, host and meeting category.','Add each declared gadget with its name, serial number and optional photo.','Review and register. The visit requires branch approval before gate entry.'],
+    steps: ['Enter the lead visitor profile and Visitor Type.','Choose Indian or Foreign National and provide a valid phone number.','Capture a face photo and Government ID for the lead and each companion.','Choose the branch, host and meeting category.','Complete the host employee and meeting details. Do not add gadgets in Walk-in registration; gate staff record optional gadgets during check-in.','Review and register. The visit requires branch approval before gate entry.'],
     fields: [
       field('fullName','Visitor name',['visitor name','full name','name'],true,'Enter the visitor’s full name; at least 2 characters are required.'),
       field('visitorType','Visitor Type',['visitor type','type'],true,'Choose the category that best describes the visitor.',['Pilot','Contractor','Family','Auditor','Govt Delegate','General']),
@@ -60,17 +59,16 @@ export const moduleGuides: ModuleGuide[] = [
       field('subject','Meeting subject',['meeting subject','subject'],true,'Enter a meeting subject of at least 2 and at most 120 characters.'),
       field('location','Location',['meeting location','location'],false,'Enter the meeting location if known; maximum 120 characters.'),
       field('agenda','Meeting agenda',['agenda','meeting agenda'],true,'Describe the agenda in 2–1000 characters.'),
-      field('gadgets','Declared gadgets',['gadget','gadgets','equipment','serial number','gadget photo','device photo'],false,'Add up to six devices. Enter a name and serial number for each, then take a photo with a mobile camera or choose an image file. Photos are saved with the visit and shown in Visitor Directory details.')
     ] },
-  { id: 'gate-checkin', title: 'Gate check-in', route: '/security/checkin', keywords: ['gate','check in','check-in','checkin','qr','scan','badge','gadget photo','identity capture'], roles: ['SECURITY','BRANCH_ADMIN','SUPER_ADMIN'],
+  { id: 'gate-checkin', title: 'Gate check-in', route: '/security/checkin', keywords: ['gate','check in','check-in','checkin','qr','scan','badge','gadget','gadgets','multiple gadgets','equipment photo','identity capture'], roles: ['SECURITY','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Verify a visitor pass, compare the scanned record, capture required arrival evidence and issue the active gate badge.',
-    steps: ['Choose the gate branch.','Start the QR camera and scan the visitor pass to review the decoded visit.','For pre-registered arrivals, capture a face photo and Government ID for every visitor.','Optionally add a declared gadget photo.','Generate the active pass and allow entry after validation.'],
+    steps: ['Choose the gate branch.','Start the QR camera and scan the visitor pass to review the decoded visit.','Capture a face photo and Government ID for every pre-registered visitor. Walk-in identity evidence is already captured by Reception.','Immediately below the face and Government ID cards, optionally add up to six gadgets for each visitor. Enter each device name and serial number; attach a camera photo or choose an image file if available. You can skip gadgets entirely.','Review the device list and generate the active pass. Gadget entry is optional and never replaces required identity evidence.'],
     fields: [
       field('branch','Gate branch',['branch','gate branch'],true,'Choose the branch associated with the active gate. A pass for another branch must be reviewed at its own branch.'),
       field('qrToken','QR token',['qr','qr token','pass token','scan'],true,'Use the camera to scan the visitor QR code, then review the visitor record before check-in.'),
       field('face','Face photo',['face','face photo','visitor photo'],true,'Capture a clear face photo for each person on a pre-registered visit.'),
       field('governmentId','Government ID',['government id','id document'],true,'Capture a readable Government ID for each person on a pre-registered visit.'),
-      field('gadgetPhoto','Gadget photo',['gadget photo','equipment photo','laptop photo'],false,'Use Add Gadget Photo to optionally capture the declared laptop, tablet or equipment.')
+      field('gadgets','Optional gadgets',['gadget','gadgets','multiple gadgets','equipment','serial number','gadget photo','device photo','optional gadgets'],false,'Gadgets are optional and are recorded in Gate Operations, not in Pre-registration or Walk-in registration. Below the face photo and Government ID capture cards, choose Add gadget to add up to six devices for this visitor. Each added device needs a name and serial number; its photo is optional. Mobile devices can open the rear camera, while desktop users can select an image. You may remove an entry before check-in. Saved gadget details and photos appear in Visitor Directory visit details.')
     ] },
   { id: 'approvals', title: 'Visit approvals', route: '/approvals', keywords: ['approval','approver','approve','reject','visit request','decision note','gadget review'], roles: ['APPROVER','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Review visit requests assigned to your approval scope, verify visitor and equipment details, and record decisions.',
@@ -91,7 +89,7 @@ export const moduleGuides: ModuleGuide[] = [
       field('status','Entry status',['entry status','status','checked in','approved','pending'],false,'Filter by an entry status or choose All statuses.',['All statuses','INVITED','PENDING_APPROVAL','APPROVED','REJECTED','CHECKED_IN','CHECKED_OUT','EXPIRED','CANCELLED']),
       field('visitorType','Visitor Type',['visitor type','type'],false,'The visitor type selected at registration is displayed beside the visitor name in the directory.'),
       field('identity','Identity evidence',['identity','face photo','government id','evidence'],false,'View the captured face photo and Government ID in the visitor detail view.'),
-      field('gadgets','Gadget photos',['gadgets','gadget photo','equipment'],false,'Captured gadget images appear in the visitor detail view when available.')
+      field('gadgets','Gadget photos',['gadgets','gadget photo','equipment'],false,'Gadget records are captured by Gate Operations after identity verification. Open the visit details to review each device name, serial number, visitor association and saved photo. If no gadget was added, the visit can still be checked in.')
     ] },
   { id: 'employees', title: 'Employee management', route: '/admin/employees', keywords: ['employee','staff','employee id','branch','role','bulk import','password reset'], roles: ['BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Create, edit, deactivate and import employee accounts, assign roles and branches, and manage password reset requests.',
