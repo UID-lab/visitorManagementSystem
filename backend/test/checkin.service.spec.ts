@@ -57,6 +57,18 @@ describe('CheckinService', () => {
     });
   });
 
+  it('roll-call includes both registration sources without a source filter', async () => {
+    const query = jest.fn().mockResolvedValue([
+      { visit_id: 'walk-in-1', source: 'WALK_IN', persons: 1, accounted: 0 },
+      { visit_id: 'pre-reg-1', source: 'PRE_REG', persons: 2, accounted: 0 },
+    ]);
+    const service = new CheckinService({ query } as any, queue as any);
+    const rows = await service.rollCall('b1', 't1');
+    expect(rows.map((row: any) => row.source)).toEqual(['WALK_IN', 'PRE_REG']);
+    expect(query.mock.calls[0][0]).toContain('v.source AS source');
+    expect(query.mock.calls[0][0]).not.toMatch(/v\.source\s*=/i);
+  });
+
   it('rejects check-out when not checked in', async () => {
     tx.query.mockImplementation((sql: string) =>
       sql.includes('FOR UPDATE') ? Promise.resolve([{ status: 'APPROVED' }]) : Promise.resolve([]));
