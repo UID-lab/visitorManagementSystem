@@ -130,6 +130,13 @@ export function WorkspaceAssistant() {
       <section className="assistant-questions" aria-labelledby="assistant-guide-heading">
         <h3 id="assistant-guide-heading">Guide & common questions</h3>
         <p>Browse the modules available to your role. Open a module or expand its guide to see steps and field explanations.</p>
+        {currentGuide && <div className="assistant-module-help">
+          <h4>Help for this screen</h4>
+          <div className="assistant-module-links">
+            <button type="button" onClick={() => respond(`How do I use ${currentGuide.title}?`)}>Explain this module</button>
+            <button type="button" onClick={() => respond(`What fields are on the ${currentGuide.title} form?`)}>List required and optional fields</button>
+          </div>
+        </div>}
         <h4>Browse available modules</h4>
         <nav className="assistant-module-links" aria-label="Open an available module">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</nav>
         {guides.some(guide => guide.id === 'gate-checkin') && <div className="assistant-quick-questions">
