@@ -2,7 +2,7 @@ import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { IdcardOutlined, LaptopOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
-export type Gadget = { name: string; serialNumber: string; picture?: string };
+export type Gadget = { clientId?: number; name: string; serialNumber: string; picture?: string };
 export type EntryDetails = {
   hostEmployeeId: string;
   subject: string;
@@ -69,22 +69,28 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
 }) {
   const [photoError, setPhotoError] = useState('');
   const pendingPhotos = useRef(0);
+  const nextGadgetId = useRef(0);
   const set = (key: 'hostEmployeeId' | 'subject' | 'agenda' | 'location', text: string) =>
     onChange(previous => ({ ...previous, [key]: text }));
-  const updateGadget = (index: number, patch: Partial<Gadget>) =>
-    onChange(previous => ({ ...previous, gadgets: previous.gadgets.map((gadget, itemIndex) => itemIndex === index ? { ...gadget, ...patch } : gadget) }));
-  const addGadget = () => onChange(previous => previous.gadgets.length >= 6 ? previous :
-    ({ ...previous, gadgets: [...previous.gadgets, { name: '', serialNumber: '' }] }));
-  const removeGadget = (index: number) =>
-    onChange(previous => ({ ...previous, gadgets: previous.gadgets.filter((_, itemIndex) => itemIndex !== index) }));
-  const capturePhoto = async (index: number, file?: File) => {
+  const updateGadget = (id: number, patch: Partial<Gadget>) =>
+    onChange(previous => ({ ...previous, gadgets: previous.gadgets.map((gadget, index) =>
+      (gadget.clientId ?? index + 1) === id ? { ...gadget, ...patch } : gadget) }));
+  const addGadget = () => {
+    const clientId = ++nextGadgetId.current;
+    onChange(previous => previous.gadgets.length >= 6 ? previous :
+      ({ ...previous, gadgets: [...previous.gadgets, { clientId, name: '', serialNumber: '' }] }));
+  };
+  const removeGadget = (id: number) =>
+    onChange(previous => ({ ...previous, gadgets: previous.gadgets.filter((gadget, index) =>
+      (gadget.clientId ?? index + 1) !== id) }));
+  const capturePhoto = async (id: number, file?: File) => {
     if (!file) return;
     setPhotoError('');
     pendingPhotos.current += 1;
     onBusy?.(true);
     try {
       const picture = await compressGadgetPhoto(file);
-      updateGadget(index, { picture });
+      updateGadget(id, { picture });
     } catch (error) {
       setPhotoError(error instanceof Error ? error.message : 'Could not process this gadget photo.');
     } finally {
@@ -110,7 +116,7 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
         </div>
         {value.gadgets.length === 0 && <p className="muted">No gadgets added. Add a device to record its name, serial number and photo.</p>}
         <ol className="gadget-list gadget-editor-list">
-          {value.gadgets.map((gadget, index) => <li className="gadget-row" key={index}>
+          {value.gadgets.map((gadget, index) => <li className="gadget-row" key={gadget.clientId ?? index}>
             <div className="form-grid">
               <Field id={`entry-gadget-name-${index}`} label={`Gadget ${index + 1} name`}>
                 <input id={`entry-gadget-name-${index}`} required minLength={1} maxLength={120} value={gadget.name}
@@ -126,9 +132,9 @@ export function EntryDetailsFields({ value, onChange, onBusy, employeeIdReadOnly
               <Field id={`entry-gadget-photo-${index}`} label="Gadget photo (optional)">
                 <input id={`entry-gadget-photo-${index}`} type="file" accept="image/*" capture="environment"
                   aria-label={`Capture or upload a photo for gadget ${index + 1}`}
-                  onChange={event => { void capturePhoto(index, event.target.files?.[0]); event.currentTarget.value = ''; }} />
+                  onChange={event => { void capturePhoto(gadget.clientId ?? index + 1, event.target.files?.[0]); event.currentTarget.value = ''; }} />
               </Field>
-              <button type="button" className="button button--secondary" onClick={() => removeGadget(index)}>
+              <button type="button" className="button button--secondary" onClick={() => removeGadget(gadget.clientId ?? index + 1)}>
                 <DeleteOutlined aria-hidden="true" /> Remove gadget
               </button>
             </div>
