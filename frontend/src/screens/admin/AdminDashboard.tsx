@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { BarChartOutlined, DownloadOutlined, MailOutlined } from '@ant-design/icons';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { todayInIndia as dateFor } from '../../lib/exports';
+import { formatDashboardDate } from '../../lib/dashboardDate';
 import { toast } from '../../ui/Toast';
 import { api } from '../../lib/api';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
@@ -74,7 +75,7 @@ export function AdminDashboard() {
           <div className="kpi" key={label}><dl><dt>{label}</dt><dd>{value}</dd></dl></div>)}
       </div>
       <div className="chart-grid">
-        <Chart title="Daily footfall" rows={totals.byDay.map(row => ({ label: row.day, checkins: row.checkins }))} />
+        <Chart title="Daily footfall" rows={totals.byDay.map(row => ({ label: formatDashboardDate(row.day), checkins: row.checkins }))} />
         <Chart title="Peak hours" rows={totals.byHour.map(row => ({ label: row.hour, checkins: row.checkins }))} />
       </div>
       <div className="report-division-panel"><Panel title="Visits by Division/Department" icon={<BarChartOutlined />}>
@@ -101,7 +102,7 @@ function Chart({ title, rows }: { title: string; rows: { label: string; checkins
   const axes = [
     <CartesianGrid key="grid" vertical={false} stroke="var(--line)" strokeDasharray="3 5" />,
     <XAxis key="x" dataKey="label" minTickGap={20} axisLine={false} tickLine={false} tick={ticks}
-      tickFormatter={value => daily ? value.slice(5).replace('-', '/') : value.slice(0, 2)} />,
+      tickFormatter={value => daily ? value : value.slice(0, 2)} />,
     <YAxis key="y" width={32} allowDecimals={false} axisLine={false} tickLine={false} tick={ticks} />,
     <Tooltip key="tooltip" contentStyle={{ color: 'var(--ink)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 }}
       itemStyle={{ color: 'var(--ink)' }} cursor={{ fill: 'var(--teal-pale)' }} />,

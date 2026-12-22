@@ -12,6 +12,7 @@ import { useBranding, defaultHero } from '../lib/branding';
 import { useVisitUpdates } from '../lib/visitQueries';
 import { ThemeToggle } from './Theme';
 import { Brand, StatusMessage } from './components';
+import { WorkspaceAssistant } from './WorkspaceAssistant';
 
 const workflows = [
   {
@@ -145,6 +146,7 @@ export function Workspace() {
           </Suspense>
         </main>
       </div>
+      <WorkspaceAssistant />
     </div>
   );
 }

@@ -107,8 +107,8 @@ export interface CreatedPass {
   visit: { status: string; scheduledStart: string; scheduledEnd: string; visitorDivision?: string };
 }
 
-export function PassSummary({ title, instructions, pass, visitor, children }: {
-  title: string; instructions: string; pass: CreatedPass; visitor: string; children: ReactNode;
+export function PassSummary({ title, instructions, pass, visitor, visitorType, children }: {
+  title: string; instructions: string; pass: CreatedPass; visitor: string; visitorType?: string; children: ReactNode;
 }) {
   const pending = pass.visit.status === 'PENDING_APPROVAL';
   const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -128,6 +128,7 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
           <div className="pass-code"><QRCodeSVG value={pass.qrToken} size={152} marginSize={4} title="Visitor check-in QR code" /></div>
           <dl>
             <div><dt>Visitor</dt><dd>{visitor}</dd></div>
+            <div><dt>Visitor type</dt><dd>{visitorType ?? 'General'}</dd></div>
             <div><dt>Host</dt><dd>{pass.hostName}</dd></div>
             <div><dt>Valid</dt><dd>{valid}</dd></div>
             <div><dt>Doors</dt><dd>{pass.branchName}</dd></div>

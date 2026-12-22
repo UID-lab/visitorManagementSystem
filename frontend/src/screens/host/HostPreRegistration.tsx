@@ -96,7 +96,7 @@ export function HostPreRegistration() {
 
   if (invite) {
     return (
-      <PassSummary title="Visit registered" instructions={invite.visit?.status === 'PENDING_APPROVAL' ? 'This pass cannot be used until approval is complete.' : 'Share this QR code with the visitor.'} pass={invite} visitor={form.getValues('fullName')}>
+      <PassSummary title="Visit registered" instructions={invite.visit?.status === 'PENDING_APPROVAL' ? 'This pass cannot be used until approval is complete.' : 'Share this QR code with the visitor.'} pass={invite} visitor={form.getValues('fullName')} visitorType={form.getValues('visitorType')}>
         <Link className="button button--secondary" to="/">Back to home</Link>
       </PassSummary>
     );

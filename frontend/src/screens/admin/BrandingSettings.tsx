@@ -48,7 +48,7 @@ export function BrandingSettings() {
 
   if (branding.isLoading) return <StatusMessage kind="loading">Loading branding…</StatusMessage>;
   if (branding.isError && !branding.data) return <StatusMessage kind="error">Could not load branding.</StatusMessage>;
-  return <form className="form-stack branding-settings" onSubmit={submit}>
+  return <form className="form-stack branding-settings branding-reference-layout" onSubmit={submit}>
     <PageHeader title="System branding & media" description="Manage the logo, sign-in imagery and Overview banner for your organization."
       actions={<div className="button-group">
         <button type="button" className="button button--secondary" disabled={save.isPending} onClick={() => setDraft(brandingDefaults)}>Reset to default</button>
