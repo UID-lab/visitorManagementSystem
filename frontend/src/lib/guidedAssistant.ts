@@ -100,7 +100,7 @@ export const moduleGuides: ModuleGuide[] = [
       field('branchId','Branch',['branch','branch assignment'],true,'Choose the branch where the employee will work.'),
       field('role','System role',['role','access role','permission'],true,'Choose the least-privileged role required for the employee. Branch Admin can assign Host, Approver, Security or Reception; Super Admin can additionally assign Branch Admin and Super Admin.',['HOST','APPROVER','SECURITY','RECEPTION','BRANCH_ADMIN','SUPER_ADMIN']),
       field('department','Department',['department','division'],true,'Enter the employee’s department; maximum 120 characters.'),
-      field('bulkFile','Bulk import file',['bulk import','csv','xlsx','roster'],false,'Upload a CSV or XLSX roster of up to 50 employees. Required columns are Full name, Email, Employee ID and Department. Imported employees receive the Host role by default.'),
+      field('bulkFile','Bulk import file',['bulk import','bulk employee import','csv','xlsx','roster'],false,'Upload a CSV or XLSX roster of up to 50 employees. Required columns are Full name, Email, Employee ID and Department. Imported employees receive the Host role by default.'),
       field('passwordReset','Password reset request',['password reset','reset password','password request'],false,'The password-reset queue shows the requested employee email and request timestamp. Use the reset action to send a reset link.')
     ] },
   { id: 'reports', title: 'Admin dashboard', route: '/admin/dashboard', keywords: ['dashboard','report','analytics','footfall','overstay','export','date range','division'], roles: ['BRANCH_ADMIN','SUPER_ADMIN'],
@@ -166,7 +166,7 @@ const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\s-]/g
 export function answerGuideQuestion(question: string, roles: GuideRole[], previous?: GuideContext): { guide: ModuleGuide; answer: string; context: GuideContext } | { unavailable: true; message: string } {
   const query = normalize(question);
   const accessible = guidesForRoles(roles);
-  const guideScore = (guide: ModuleGuide) => guide.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? Math.max(2, keyword.split(' ').length) : 0), 0) + (query.includes(normalize(guide.title)) ? 5 : 0);
+  const guideScore = (guide: ModuleGuide) => guide.keywords.reduce((total, keyword) => total + (query.includes(normalize(keyword)) ? 2 + normalize(keyword).split(' ').length * 2 : 0), 0) + (query.includes(normalize(guide.title)) ? 5 : 0);
   const ranked = accessible.map(guide => ({ guide, score: guideScore(guide) })).sort((a, b) => b.score - a.score);
   let guide = ranked[0]?.score ? ranked[0].guide : accessible.find(item => item.id === previous?.guideId);
   if (!guide) {
