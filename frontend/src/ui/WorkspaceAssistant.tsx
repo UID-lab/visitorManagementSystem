@@ -129,7 +129,7 @@ export function WorkspaceAssistant() {
       </div>}
       <div className="assistant-questions">
         <h3>Common questions</h3>
-        <div className="assistant-module-links">{guides.map(guide => <button type="button" key={guide.id} onClick={() => jumpTo(guide.route)}>How do I open {guide.title}?</button>)}</div>
+        <div className="assistant-module-links">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</div>
         {guides.map(guide => <details key={guide.id}>
           <summary>How do I use {guide.title}?</summary>
           <button type="button" onClick={() => jumpTo(guide.route)}>Open {guide.title}</button>
