@@ -16,6 +16,8 @@ export interface Review extends Booking {
   host: string;
   meeting?: { category: string; subject?: string; agenda?: string; location?: string };
   gadgets?: Gadget[];
+  approvalPolicy?: string;
+  branchApproved?: boolean;
   starts: string;
   ends: string;
   fields: { key: string; submitted: string | null; stored: string | null; match: boolean | null }[];
@@ -29,11 +31,15 @@ const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('
 
 export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: () => void; pending: boolean }) {
   const [showProfile, setShowProfile] = useState(false);
-  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing;
+  const groupNeedsApprover = Boolean(review.companions?.length) &&
+    ['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(review.approvalPolicy ?? '');
+  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing &&
+    (!groupNeedsApprover || review.branchApproved === true);
   return <>
     <Panel title="Compare visitor details" subtitle={`${review.branch} · Host: ${review.host}`} icon={<IdcardOutlined />}>
       <IdentityThumbnails visitId={review.visitId} count={review.evidenceCount} />
       {review.identityMissing && <StatusMessage kind="error">Entry blocked. Reception must register this walk-in with all required identity images.</StatusMessage>}
+      {groupNeedsApprover && !review.branchApproved && <StatusMessage kind="error">Entry blocked. This group visit is waiting for branch approval.</StatusMessage>}
       <div className="comparison-grid" role="table" aria-label="Visitor details comparison">
         <div role="row" className="comparison-row comparison-head">
           <span role="columnheader">Field</span><span role="columnheader">Submitted</span>
