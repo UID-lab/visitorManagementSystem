@@ -28,7 +28,7 @@ function timeInside(start: string, end?: string) {
 const tone = (status: string) => ['CHECKED_IN', 'APPROVED'].includes(status) ? 'success' :
   status === 'PENDING_APPROVAL' ? 'pending' : status === 'REJECTED' ? 'danger' : 'neutral';
 interface Visit extends Booking {
-  id: string; status: string; visitor: string; visitorType?: string; company?: string; phone?: string; email?: string; nationality?: string;
+  id: string; status: string; source?: 'PRE_REG' | 'WALK_IN'; visitor: string; visitorType?: string; company?: string; phone?: string; email?: string; nationality?: string;
   host: string; division?: string; badgeNo?: string; starts: string; checkedInAt?: string; checkedOutAt?: string;
   gadgetNames?: string[]; gadgets?: Gadget[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
 }
@@ -78,7 +78,7 @@ export function VisitorDirectory() {
             <th>Check-in / out</th><th>Equipment & pass</th><th>Entry clearance</th></tr></thead>
           <tbody>{result.rows.map(visit => <tr key={visit.id}>
             <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} showPlaceholder /></td>
-            <td><strong>{visit.visitor}</strong>{visit.visitorType && <span className="registry-chip">{visit.visitorType}</span>}{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
+            <td><strong>{visit.visitor}</strong>{visit.source === 'WALK_IN' && <span className="registry-chip">Walk-in</span>}{visit.visitorType && <span className="registry-chip">{visit.visitorType}</span>}{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
             <td>{visit.phone && <div className="directory-phone">{visit.nationality && <CountryFlag country={visit.nationality} />}<span>{visit.phone}</span></div>}
               {visit.nationality && <span className="registry-chip">{nationalityName(visit.nationality)}</span>}
               {!visit.nationality && !visit.phone && '—'}</td>
