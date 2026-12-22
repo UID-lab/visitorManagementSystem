@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IdentityEvidenceInput } from '../visitors/visit.dto';
+import { GadgetInput, IdentityEvidenceInput } from '../visitors/visit.dto';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
 import { Request } from 'express';
 import { AuthedUser } from '../../common/auth.types';
@@ -14,11 +14,15 @@ class PassInput { @IsString() @Length(1, 2048) qrToken!: string; }
 class QrEntryInput extends PassInput {
   @IsString() @Length(1, 36) gateId!: string;
   @IsOptional() @IsString() @Length(1, 32) pin?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(300) @ValidateNested({ each: true }) @Type(() => GadgetInput)
+  gadgets?: GadgetInput[];
 }
 class ArrivalInput extends PassInput {
   @IsString() @Length(1, 36) gateId!: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => IdentityEvidenceInput)
   identityEvidence!: IdentityEvidenceInput[];
+  @IsOptional() @IsArray() @ArrayMaxSize(300) @ValidateNested({ each: true }) @Type(() => GadgetInput)
+  gadgets?: GadgetInput[];
 }
 
 class ManualEntryInput {
@@ -43,14 +47,14 @@ export class CheckinController {
   @HttpCode(200)
   @RequirePermissions('checkin.execute')
   checkInQr(@Req() req: Request & { user: AuthedUser }, @Body() b: QrEntryInput) {
-    return this.checkin.checkInByQr(b.qrToken, b.gateId, b.pin, req.user);
+    return this.checkin.checkInByQr(b.qrToken, b.gateId, b.pin, req.user, b.gadgets ?? []);
   }
 
   @Post('qr/arrival')
   @HttpCode(200)
   @RequirePermissions('checkin.execute')
   arrival(@Req() req: Request & { user: AuthedUser }, @Body() input: ArrivalInput) {
-    return this.checkin.captureArrival(input.qrToken, input.gateId, req.user, input.identityEvidence);
+    return this.checkin.captureArrival(input.qrToken, input.gateId, req.user, input.identityEvidence, input.gadgets ?? []);
   }
 
   @Post('manual')
