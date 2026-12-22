@@ -258,7 +258,11 @@ function openBadgeWindow(html: string) {
   const w = window.open('', '_blank');
   if (!w) return;
   w.opener = null;
+  // Wait for the badge document and its embedded portrait to load before printing.
+  w.addEventListener('load', () => {
+    w.focus();
+    w.print();
+  }, { once: true });
   w.document.write(html);
   w.document.close();
-  w.setTimeout(() => w.print(), 0);
 }
