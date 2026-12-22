@@ -85,7 +85,7 @@ export function VisitorDirectory() {
             <td>{visit.host}{visit.division && <small>{visit.division}</small>}</td>
             <td>{visit.checkedInAt ? <><time dateTime={visit.checkedInAt}>{clock(visit.checkedInAt)}</time>
               <small>{visit.checkedOutAt ? `Out ${clock(visit.checkedOutAt)} · ${timeInside(visit.checkedInAt, visit.checkedOutAt)} inside` : `${timeInside(visit.checkedInAt)} ago`}</small></>
-              : <><span>{visit.status === 'INVITED' ? 'Pre-registered' : '—'}</span>{visit.status === 'INVITED' && <small>{timestamp(visit.starts)}</small>}</>}</td>
+              : <><span>{visit.source === 'WALK_IN' ? 'Walk-in' : visit.source === 'PRE_REG' ? 'Pre-registered' : '—'}</span>{visit.status === 'INVITED' && <small>{timestamp(visit.starts)}</small>}</>}</td>
             <td><div className="directory-equipment">
               {visit.gadgetCount ? <><LaptopOutlined aria-hidden="true" /> {visit.gadgets?.length ? visit.gadgets.map(item => item.name).join(', ') : `${visit.gadgetCount} declared`}</>
                 : <><StopOutlined aria-hidden="true" /> No equipment</>}
