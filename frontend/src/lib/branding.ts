@@ -11,6 +11,8 @@ export interface BrandingSettings {
   hero: string | null;
   overview: string | null;
   logo: string | null;
+  primaryAccentColor: string;
+  brandName: string;
 }
 
 export interface BrandingResponse {
@@ -25,8 +27,13 @@ export const brandingDefaults: BrandingSettings = {
   headline: 'Visitor operations',
   announcement: 'Register guests, manage gate access, and see who’s on site from one workspace.',
   syncHero: true, position: 'center', hero: null, overview: null, logo: null,
+  primaryAccentColor: '#0ea5e9', brandName: 'HATSOFF Visitor Management',
 };
 export const defaultHero = '/hatsoff-simulator.webp';
+
+export function normalizeBrandingSettings(value: Partial<BrandingSettings> | null | undefined): BrandingSettings {
+  return { ...brandingDefaults, ...(value ?? {}) };
+}
 
 export function useBranding(publicOnly = false) {
   const client = useQueryClient();
@@ -43,5 +50,5 @@ export function useBranding(publicOnly = false) {
     refetchInterval: 2000,
     staleTime: 1000,
   });
-  return { ...query, brandingKey, ready: query.isSuccess || query.isError, settings: query.data?.settings ?? brandingDefaults };
+  return { ...query, brandingKey, ready: query.isSuccess || query.isError, settings: normalizeBrandingSettings(query.data?.settings) };
 }

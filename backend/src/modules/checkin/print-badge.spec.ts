@@ -19,3 +19,16 @@ it('prints a self-contained badge with real codes, the Bangalore timezone and es
   expect(html).toMatch(/aria-label="Badge barcode"><svg/);
   expect(html).not.toContain('<img ');
 });
+
+
+it('places the captured visitor face photo beside the visit QR code', async () => {
+  const facePhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==';
+  const html = await renderPrintBadge({
+    name: 'Alex Visitor', host: 'Test Host', branch: 'Bengaluru HQ', badgeNo: 'TENA-FACE01',
+    visitId: '1234abcd-1234-1234-1234-12345678abcd', expires: new Date('2026-12-15T07:00:00Z'),
+    qrToken: 'v1|synthetic-pass-for-face', facePhoto,
+  });
+  expect(html).toContain('img-src data:');
+  expect(html).toContain('<div class="portrait"><img src="' + facePhoto + '"');
+  expect(html).toContain('aria-label="Visit QR code"');
+});

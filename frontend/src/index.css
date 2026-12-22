@@ -999,3 +999,8 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .visitor-pass { position: absolute !important; inset: 0 auto auto 0 !important; width: 90mm !important; max-width: 90mm !important; margin: 0 !important; box-shadow: none !important; border: 1px solid #19364b !important; }
   .pass-actions, .page-header, .site-copyright { display: none !important; }
 }
+
+.branding-accent-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.branding-accent-section h3 { margin: 0; font-size: 15px; font-weight: 800; }
+.branding-accent-section > p { margin: 4px 0 12px; color: var(--muted); font-size: 12px; }
+.branding-accent-section input[type="color"] { min-height: 45px; padding: 4px; cursor: pointer; }

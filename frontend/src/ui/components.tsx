@@ -8,12 +8,11 @@ import {
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-
 export function Brand({ publicOnly = false }: { publicOnly?: boolean }) {
   const { settings } = useBranding(publicOnly);
   return <span className={`brand brand--corporate${settings.logo ? '' : ' brand--default'}`}>
     <img src={settings.logo || '/hatsoff-logo.svg'} alt="HATSOFF Visitor Management" />
-    {settings.logo && <small>Visitor Management</small>}
+    {settings.logo && <small>{settings.brandName}</small>}
   </span>;
 }
 

@@ -5,7 +5,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { endTabSession } from '../lib/api';
 import { readSession } from '../lib/session';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useWorkspace } from '../lib/workspace';
 import { useBranding, defaultHero } from '../lib/branding';
@@ -73,6 +73,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 export function Workspace() {
   useVisitUpdates();
   const access = useWorkspace();
+  const branding = useBranding();
   const client = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -104,7 +105,7 @@ export function Workspace() {
   );
 
   return (
-    <div className="workspace">
+    <div className="workspace" style={{ '--teal': branding.settings.primaryAccentColor, '--teal-hover': branding.settings.primaryAccentColor } as CSSProperties}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className="sidebar">
         <Link to="/" className="brand-link"><Brand /></Link>

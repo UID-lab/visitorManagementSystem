@@ -18,17 +18,20 @@ interface Badge {
   visitId: string;
   expires: Date;
   qrToken: string;
+  facePhoto?: string;
 }
 
 export async function renderPrintBadge(badge: Badge) {
   const qr = (await QRCode.toString(badge.qrToken, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' })).trim();
   const barcode = toSVG({ bcid: 'code128', text: badge.badgeNo, height: 10, paddingwidth: 10 });
+  const facePhoto = badge.facePhoto && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(badge.facePhoto)
+    ? `<div class="portrait"><img src="${badge.facePhoto}" alt="Visitor face"></div>` : '<div class="portrait" aria-hidden="true"></div>';
   const expires = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
   }).format(badge.expires);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Visitor pass</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Visitor pass</title>
 <style>
   *{box-sizing:border-box} body{margin:0;background:#edf0ef;color:#101a2b;font:16px Arial,Helvetica,sans-serif}
   .sheet{position:relative;container-type:inline-size;width:min(98vw,850px);margin:3vh auto;background:white;border-radius:24px;padding:2%;box-shadow:0 4px 18px #10223426}
@@ -47,12 +50,12 @@ export async function renderPrintBadge(badge: Badge) {
   .heading{display:flex;flex-direction:column;background:#101a2b;text-align:center}
   h1{margin:auto 0;color:white;font-size:7.3cqw;letter-spacing:.012em;white-space:nowrap}
   .category{color:#101a2b;font-weight:800;letter-spacing:.15em;font-size:6.1cqw;line-height:1.12;background:#09aa81}
-  .details{display:grid;grid-template-columns:minmax(0,1fr) 30%;gap:2cqw;align-items:center;margin:0 6%}
+  .details{display:grid;grid-template-columns:minmax(0,1fr) 23% 21%;gap:1.4cqw;align-items:center;margin:0 6%}
   .name,.company,.facts{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
   .name{font-size:9cqw;font-weight:800;line-height:1.02;-webkit-line-clamp:2}
   .company{font-size:4.2cqw;color:#364656;line-height:1.15;margin:.6cqw 0 1.4cqw;-webkit-line-clamp:1}
   .facts{font-size:3.5cqw;line-height:1.16;-webkit-line-clamp:3}.qr svg,.barcode svg{display:block;width:100%;height:auto}
-  .qr{align-self:center}.expiry,.serial{display:flex;align-items:center;justify-content:space-between;margin:0 6%;font-size:2.9cqw;min-width:0}
+  .qr{align-self:center}.portrait{display:grid;place-items:center;min-width:0;aspect-ratio:1;border:1px solid #d6e0e5;border-radius:50%;overflow:hidden;background:#edf3f5}.portrait img{display:block;width:100%;height:100%;object-fit:cover}.expiry,.serial{display:flex;align-items:center;justify-content:space-between;margin:0 6%;font-size:2.9cqw;min-width:0}
   .expiry{background:#101a2b;color:white;gap:.75cqw;white-space:nowrap;padding-right:.8cqw;font-size:2.75cqw}
   .expiry strong{display:grid;place-items:center;background:#bf3c15;padding:0 1.2cqw;height:100%}.expiry small{margin-left:auto;color:#e3e7ec}.serial{font-size:3.35cqw;gap:1cqw}
   .barcode{width:35%;flex:none}.side{position:absolute;writing-mode:vertical-rl;transform:rotate(180deg);color:white;font-weight:bold;font-size:2.25cqw;letter-spacing:.08em;padding:1.6cqw .55cqw}
@@ -69,7 +72,7 @@ export async function renderPrintBadge(badge: Badge) {
   <div class="heading"><h1>VISITOR PASS</h1><div class="category">${escape(badge.visitorType ?? 'VISITOR')}</div></div></header>
   <div class="details"><div><div class="name">${escape(badge.name)}</div><div class="company">${escape(badge.company ?? '')}</div>
   <div class="facts"><strong>Host:</strong> ${escape(badge.host)}<br><strong>Location:</strong> ${escape(badge.branch)}</div></div>
-  <div class="qr" role="img" aria-label="Visit QR code">${qr}</div></div>
+  <div class="qr" role="img" aria-label="Visit QR code">${qr}</div>${facePhoto}</div>
   <div class="expiry"><strong>⚠︎ EXPIRY</strong><span><b>Until:</b> ${escape(expires)} IST</span><small>ID: ${escape(badge.visitId.slice(0, 8).toUpperCase())}</small></div>
   <div class="serial"><span><b>Badge:</b> ${escape(badge.badgeNo)}</span><div class="barcode" role="img" aria-label="Badge barcode">${barcode}</div></div>
   <footer>Security Verified / HATSOFF Aviation</footer><span class="side side-left" aria-hidden="true">VISITOR</span>

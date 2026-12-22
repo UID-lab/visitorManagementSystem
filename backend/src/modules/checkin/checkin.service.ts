@@ -1,4 +1,4 @@
-import { evidenceRow } from '../visitors/evidence-crypto';
+import { evidenceRow, openEvidence } from '../visitors/evidence-crypto';
 import { renderPrintBadge } from './print-badge';
 import { DateTime } from 'luxon';
 import { Injectable, ConflictException, ForbiddenException, GoneException, UnprocessableEntityException } from '@nestjs/common';
@@ -154,8 +154,11 @@ export class CheckinService {
       );
       const expires = new Date(v.scheduled_end);
       const qrToken = signPass(visitId, expires);
+      const [faceEvidence] = await em.query('SELECT face FROM visit_identity_evidence WHERE visit_id=? AND person_index=0', [visitId]);
+      const facePhoto = faceEvidence?.face
+        ? `data:image/jpeg;base64,${openEvidence(Buffer.from(faceEvidence.face), visitId, 0, 'face').toString('base64')}` : undefined;
       const badgeHtml = await renderPrintBadge({
-        name: v.full_name, company: v.company, visitorType: v.visitor_type, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken,
+        name: v.full_name, company: v.company, visitorType: v.visitor_type, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken, facePhoto,
       });
       const pass = arrival ? { qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active') } : {};
       await this.queue.enqueueCheckInNotification(visitId, em);
