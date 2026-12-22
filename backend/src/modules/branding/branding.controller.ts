@@ -16,8 +16,8 @@ class BrandingInput {
   @IsOptional() @IsString() @MaxLength(maxImage) hero!: string | null;
   @IsOptional() @IsString() @MaxLength(maxImage) overview!: string | null;
   @IsOptional() @IsString() @MaxLength(320_000) logo!: string | null;
-  @IsString() @Matches(/^#[0-9A-Fa-f]{6}$/) primaryAccentColor!: string;
-  @IsString() @Length(2, 60) brandName!: string;
+  @IsOptional() @IsString() @Matches(/^#[0-9A-Fa-f]{6}$/) primaryAccentColor?: string;
+  @IsOptional() @IsString() @Length(2, 60) brandName?: string;
 }
 
 function image(value?: string | null) {
@@ -58,7 +58,7 @@ export class BrandingController {
     const { userId, tenantId } = req.user;
     const settings = { headline: input.headline.trim(), announcement: input.announcement.trim(), syncHero: input.syncHero,
       position: input.position, hero: image(input.hero), overview: image(input.overview), logo: image(input.logo),
-      primaryAccentColor: input.primaryAccentColor, brandName: input.brandName.trim() };
+      primaryAccentColor: input.primaryAccentColor ?? '#0ea5e9', brandName: (input.brandName ?? 'HATSOFF Visitor Management').trim() };
     if (!settings.headline) throw new BadRequestException('Enter a headline');
     const revision = randomUUID();
     const updatedAt = new Date();
