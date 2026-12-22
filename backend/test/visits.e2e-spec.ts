@@ -192,7 +192,10 @@ describe('Visitor lifecycle (e2e)', () => {
       .post('/v1/checkin/qr')
       .set('Authorization', `Bearer ${guard}`)
       .set('Idempotency-Key', checkinKey)
-      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' });
+      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main', gadgets: [
+        { personIndex: 0, name: 'Gate Laptop', serialNumber: 'GATE-LAPTOP-01', picture: sampleImage },
+        { personIndex: 1, name: 'Gate Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage },
+      ] });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ visitId: created.visit.id, status: 'CHECKED_IN' });
   });
