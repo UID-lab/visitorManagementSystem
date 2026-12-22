@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { ArrivalVerification } from './ArrivalVerification';
 import type { IdentityEvidence } from '../../ui/IdentityCapture';
+import type { Gadget } from '../../ui/EntryDetails';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from '@ant-design/icons';
@@ -75,9 +76,10 @@ export function SecurityCheckInOut() {
 
   const doCheckIn = useMutation({
     meta: { successToast: 'Visitor checked in.', errorToast: 'Check-in failed.' },
-    mutationFn: ({ qrToken, identityEvidence }: { qrToken: string; identityEvidence?: IdentityEvidence[] }) =>
+    mutationFn: ({ qrToken, identityEvidence, gadgets }: { qrToken: string; identityEvidence?: IdentityEvidence[]; gadgets?: Gadget[] }) =>
       api.post<CheckInResult>(identityEvidence ? '/checkin/qr/arrival' : '/checkin/qr', {
         qrToken, gateId: branch?.gateId, identityEvidence,
+        gadgets: gadgets?.map(({ clientId, ...gadget }) => gadget) ?? [],
       }).then(r => r.data),
     onSuccess: (value) => { setResult(value); setReviewed(null); setError(''); void refreshVisitLists(client); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Check-in failed.' : 'SCAN_FAILED'),
@@ -170,7 +172,7 @@ export function SecurityCheckInOut() {
     <PageHeader title="Security Scan & Gate Check-In" description={`Verify arrivals at ${branch?.name ?? 'the gate'} and issue active passes.`} />
     {error && <Callout tone="error">{error}</Callout>}
     <ArrivalVerification key={reviewed.review.visitId} review={reviewed.review} pending={doCheckIn.isPending}
-      onConfirm={identityEvidence => doCheckIn.mutate({ qrToken: reviewed.token, identityEvidence })} />
+      onConfirm={(identityEvidence, gadgets) => doCheckIn.mutate({ qrToken: reviewed.token, identityEvidence, gadgets })} />
     <button className="button button--secondary arrival-back" type="button" disabled={doCheckIn.isPending}
       onClick={() => { setReviewed(null); setError(''); }}>Back to Gate operations</button>
   </>;
@@ -238,7 +240,7 @@ export function SecurityCheckInOut() {
         </li>)}</ul>
       </Panel>}
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
-        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate({ qrToken: reviewed.token })} />
+        pending={doCheckIn.isPending} onConfirm={gadgets => doCheckIn.mutate({ qrToken: reviewed.token, gadgets })} />
         {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
           subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
           <button type="button" className="button button--secondary" disabled={reminder.isPending}
