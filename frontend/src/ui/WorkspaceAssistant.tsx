@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { CloseOutlined, SendOutlined } from '@ant-design/icons';
 import { useWorkspace } from '../lib/workspace';
 import { answerGuideQuestion, guidesForRoles, rolesForAccess, type GuideContext } from '../lib/guidedAssistant';
-import { createTourSteps, recognitionConstructor, recognitionErrorMessage, requestMicrophonePermission, speakLocally, stopLocalSpeech, type LocalRecognition, type RecognitionConstructor } from '../lib/voiceWalkthrough';
+import { createTourSteps, recognitionConstructor, enableOnDeviceRecognition, recognitionErrorMessage, requestMicrophonePermission, speakLocally, stopLocalSpeech, type LocalRecognition, type RecognitionConstructor } from '../lib/voiceWalkthrough';
 export function WorkspaceAssistant() {
   const access = useWorkspace();
   const location = useLocation();
@@ -85,6 +85,10 @@ export function WorkspaceAssistant() {
     if (permission === 'denied') { setVoiceMessage('Microphone permission was denied. Allow microphone access in browser site settings, then try again.'); return; }
     try {
       const recognition = new Constructor();
+      if (!enableOnDeviceRecognition(recognition)) {
+        setVoiceMessage('This browser does not expose on-device speech recognition. Voice input is disabled to keep visitor information in the browser. Use the text assistant or tour controls.');
+        return;
+      }
       recognitionRef.current = recognition;
       recognition.lang = 'en-IN';
       recognition.continuous = false;
