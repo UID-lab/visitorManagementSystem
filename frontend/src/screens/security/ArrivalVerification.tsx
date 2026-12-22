@@ -12,6 +12,8 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
 }) {
   const [captures, setCaptures] = useState<Record<number, Partial<IdentityEvidence>>>({});
   const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
+  const [gadgetPhotoBusyByPerson, setGadgetPhotoBusyByPerson] = useState<Record<number, boolean>>({});
+  const gadgetPhotoBusy = Object.values(gadgetPhotoBusyByPerson).some(Boolean);
   const heading = useRef<HTMLDivElement>(null);
   const names = [review.fields.find(field => field.key === 'fullName'), ...(review.companions ?? [])];
   const count = review.noOfPersons ?? names.length;
@@ -55,12 +57,13 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
             <GadgetCaptureFields personIndex={index}
               visitorLabel={index === 0 ? field('fullName') : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}
               value={gadgetsByPerson[index] ?? []}
-              onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))} />
+              onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))}
+              onBusy={busy => setGadgetPhotoBusyByPerson(previous => ({ ...previous, [index]: busy }))} />
           </div>)}
         </section>
         {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
-        <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !gadgetsComplete || !email}
-          onClick={() => { if (complete && gadgetsComplete) onConfirm(evidence, gadgets); }}>
+        <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !gadgetsComplete || gadgetPhotoBusy || !email}
+          onClick={() => { if (complete && gadgetsComplete && !gadgetPhotoBusy) onConfirm(evidence, gadgets); }}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Issuing pass…' : 'Generate Pass & Allow Inside'}
         </button>
         {email && <p className="muted arrival-email">The active pass will be emailed to {email}.</p>}
