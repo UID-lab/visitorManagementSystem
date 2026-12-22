@@ -5,7 +5,7 @@ import { Callout, Panel } from '../../ui/components';
 import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
 import type { Review } from './GuardReview';
 import { GadgetCaptureFields } from '../../ui/GadgetCapture';
-import type { Gadget } from '../../ui/EntryDetails';
+import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 
 export function ArrivalVerification({ review, pending, onConfirm }: {
   review: Review; pending: boolean; onConfirm: (evidence: IdentityEvidence[], gadgets: Gadget[]) => void;
@@ -61,6 +61,7 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
               onBusy={busy => setGadgetPhotoBusyByPerson(previous => ({ ...previous, [index]: busy }))} />
           </div>)}
         </section>
+        <DeclaredGadgets gadgets={review.gadgets} />
         {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
         <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !gadgetsComplete || gadgetPhotoBusy || !email}
           onClick={() => { if (complete && gadgetsComplete && !gadgetPhotoBusy) onConfirm(evidence, gadgets); }}>
