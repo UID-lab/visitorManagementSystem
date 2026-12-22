@@ -35,17 +35,19 @@ async function compressPhoto(file: File): Promise<string> {
   }
 }
 
-export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel, onBusy }: {
+export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel, onBusy, disabled = false }: {
   value: Gadget[];
   onChange: Dispatch<SetStateAction<Gadget[]>>;
   personIndex: number;
   visitorLabel: string;
   onBusy?: (busy: boolean) => void;
+  disabled?: boolean;
 }) {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number>();
   const nextId = useRef(0);
   const add = () => {
+    if (disabled || busyId !== undefined) return;
     onChange(previous => previous.length >= 6 ? previous
       : [...previous, { clientId: ++nextId.current, personIndex, name: '', serialNumber: '' }]);
   };
@@ -66,7 +68,7 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
   return <section className="gadget-review gate-gadget-capture" aria-label={`Optional gadgets for ${visitorLabel}`}>
     <div className="booking-person-heading">
       <h3><LaptopOutlined aria-hidden="true" /> Gadgets <small>Optional · up to 6 for this visitor</small></h3>
-      <button type="button" className="button button--secondary" disabled={value.length >= 6 || busyId !== undefined} onClick={add}>
+      <button type="button" className="button button--secondary" disabled={disabled || value.length >= 6 || busyId !== undefined} onClick={add}>
         <PlusOutlined aria-hidden="true" /> Add gadget
       </button>
     </div>
@@ -77,11 +79,11 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
         return <li className="gadget-row" key={id}>
           <div className="form-grid">
             <label>Gadget {index + 1} name
-              <input required minLength={1} maxLength={120} value={gadget.name} placeholder="e.g. Laptop"
+              <input required minLength={1} maxLength={120} disabled={disabled} value={gadget.name} placeholder="e.g. Laptop"
                 onChange={event => patch(id, { name: event.target.value })} />
             </label>
             <label>Serial number
-              <input required minLength={1} maxLength={80} value={gadget.serialNumber} placeholder="Device serial number"
+              <input required minLength={1} maxLength={80} disabled={disabled} value={gadget.serialNumber} placeholder="Device serial number"
                 onChange={event => patch(id, { serialNumber: event.target.value })} />
             </label>
           </div>
@@ -90,10 +92,10 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
             <label>Gadget photo (optional)
               <input type="file" accept="image/*" capture="environment"
                 aria-label={`Capture or upload a photo for gadget ${index + 1}`}
-                disabled={busyId !== undefined}
+                disabled={disabled || busyId !== undefined}
                 onChange={event => { void photo(id, event.target.files?.[0]); event.currentTarget.value = ''; }} />
             </label>
-            <button type="button" className="button button--secondary" disabled={busyId !== undefined} onClick={() => remove(id)}>
+            <button type="button" className="button button--secondary" disabled={disabled || busyId !== undefined} onClick={() => remove(id)}>
               <DeleteOutlined aria-hidden="true" /> Remove gadget
             </button>
           </div>
