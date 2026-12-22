@@ -37,11 +37,11 @@ export const moduleGuides: ModuleGuide[] = [
       field('subject','Meeting subject',['meeting subject','subject'],true,'Enter a meeting subject of at least 2 and at most 120 characters.'),
       field('location','Location',['meeting location','location'],false,'Enter the meeting location if known; maximum 120 characters.'),
       field('agenda','Meeting agenda',['agenda','meeting agenda'],true,'Describe the meeting agenda in 2–1000 characters.'),
-      field('gadgets','Declared gadgets',['gadget','gadgets','equipment','serial number'],false,'Add each declared device with its name, serial number and optional photo. The same declaration is shown in review and gate workflows.')
+      field('gadgets','Declared gadgets',['gadget','gadgets','equipment','serial number','gadget photo','device photo'],false,'Add up to six devices. Enter a name and serial number for each, then use the photo control to take a picture with a mobile camera or choose an image file. Photos are compressed before upload, saved with the visit and displayed in Visitor Directory details.')
     ] },
   { id: 'walk-in', title: 'Walk-in registration', route: '/reception/walk-in', keywords: ['walk in','walk-in','reception','visitor type','nationality','face photo','identity capture'], roles: ['RECEPTION','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Register a guest who has arrived without a pre-registration. A face photo and Government ID are required for each visitor before submission.',
-    steps: ['Enter the lead visitor profile and Visitor Type.','Choose Indian or Foreign National and provide a valid phone number.','Capture a face photo and Government ID for the lead and each companion.','Choose the branch, host and meeting category.','Complete entry details, review and register. The visit requires branch approval before gate entry.'],
+    steps: ['Enter the lead visitor profile and Visitor Type.','Choose Indian or Foreign National and provide a valid phone number.','Capture a face photo and Government ID for the lead and each companion.','Choose the branch, host and meeting category.','Add each declared gadget with its name, serial number and optional photo.','Review and register. The visit requires branch approval before gate entry.'],
     fields: [
       field('fullName','Visitor name',['visitor name','full name','name'],true,'Enter the visitor’s full name; at least 2 characters are required.'),
       field('visitorType','Visitor Type',['visitor type','type'],true,'Choose the category that best describes the visitor.',['Pilot','Contractor','Family','Auditor','Govt Delegate','General']),
@@ -59,7 +59,8 @@ export const moduleGuides: ModuleGuide[] = [
       field('hostEmployeeId','Host employee ID',['host employee id','employee id'],true,'The selected host’s employee ID is populated in the entry details and is required.'),
       field('subject','Meeting subject',['meeting subject','subject'],true,'Enter a meeting subject of at least 2 and at most 120 characters.'),
       field('location','Location',['meeting location','location'],false,'Enter the meeting location if known; maximum 120 characters.'),
-      field('agenda','Meeting agenda',['agenda','meeting agenda'],true,'Describe the agenda in 2–1000 characters.')
+      field('agenda','Meeting agenda',['agenda','meeting agenda'],true,'Describe the agenda in 2–1000 characters.'),
+      field('gadgets','Declared gadgets',['gadget','gadgets','equipment','serial number','gadget photo','device photo'],false,'Add up to six devices. Enter a name and serial number for each, then take a photo with a mobile camera or choose an image file. Photos are saved with the visit and shown in Visitor Directory details.')
     ] },
   { id: 'gate-checkin', title: 'Gate check-in', route: '/security/checkin', keywords: ['gate','check in','check-in','checkin','qr','scan','badge','gadget photo','identity capture'], roles: ['SECURITY','BRANCH_ADMIN','SUPER_ADMIN'],
     summary: 'Verify a visitor pass, compare the scanned record, capture required arrival evidence and issue the active gate badge.',
