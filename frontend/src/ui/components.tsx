@@ -4,16 +4,15 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
   InfoCircleOutlined,
-  LoadingOutlined, IdcardOutlined,
+  LoadingOutlined, IdcardOutlined, PrinterOutlined, UserOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-
 export function Brand({ publicOnly = false }: { publicOnly?: boolean }) {
   const { settings } = useBranding(publicOnly);
   return <span className={`brand brand--corporate${settings.logo ? '' : ' brand--default'}`}>
     <img src={settings.logo || '/hatsoff-logo.svg'} alt="HATSOFF Visitor Management" />
-    {settings.logo && <small>Visitor Management</small>}
+    {settings.logo && <small>{settings.brandName}</small>}
   </span>;
 }
 
@@ -107,8 +106,8 @@ export interface CreatedPass {
   visit: { status: string; scheduledStart: string; scheduledEnd: string; visitorDivision?: string };
 }
 
-export function PassSummary({ title, instructions, pass, visitor, children }: {
-  title: string; instructions: string; pass: CreatedPass; visitor: string; children: ReactNode;
+export function PassSummary({ title, instructions, pass, visitor, visitorType, facePhoto, children }: {
+  title: string; instructions: string; pass: CreatedPass; visitor: string; visitorType?: string; facePhoto?: string; children: ReactNode;
 }) {
   const pending = pass.visit.status === 'PENDING_APPROVAL';
   const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -125,9 +124,13 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
             <h2>Visitor pass</h2>
             <span className={pending ? 'pass-state pass-state--pending' : 'pass-state'}>{pending ? 'Pending approval' : 'Approved'}</span>
           </header>
-          <div className="pass-code"><QRCodeSVG value={pass.qrToken} size={152} marginSize={4} title="Visitor check-in QR code" /></div>
+          <div className="pass-identity">
+            <div className="pass-code"><QRCodeSVG value={pass.qrToken} size={152} marginSize={4} title="Visitor check-in QR code" /></div>
+            <div className="pass-face">{facePhoto ? <img src={facePhoto} alt="Visitor face" /> : <UserOutlined aria-label="No visitor photo captured" />}</div>
+          </div>
           <dl>
             <div><dt>Visitor</dt><dd>{visitor}</dd></div>
+            <div><dt>Visitor type</dt><dd>{visitorType ?? 'General'}</dd></div>
             <div><dt>Host</dt><dd>{pass.hostName}</dd></div>
             <div><dt>Valid</dt><dd>{valid}</dd></div>
             <div><dt>Doors</dt><dd>{pass.branchName}</dd></div>
@@ -135,6 +138,7 @@ export function PassSummary({ title, instructions, pass, visitor, children }: {
         </article>
       </div>
       <div className="pass-actions">
+        <button type="button" className="button button--secondary" onClick={() => window.print()}><PrinterOutlined aria-hidden="true" /> Print pass</button>
         {children}
       </div>
     </div>

@@ -71,7 +71,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Authorization', `Bearer ${at}`)
       .set('Idempotency-Key', randomUUID())
       .send({
-        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN',
+        branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN', visitorType: 'Auditor',
         identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }],
         visitor: { fullName: visitorName, email: checkinKey + '@example.test', phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
@@ -80,7 +80,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .expect(201);
     expect(res.body.qrToken).toMatch(/^v1\|/);
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
-    expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2 });
+    expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2, visitorType: 'Auditor' });
     expect(await app.get(DataSource).query(
       'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
       [res.body.visit.id],
@@ -111,7 +111,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const directory = (token: string, branchId: string) => routes.get('/v1/visits/directory')
       .query({ branchId, search: visitorName }).set('Authorization', 'Bearer '+token);
     const result = await directory(guard, 'branch-blr').expect(200);
-    expect(result.body.rows[0]).toMatchObject({ id: created.visit.id, evidenceCount: 2 });
+    expect(result.body.rows[0]).toMatchObject({ id: created.visit.id, evidenceCount: 2, visitorType: 'Auditor', visitor: visitorName });
     await directory(guard, 'branch-nsk').expect(403);
     await directory(host, 'branch-blr').expect(403);
     const path = '/v1/visits/' + created.visit.id + '/identity/1/government-id';
@@ -119,6 +119,8 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.get(path).set('Authorization', 'Bearer '+host).expect(403);
     await routes.get(path).set('Authorization', 'Bearer '+approver).expect(200)
       .expect('Content-Type', /image\/jpeg/).expect('Cache-Control', 'private, no-store');
+    await routes.get('/v1/visits/' + created.visit.id + '/identity/0/face').set('Authorization', 'Bearer '+guard).expect(200).expect('Content-Type', /image\/jpeg/);
+    await routes.get('/v1/visits/' + created.visit.id + '/identity/0/government-id').set('Authorization', 'Bearer '+guard).expect(200).expect('Content-Type', /image\/jpeg/);
     await routes.get(path).set('Authorization', 'Bearer '+guard).expect(200);
   });
 
@@ -129,6 +131,11 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.post('/v1/checkin/manual').set('Authorization', 'Bearer '+guard)
       .send({ visitId: created.visit.id, gateId: qr.gateId }).expect(403);
     const pending = await routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization', 'Bearer '+approver).expect(200);
+    const superToken = (await routes.post('/v1/auth/login').send({ email: 'super.admin@hal.example.com', password: 'Dev@12345' }).expect(200)).body.accessToken;
+    const superPending = await routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', 'Bearer '+superToken).expect(200);
+    expect(superPending.body.find((row: any) => row.visitId === created.visit.id)).toMatchObject({ visitor: visitorName, canDecide: false });
+    await routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', 'Bearer '+host).expect(403);
+    await routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', 'Bearer '+admin).expect(403);
     const step = pending.body.find((row: any) => row.visitId === created.visit.id);
     expect(pending.body.some((item: { visitId: string }) => item.visitId === created.visit.id)).toBe(true);
     const decide = (token: string) => routes.post(`/v1/approvals/${step.id}/decide`)
@@ -159,6 +166,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' })
       .expect(200);
     expect(res.body.status).toBe('CHECKED_IN');
+    expect(res.body.badgeHtml).toContain('<div class="category">Auditor</div>');
     expect(res.body.badgeNo).toMatch(/-/);
 
     const presence = await request(app.getHttpServer())
@@ -289,6 +297,9 @@ describe('Visitor lifecycle (e2e)', () => {
     await routes.post('/v1/visits').set('Authorization',auth(host)).send({...body, companions:[{ fullName:'  ' }]}).expect(400);
     const pass = (await routes.post('/v1/visits').set('Authorization',auth(host)).send(body).expect(201)).body;
     expect(pass.visit.status).toBe('PENDING_APPROVAL');
+    const superToken = (await routes.post('/v1/auth/login').send({ email: 'super.admin@hal.example.com', password: 'Dev@12345' }).expect(200)).body.accessToken;
+    const allApprovals = () => routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', auth(superToken)).expect(200);
+    expect((await allApprovals()).body.find((item: any) => item.visitId === pass.visit.id)).toMatchObject({ approvalStage: 'HOST', canDecide: false });
     expect(await app.get(DataSource).query(
       'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
       [pass.visit.id],
@@ -328,6 +339,7 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(reminderQueue[0]).toMatchObject({ id: step.id, remindedAt: expect.any(String) });
     await decide(step.id,approver).expect(403);
     await decide(step.id,host).expect(200);
+    expect((await allApprovals()).body.find((item: any) => item.visitId === pass.visit.id)).toMatchObject({ approvalStage: 'APPROVER', canDecide: false });
     const next = (await pending(approver)).body.find((item: any) => item.visitId === pass.visit.id);
     expect(next).toMatchObject({ remindedAt: expect.any(String), vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
     await remind(guard).expect(202);

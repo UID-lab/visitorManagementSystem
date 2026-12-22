@@ -5,13 +5,14 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { endTabSession } from '../lib/api';
 import { readSession } from '../lib/session';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useWorkspace } from '../lib/workspace';
 import { useBranding, defaultHero } from '../lib/branding';
 import { useVisitUpdates } from '../lib/visitQueries';
 import { ThemeToggle } from './Theme';
 import { Brand, StatusMessage } from './components';
+import { WorkspaceAssistant } from './WorkspaceAssistant';
 
 const workflows = [
   {
@@ -72,6 +73,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 export function Workspace() {
   useVisitUpdates();
   const access = useWorkspace();
+  const branding = useBranding();
   const client = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -103,7 +105,7 @@ export function Workspace() {
   );
 
   return (
-    <div className="workspace">
+    <div className="workspace" style={{ '--teal': branding.settings.primaryAccentColor, '--teal-hover': branding.settings.primaryAccentColor } as CSSProperties}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className="sidebar">
         <Link to="/" className="brand-link"><Brand /></Link>
@@ -119,6 +121,8 @@ export function Workspace() {
           <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{name}</strong></div>
           {access.data.fullName && <div className="topbar-greeting"><span>{greeting},</span>{' '}<strong>{access.data.fullName}!</strong></div>}
           <ThemeToggle />
+          <button type="button" className="button button--secondary button--small assistant-topbar-trigger"
+            onClick={() => window.dispatchEvent(new Event('hatsoff-assistant-open'))}>Guided tour</button>
           <div className="topbar-date"><ClockCircleOutlined aria-hidden="true" /> {day}</div>
           <button
             type="button" className="button button--secondary mobile-toggle"
@@ -145,6 +149,7 @@ export function Workspace() {
           </Suspense>
         </main>
       </div>
+      <WorkspaceAssistant />
     </div>
   );
 }

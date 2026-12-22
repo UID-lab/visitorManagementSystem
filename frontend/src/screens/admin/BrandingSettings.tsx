@@ -48,7 +48,7 @@ export function BrandingSettings() {
 
   if (branding.isLoading) return <StatusMessage kind="loading">Loading branding…</StatusMessage>;
   if (branding.isError && !branding.data) return <StatusMessage kind="error">Could not load branding.</StatusMessage>;
-  return <form className="form-stack branding-settings" onSubmit={submit}>
+  return <form className="form-stack branding-settings branding-reference-layout" onSubmit={submit}>
     <PageHeader title="System branding & media" description="Manage the logo, sign-in imagery and Overview banner for your organization."
       actions={<div className="button-group">
         <button type="button" className="button button--secondary" disabled={save.isPending} onClick={() => setDraft(brandingDefaults)}>Reset to default</button>
@@ -75,6 +75,15 @@ export function BrandingSettings() {
         <ImageField id="branding-logo" label="Upload logo (optional)" onChange={file => void setImage('logo', file)} />
         <Field id="branding-announcement" label="Overview announcement"><textarea id="branding-announcement" value={settings.announcement} maxLength={300} rows={5}
           onChange={e => edit({ announcement: e.target.value })} /></Field>
+        <div className="branding-accent-section">
+          <h3>Portal Theme Accents</h3><p>Quick Brand Settings</p>
+          <div className="form-grid">
+            <Field id="branding-accent" label="Primary Accent Color"><input id="branding-accent" type="color" value={settings.primaryAccentColor}
+              onChange={event => edit({ primaryAccentColor: event.target.value })} /></Field>
+            <Field id="branding-brand-name" label="Brand Name Display"><input id="branding-brand-name" maxLength={60} minLength={2}
+              value={settings.brandName} onChange={event => edit({ brandName: event.target.value })} /></Field>
+          </div>
+        </div>
         {branding.data?.updatedAt && <small>Last published {new Date(branding.data.updatedAt).toLocaleString('en-IN')}</small>}
       </Panel>
     </fieldset>

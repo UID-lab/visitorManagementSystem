@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRightOutlined, CalendarOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
-import { CalendarField, purposes, TimeField, WorkspaceSelect } from '../../ui/Controls';
+import { CalendarField, purposes, TimeField, visitorTypes, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import type { CreatedPass } from '../../ui/components';
 import dayjs from 'dayjs';
@@ -22,6 +22,7 @@ import { useVisitSubmission } from '../../lib/visitSubmission';
 const schema = z.object({
   hostUserId: z.string().max(36).optional(),
   fullName: z.string().min(2),
+  visitorType: z.enum(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General']),
   phone: z.string(),
   nationality: z.string(),
   email: visitorEmail,
@@ -57,13 +58,14 @@ export function HostPreRegistration() {
   const { data } = useWorkspace();
   const superAdmin = Boolean(data?.isSuperAdmin);
   const branches = eligibleBranches(data?.branches, 'visit.pre_register');
-  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { nationality: 'IN', phone: '', branchId: branches[0]?.id, purpose: 'MEETING', approvalPolicy: 'HOST_ONLY' } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { nationality: 'IN', phone: '', branchId: branches[0]?.id, purpose: 'MEETING', visitorType: 'General', approvalPolicy: 'HOST_ONLY' } });
   const [invite, setInvite] = useState<CreatedPass | null>(null);
 
   const create = useMutation({
     meta: { successToast: 'Visit registered.', errorToast: 'Could not register the visit.' },
     mutationFn: (d: z.infer<typeof schema>) => submitVisit({
       branchId: d.branchId, hostUserId: superAdmin ? undefined : data?.permissions.includes('visit.walk_in') ? d.hostUserId || data?.userId : data?.userId,
+      visitorType: d.visitorType,
       visitor: { fullName: d.fullName, phone: toVisitorPhone(d.phone, d.nationality), nationality: d.nationality, email: d.email, company: d.company, division: d.division || undefined },
       ...entryPayload(entry, d.purpose), source: 'PRE_REG',
       scheduledStart: visitTime(d.date, d.from).toISOString(),
@@ -94,7 +96,7 @@ export function HostPreRegistration() {
 
   if (invite) {
     return (
-      <PassSummary title="Visit registered" instructions={invite.visit?.status === 'PENDING_APPROVAL' ? 'This pass cannot be used until approval is complete.' : 'Share this QR code with the visitor.'} pass={invite} visitor={form.getValues('fullName')}>
+      <PassSummary title="Visit registered" instructions={invite.visit?.status === 'PENDING_APPROVAL' ? 'This pass cannot be used until approval is complete.' : 'Share this QR code with the visitor.'} pass={invite} visitor={form.getValues('fullName')} visitorType={form.getValues('visitorType')}>
         <Link className="button button--secondary" to="/">Back to home</Link>
       </PassSummary>
     );
@@ -132,6 +134,10 @@ export function HostPreRegistration() {
           <div className="form-grid">
             <Field id="pre-name" label="Visitor full name" error={errors.fullName?.message}>
               <input id="pre-name" placeholder="Visitor full name" autoComplete="name" {...fieldError('pre-name', errors.fullName?.message)} {...form.register('fullName')} />
+            </Field>
+            <Field id="pre-visitor-type" label="Visitor Type">
+              <Controller name="visitorType" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="pre-visitor-type" value={field.value} onChange={field.onChange} options={visitorTypes} />} />
             </Field>
             <VisitorPhoneFields id="pre-phone" nationality={form.watch('nationality')} phone={form.watch('phone')}
               setNationality={value => form.setValue('nationality', value, { shouldDirty: true })}
@@ -230,7 +236,7 @@ export function HostPreRegistration() {
           } else create.mutate(review);
         }}
         summary={[
-          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
+          ['Visitor', review.fullName], ['Visitor Type', review.visitorType], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name],
           ...(superAdmin ? [] : [['Host', hosts?.find(host => host.value === review.hostUserId)?.label ?? 'Signed-in host'] as SummaryRow]),
           [superAdmin ? 'Super Admin employee ID' : 'Host employee ID', entry.hostEmployeeId], ['Visit window', `${review.date} · ${review.from}–${review.to}`],

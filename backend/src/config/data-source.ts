@@ -16,6 +16,7 @@ import { VisitCompanions1735689600012 } from '../migrations/0013-visit-companion
 import { IdentityObjectMetadata1735689600013 } from '../migrations/0014-identity-object-metadata';
 import { NotificationJobs1735689600014 } from '../migrations/0015-notification-jobs';
 import { GateGadgetEvidence1735689600015 } from '../migrations/0016-gate-gadget-evidence';
+import { VisitorType1735689600016 } from '../migrations/0017-visitor-type';
 import { AppConfig } from './config.service';
 
-export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002, VisitBooking1735689600003, Operations1735689600004, EmployeeDirectory1735689600005, VisitorNationality1735689600006, WalkInIdentity1735689600007, ChronologicalIndexes1735689600008, VisitWriteReceipts1735689600009, RecoveryAndEmail1735689600010, TenantBranding1735689600011, VisitCompanions1735689600012, IdentityObjectMetadata1735689600013, NotificationJobs1735689600014, GateGadgetEvidence1735689600015] });
+export default new DataSource({ ...AppConfig.typeorm, migrations: [Init1735689600000, VisitorDivision1735689600001, VisitEntryDetails1735689600002, VisitBooking1735689600003, Operations1735689600004, EmployeeDirectory1735689600005, VisitorNationality1735689600006, WalkInIdentity1735689600007, ChronologicalIndexes1735689600008, VisitWriteReceipts1735689600009, RecoveryAndEmail1735689600010, TenantBranding1735689600011, VisitCompanions1735689600012, IdentityObjectMetadata1735689600013, NotificationJobs1735689600014, GateGadgetEvidence1735689600015, VisitorType1735689600016] });

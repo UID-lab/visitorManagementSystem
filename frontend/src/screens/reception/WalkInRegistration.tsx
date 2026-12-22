@@ -11,13 +11,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { EnvironmentOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { Callout, Field, fieldError, PageHeader, Panel, PassSummary } from '../../ui/components';
-import { BranchField, purposes, WorkspaceSelect } from '../../ui/Controls';
+import { BranchField, purposes, visitorTypes, WorkspaceSelect } from '../../ui/Controls';
 import { eligibleBranches, useWorkspace } from '../../lib/workspace';
 import { useVisitSubmission } from '../../lib/visitSubmission';
 
 const schema = z.object({
   email: visitorEmail,
   fullName: z.string().min(2),
+  visitorType: z.enum(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General']),
   phone: z.string(),
   nationality: z.string(),
   company: z.string().max(120).optional(),
@@ -39,7 +40,7 @@ export function WalkInRegistration() {
   const { data } = useWorkspace();
   const branches = eligibleBranches(data?.branches, 'visit.walk_in');
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {
-    nationality: 'IN', phone: '', branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING',
+    nationality: 'IN', phone: '', branchId: branches[0]?.id ?? '', hostUserId: '', purpose: 'MEETING', visitorType: 'General',
   } });
   const hosts = branches.find(branch => branch.id === form.watch('branchId'))?.hosts ?? [];
   const host = hosts.find(option => option.value === form.watch('hostUserId'));
@@ -63,7 +64,7 @@ export function WalkInRegistration() {
   });
 
   if (registration.data) return (
-    <PassSummary title="Walk-in registered" instructions="Share this pass with the gate. Entry requires branch approval." pass={registration.data} visitor={form.getValues('fullName')}>
+    <PassSummary title="Walk-in registered" instructions="Share this pass with the gate. Entry requires branch approval." pass={registration.data} visitor={form.getValues('fullName')} visitorType={form.getValues('visitorType')} facePhoto={photos[0]?.face}>
       <button className="button button--primary" onClick={() => { registration.reset(); form.reset(); setEntry(emptyEntry()); booking.reset(); setPhotos({}); setIdentityError(false); }}>Register another visitor</button>
     </PassSummary>
   );
@@ -88,6 +89,10 @@ export function WalkInRegistration() {
           <div className="form-grid">
             <Field id="walk-in-name" label="Visitor name" error={errors.fullName?.message}>
               <input id="walk-in-name" placeholder="Full name" autoComplete="name" {...fieldError('walk-in-name', errors.fullName?.message)} {...form.register('fullName')} />
+            </Field>
+            <Field id="walk-in-visitor-type" label="Visitor Type">
+              <Controller name="visitorType" control={form.control} render={({ field }) => <WorkspaceSelect
+                id="walk-in-visitor-type" value={field.value} onChange={field.onChange} options={visitorTypes} />} />
             </Field>
             <VisitorPhoneFields id="walk-in-phone" nationality={form.watch('nationality')} phone={form.watch('phone')}
               setNationality={value => form.setValue('nationality', value)}
@@ -135,7 +140,7 @@ export function WalkInRegistration() {
       {review && <ReviewBooking booking={booking.payload()} entry={assignedEntry} pending={registration.isPending}
         onClose={() => { if (!registration.isPending) setReview(null); }} onConfirm={() => registration.mutate(review)}
         summary={[
-          ['Visitor', review.fullName], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
+          ['Visitor', review.fullName], ['Visitor Type', review.visitorType], ['Nationality', nationalityName(review.nationality)], ['Phone', toVisitorPhone(review.phone, review.nationality)], ['Email', review.email], ['Company', review.company], ['Division/Department', review.division],
           ['Identity', `Face photo and government ID for ${evidence.length} ${evidence.length === 1 ? 'visitor' : 'visitors'}`],
           ['Branch', branches.find(branch => branch.id === review.branchId)?.name], ['Host', host?.label],
           ['Host employee ID', assignedEntry.hostEmployeeId], ['Arrival', 'Walk-in · valid for four hours'],

@@ -91,6 +91,12 @@ export function BranchField({ id, branches, value, onChange }: {
     options={branches.map(branch => ({ value: branch.id, label: branch.name }))} /></Field>;
 }
 
+export const visitorTypes = [
+  { value: 'Pilot', label: 'Pilot' }, { value: 'Contractor', label: 'Contractor' },
+  { value: 'Family', label: 'Family' }, { value: 'Auditor', label: 'Auditor' },
+  { value: 'Govt Delegate', label: 'Govt Delegate' }, { value: 'General', label: 'General' },
+];
+
 export const purposes = [
   { value: 'MEETING', label: 'Meeting' }, { value: 'INTERVIEW', label: 'Interview' },
   { value: 'VENDOR_DELIVERY', label: 'Vendor delivery' }, { value: 'AUDIT', label: 'Audit' },

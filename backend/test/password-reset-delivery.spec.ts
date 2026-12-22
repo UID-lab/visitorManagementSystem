@@ -24,11 +24,14 @@ function setup(sendMail: jest.Mock, existingStatus = 'PENDING_ADMIN_REVIEW') {
       if (sql.includes('SELECT status, expires_at FROM password_reset_requests')) return [{ status: existingStatus, expires_at: new Date(Date.now() + 60_000) }];
       if (sql.includes('SELECT status FROM password_reset_requests')) return [{ status: existingStatus }];
       if (sql.includes('MIN(branch_id)')) return [{ branch_id: 'b1' }];
+      if (sql.includes('SELECT requested_at AS requestedAt')) return [{ requestedAt: new Date('2026-12-22T00:00:00.000Z') }];
+      if (sql.includes('SELECT DISTINCT admin.email')) return [{ email: 'admin@example.test' }];
       return [];
     }),
   };
   const transaction = jest.fn(async (fn: any) => { inTransaction = true; try { return await fn(em); } finally { inTransaction = false; } });
-  return { service: new PasswordResetService({ transaction } as any), log, transaction, inTransaction: () => inTransaction };
+  const db = { transaction, query: jest.fn(async (sql: string) => sql.includes('SELECT DISTINCT admin.email') ? [{ email: 'admin@example.test' }] : []) };
+  return { service: new PasswordResetService(db as any), log, transaction, inTransaction: () => inTransaction };
 }
 
 describe('password reset link delivery', () => {
@@ -60,6 +63,16 @@ describe('password reset link delivery', () => {
     await expect(ctx.service.request('priya@example.test')).resolves.toEqual({ message: 'Reset request submitted' });
     expect(ctx.log.some(entry => entry.sql.includes("status='PENDING_ADMIN_REVIEW'") &&
       entry.sql.includes('ON DUPLICATE KEY UPDATE'))).toBe(true);
+  });
+
+  it('includes the recorded request timestamp in the admin notification email', async () => {
+    process.env.VISITOR_MAIL_FROM = 'no-reply@example.test';
+    const sendMail = jest.fn().mockResolvedValue({ accepted: ['admin@example.test'] });
+    const ctx = setup(sendMail, 'ISSUED');
+    await expect(ctx.service.request('priya@example.test')).resolves.toEqual({ message: 'Reset request submitted' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(ctx.log.some(entry => entry.sql.includes('SELECT requested_at AS requestedAt'))).toBe(true);
+    expect(sendMail.mock.calls[0][0].text).toContain('22 Dec 2026, 5:30 am IST');
   });
 
   it('treats a rejected recipient as a failure', async () => {

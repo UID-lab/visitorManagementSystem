@@ -28,7 +28,7 @@ function timeInside(start: string, end?: string) {
 const tone = (status: string) => ['CHECKED_IN', 'APPROVED'].includes(status) ? 'success' :
   status === 'PENDING_APPROVAL' ? 'pending' : status === 'REJECTED' ? 'danger' : 'neutral';
 interface Visit extends Booking {
-  id: string; status: string; visitor: string; company?: string; phone?: string; email?: string; nationality?: string;
+  id: string; status: string; visitor: string; visitorType?: string; company?: string; phone?: string; email?: string; nationality?: string;
   host: string; division?: string; badgeNo?: string; starts: string; checkedInAt?: string; checkedOutAt?: string;
   gadgetNames?: string[]; gadgets?: Gadget[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
 }
@@ -78,7 +78,7 @@ export function VisitorDirectory() {
             <th>Check-in / out</th><th>Equipment & pass</th><th>Entry clearance</th></tr></thead>
           <tbody>{result.rows.map(visit => <tr key={visit.id}>
             <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} showPlaceholder /></td>
-            <td><strong>{visit.visitor}</strong>{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
+            <td><strong>{visit.visitor}</strong>{visit.visitorType && <span className="registry-chip">{visit.visitorType}</span>}{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
             <td>{visit.phone && <div className="directory-phone">{visit.nationality && <CountryFlag country={visit.nationality} />}<span>{visit.phone}</span></div>}
               {visit.nationality && <span className="registry-chip">{nationalityName(visit.nationality)}</span>}
               {!visit.nationality && !visit.phone && '—'}</td>
@@ -103,21 +103,24 @@ export function VisitorDirectory() {
         </div>
       </section>
     </>}
-    {selected && <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><Modal open title={selected.visitor} onCancel={() => setSelected(undefined)} footer={null} width={720}>
-      <p>{label(selected.status)} · {selected.host} · {timestamp(selected.starts)}</p>
-      <dl className="booking-review-grid">
+    {selected && <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><Modal open title={<span className="visitor-detail-title">{selected.visitor}<small>{selected.company ?? 'Visitor record'} · {selected.badgeNo ?? 'Badge pending'}</small></span>} onCancel={() => setSelected(undefined)} footer={null} width={900} className="visitor-detail-modal">
+      <div className="visitor-detail-overview"><span className={`registry-chip registry-chip--${tone(selected.status)}`}>{label(selected.status)}</span><span>Host: <strong>{selected.host}</strong></span><span>Scheduled: <strong>{timestamp(selected.starts)}</strong></span><span>Visitor Type: <strong>{selected.visitorType ?? 'General'}</strong></span></div>
+      <section className="visitor-detail-section"><h3>Visitor information</h3><dl className="visitor-detail-grid">
         <div><dt>Visitor email</dt><dd>{selected.email ?? '—'}</dd></div>
         <div><dt>Meeting subject</dt><dd>{selected.meeting?.subject ?? '—'}</dd></div>
         <div><dt>Location</dt><dd>{selected.meeting?.location ?? '—'}</dd></div>
         <div><dt>Agenda</dt><dd>{selected.meeting?.agenda ?? '—'}</dd></div>
-      </dl>
-      <BookingSummary {...selected} />
-      <DeclaredGadgets gadgets={selected.gadgets} />
+      </dl></section>
+      <section className="visitor-detail-section"><h3>Visit information</h3><BookingSummary {...selected} /></section>
+      {selected.gadgets?.some(item => item.picture) && <section className="visitor-detail-section"><h3>Captured gadget photos</h3><div className="visitor-gadget-photos">{selected.gadgets.filter(item => item.picture).map(item => <figure key={item.serialNumber}><img src={item.picture} alt={'Captured ' + item.name} /><figcaption>{item.name} · {item.serialNumber}</figcaption></figure>)}</div></section>}
+      <section className="visitor-detail-section"><DeclaredGadgets gadgets={selected.gadgets} /></section>
+      <section className="visitor-detail-section"><h3>Identity evidence</h3>
       {Array.from({ length: Number(selected.evidenceCount) }, (_, index) => <section key={index}>
         <h3>{index === 0 ? selected.visitor : selected.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`}</h3>
         <div className="identity-full-grid"><IdentityImage visitId={selected.id} person={index} kind="face" />
           <IdentityImage visitId={selected.id} person={index} kind="government-id" /></div>
       </section>)}
+      </section>
       {selected.status === 'PENDING_APPROVAL' && branch?.permissions.includes('visit.approve') && <Link to="/approvals">Open visit approvals</Link>}
     </Modal></ConfigProvider>}
   </div>;

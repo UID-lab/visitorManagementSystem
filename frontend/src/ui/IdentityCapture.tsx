@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CameraOutlined, IdcardOutlined, LaptopOutlined, UserOutlined } from '@ant-design/icons';
+import { Popover } from 'antd';
+import { CameraOutlined, IdcardOutlined, InfoCircleOutlined, LaptopOutlined, UserOutlined } from '@ant-design/icons';
 
 export type IdentityEvidence = { face: string; governmentId: string; gadgetPhoto?: string };
 
@@ -89,7 +90,11 @@ export function IdentityCapture({ id, value, onChange, atGate = false }: {
       </div>
     </div>
     <div className="identity-capture__card">
-      <h3><IdcardOutlined aria-hidden="true" /> {atGate ? 'Capture Govt ID' : 'Government ID'} <small>Required</small></h3>
+      <h3><IdcardOutlined aria-hidden="true" /> {atGate ? 'Capture Govt ID' : 'Government ID'} <small>Required</small>
+        <Popover trigger="click" content={<div><strong>Accepted document types</strong><ul><li>Aadhaar Card</li><li>PAN Card</li><li>Driving License</li></ul></div>}>
+          <button type="button" className="identity-capture__info" aria-label="Accepted government ID types"><InfoCircleOutlined aria-hidden="true" /></button>
+        </Popover>
+      </h3>
       <div className="identity-capture__preview">
         <video ref={idVideo} hidden={live !== 'governmentId'} autoPlay playsInline muted onCanPlay={() => { if (stream.current) setReady(true); }} />
         {live !== 'governmentId' && (value?.governmentId

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { answerGuideQuestion, guidesForRoles, rolesForAccess } from './guidedAssistant';
+describe('role-aware local module assistant', () => {
+  it('filters module guides by the logged-in permission scope', () => {
+    expect(guidesForRoles(rolesForAccess(['checkin.execute'], false)).map(guide => guide.id)).toContain('gate-checkin');
+    expect(guidesForRoles(rolesForAccess(['checkin.execute'], false)).map(guide => guide.id)).not.toContain('employees');
+  });
+  it('returns a clear denial when a topic is outside the role', () => {
+    const answer = answerGuideQuestion('How do I bulk import employees?', rolesForAccess(['visit.walk_in'], false));
+    expect('unavailable' in answer && answer.message).toContain('outside');
+  });
+  it('answers from local indexed guide content', () => {
+    const answer = answerGuideQuestion('How do I scan a visitor QR at the gate?', ['SECURITY']);
+    expect('answer' in answer && answer.answer).toContain('Scan the visitor QR code');
+  });
+  it('gives Super Admin the full module index', () => {
+    expect(guidesForRoles(rolesForAccess([], true))).toHaveLength(11);
+  });
+});
+
+
+it('answers field-level questions from the form and validation index', () => {
+  const answer = answerGuideQuestion('How should I fill the visit start time?', ['HOST']);
+  expect('answer' in answer && answer.answer).toContain('24-hour HH:mm');
+  expect('answer' in answer && answer.answer).toContain('Required field');
+});
+
+it('keeps field context for short follow-up questions', () => {
+  const first = answerGuideQuestion('What is the visitor email field?', ['RECEPTION']);
+  expect('context' in first && first.context.fieldId).toBe('email');
+  if (!('context' in first)) throw new Error('Expected a guide context');
+  const followUp = answerGuideQuestion('Is it required?', ['RECEPTION'], first.context);
+  expect('answer' in followUp && followUp.answer).toContain('Required field');
+  expect('answer' in followUp && followUp.answer).toContain('valid visitor email');
+});
+
+it('documents the actual employee import default role and field constraints', () => {
+  const answer = answerGuideQuestion('What role is assigned in bulk employee import?', ['BRANCH_ADMIN']);
+  expect('answer' in answer && answer.answer).toContain('Host role by default');
+  const employeeId = answerGuideQuestion('What is the employee ID field limit?', ['BRANCH_ADMIN']);
+  expect('answer' in employeeId && employeeId.answer).toContain('maximum 32 characters');
+});
+
+
+it('answers a field-only question without requiring the user to name its module', () => {
+  const answer = answerGuideQuestion('How do I fill visitor email?', ['RECEPTION']);
+  expect('answer' in answer && answer.answer).toContain('valid visitor email');
+});
+it('includes the Overview and emergency roll-call guides only for authorized roles', () => {
+  expect(guidesForRoles(['SECURITY']).map(guide => guide.id)).toContain('emergency-rollcall');
+  expect(guidesForRoles(['HOST']).map(guide => guide.id)).toContain('overview');
+  expect(guidesForRoles(['HOST']).map(guide => guide.id)).not.toContain('emergency-rollcall');
+});
+
+
+it('lists required and optional fields when asked for a module form overview', () => {
+  const answer = answerGuideQuestion('What fields are on the pre-registration form?', ['HOST']);
+  expect('answer' in answer && answer.answer).toContain('Visitor full name (required)');
+  expect('answer' in answer && answer.answer).toContain('Company (optional)');
+  expect('answer' in answer && answer.answer).toContain('Meeting agenda (required)');
+});

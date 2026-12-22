@@ -23,6 +23,8 @@
 - [PR #23 — Pre-registration, credential exposure and employee onboarding](PR-23-preregistration-and-employee-onboarding.md)
 - [PR #24 — Visitor snapshots and group pass delivery](PR-24-visitor-snapshots-and-group-email.md)
 - [PR #25 — Gate gadget evidence migration](PR-25-gadget-evidence-migration.md)
+- [PR #26 — Gate reminders, responsive identity photos and gadget evidence](PR-26-gate-reminders-mobile-identity-and-gadgets.md)
+- [PR #27 — Visitor type, Super Admin approvals and identity updates](PR-27.md)
 
 ## Pending
 
