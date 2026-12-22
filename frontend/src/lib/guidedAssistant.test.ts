@@ -72,3 +72,23 @@ it('describes the scan-only gate workflow', () => {
   const answer = answerGuideQuestion('How do I scan a visitor QR at the gate?', ['SECURITY']);
   expect('answer' in answer && answer.answer).not.toContain('paste the QR token');
 });
+
+
+it('explains multi-gadget photo capture in both registration guides', () => {
+  const preRegistration = answerGuideQuestion('How do I add multiple gadget photos?', ['HOST']);
+  expect('answer' in preRegistration && preRegistration.answer).toContain('up to six devices');
+  expect('answer' in preRegistration && preRegistration.answer).toContain('mobile camera');
+  expect('answer' in preRegistration && preRegistration.answer).toContain('Visitor Directory');
+
+  const walkIn = answerGuideQuestion('How do I capture a gadget photo during walk-in registration?', ['RECEPTION']);
+  expect('answer' in walkIn && walkIn.answer).toContain('up to six devices');
+  expect('answer' in walkIn && walkIn.answer).toContain('Visitor Directory');
+});
+
+it('exposes module navigation only for guides available to the current role', () => {
+  const hostModules = guidesForRoles(['HOST']);
+  const receptionModules = guidesForRoles(['RECEPTION']);
+  expect(hostModules.find(guide => guide.id === 'pre-registration')?.route).toBe('/host/pre-register');
+  expect(receptionModules.find(guide => guide.id === 'walk-in')?.route).toBe('/reception/walk-in');
+  expect(hostModules.some(guide => guide.id === 'walk-in')).toBe(false);
+});
