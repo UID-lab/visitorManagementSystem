@@ -35,11 +35,12 @@ async function compressPhoto(file: File): Promise<string> {
   }
 }
 
-export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel }: {
+export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel, onBusy }: {
   value: Gadget[];
   onChange: Dispatch<SetStateAction<Gadget[]>>;
   personIndex: number;
   visitorLabel: string;
+  onBusy?: (busy: boolean) => void;
 }) {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number>();
@@ -56,9 +57,10 @@ export function GadgetCaptureFields({ value, onChange, personIndex, visitorLabel
     if (!file) return;
     setError('');
     setBusyId(id);
+    onBusy?.(true);
     try { patch(id, { picture: await compressPhoto(file) }); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not process this gadget photo.'); }
-    finally { setBusyId(undefined); }
+    finally { setBusyId(undefined); onBusy?.(false); }
   };
 
   return <section className="gadget-review gate-gadget-capture" aria-label={`Optional gadgets for ${visitorLabel}`}>
