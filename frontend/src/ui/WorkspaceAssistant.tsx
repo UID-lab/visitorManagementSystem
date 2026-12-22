@@ -18,7 +18,11 @@ export function WorkspaceAssistant() {
   const [mic, setMic] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState('');
   const recognitionRef = useRef<LocalRecognition | null>(null);
-  useEffect(() => () => { recognitionRef.current?.abort(); stopLocalSpeech(); }, []);
+  useEffect(() => {
+    const openAssistant = () => setOpen(true);
+    window.addEventListener('hatsoff-assistant-open', openAssistant);
+    return () => { window.removeEventListener('hatsoff-assistant-open', openAssistant); recognitionRef.current?.abort(); stopLocalSpeech(); };
+  }, []);
   const guides = guidesForRoles(roles);
   const currentGuide = guides.find(guide => guide.route === location.pathname);
   const steps = tour ? createTourSteps(location.pathname) : [];

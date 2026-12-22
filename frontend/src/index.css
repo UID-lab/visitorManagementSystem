@@ -1004,3 +1004,6 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .branding-accent-section h3 { margin: 0; font-size: 15px; font-weight: 800; }
 .branding-accent-section > p { margin: 4px 0 12px; color: var(--muted); font-size: 12px; }
 .branding-accent-section input[type="color"] { min-height: 45px; padding: 4px; cursor: pointer; }
+
+.assistant-topbar-trigger { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 700px) { .assistant-topbar-trigger { display: none; } }

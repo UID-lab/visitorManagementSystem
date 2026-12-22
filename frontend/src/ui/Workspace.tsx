@@ -121,6 +121,8 @@ export function Workspace() {
           <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{name}</strong></div>
           {access.data.fullName && <div className="topbar-greeting"><span>{greeting},</span>{' '}<strong>{access.data.fullName}!</strong></div>}
           <ThemeToggle />
+          <button type="button" className="button button--secondary button--small assistant-topbar-trigger"
+            onClick={() => window.dispatchEvent(new Event('hatsoff-assistant-open'))}>Guided tour</button>
           <div className="topbar-date"><ClockCircleOutlined aria-hidden="true" /> {day}</div>
           <button
             type="button" className="button button--secondary mobile-toggle"
