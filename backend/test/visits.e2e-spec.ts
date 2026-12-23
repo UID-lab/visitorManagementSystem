@@ -72,7 +72,7 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({
         branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN', visitorType: 'Auditor',
-        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }],
+        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN', visitorType: 'Pilot' }],
         visitor: { fullName: visitorName, email: checkinKey + '@example.test', phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
@@ -82,9 +82,9 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
     expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2, visitorType: 'Auditor' });
     expect(await app.get(DataSource).query(
-      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
+      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality, visitor_type AS visitorType FROM visit_companions WHERE visit_id=?',
       [res.body.visit.id],
-    )).toEqual([{ personIndex: 1, fullName: 'Companion One', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }]);
+    )).toEqual([{ personIndex: 1, fullName: 'Companion One', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN', visitorType: 'Pilot' }]);
     const captures: { marker: string }[] = await app.get(DataSource).query(
       'SELECT HEX(LEFT(face, 7)) AS marker FROM visit_identity_evidence WHERE visit_id=? ORDER BY person_index',
       [res.body.visit.id],
@@ -313,7 +313,7 @@ describe('Visitor lifecycle (e2e)', () => {
     const allApprovals = () => routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', auth(superToken)).expect(200);
     expect((await allApprovals()).body.find((item: any) => item.visitId === pass.visit.id)).toMatchObject({ approvalStage: 'HOST', canDecide: false });
     expect(await app.get(DataSource).query(
-      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
+      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality, visitor_type AS visitorType FROM visit_companions WHERE visit_id=?',
       [pass.visit.id],
     )).toEqual([{ personIndex: 1, ...body.companions[0], phone: null, nationality: null }]);
     const directory = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })

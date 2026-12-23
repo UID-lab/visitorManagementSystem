@@ -194,7 +194,7 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
       }, [400, 429]) },
       '/v1/auth/password-reset/complete': { post: operation('Auth', 'Set a new password with a one-time token', 200, obj({ status: enums('COMPLETED') }), {
         security: [], requestBody: body(obj({ token: { ...str, minLength: 43, maxLength: 43 },
-          password: { ...str, format: 'password', minLength: 12, maxLength: 128, writeOnly: true } }), {}),
+          password: { ...str, format: 'password', minLength: 5, maxLength: 128, writeOnly: true } }), {}),
       }, [400, 409, 429]) },
       '/v1/employees/password-resets': { get: operation('Employees', 'List pending reset requests in administrator scope', 200,
         arr(obj({ userId: str, email: str, fullName: str, requestedAt: date }))) },

@@ -16,11 +16,25 @@
 | Employee ID limited to letters, digits and hyphen | Fixed | Any visible characters, 1 to 32, validated consistently in API, OpenAPI, CSV import and form. See [VMS-13](VMS-13.md). |
 | Password reset email sent while holding the tenant lock | Fixed | Sent after commit; an undelivered token is withdrawn so the request can be retried. See [VMS-13](VMS-13.md). |
 
-## Recent pull-request bug audit
+## Pull-request bug audit
 
+One file per merged bug-fixing PR. Feature/redesign/merge-vehicle PRs without a defect fix (#2, #4, #7, #12, #13, #15, and #20 as the merge vehicle for #19) are intentionally excluded.
+
+- [PR #1 — Local workflow startup readiness](PR-01-local-workflow-startup-readiness.md)
+- [PR #3 — Local startup](PR-03-local-startup.md)
+- [PR #5 — Local startup verification](PR-05-local-startup-verification.md)
+- [PR #6 — Dependency audit and Swagger](PR-06-dependency-audit-and-swagger.md)
+- [PR #8 — Walk-in approval and camera](PR-08-walkin-approval-and-camera.md)
+- [PR #9 — Tab session isolation](PR-09-tab-session-isolation.md)
+- [PR #10 — Recent activity ordering](PR-10-recent-activity-ordering.md)
+- [PR #11 — LocalStack readiness](PR-11-localstack-readiness.md)
 - [PR #14 — Pre-registered arrival verification and active passes](PR-14-preregistered-arrival-and-active-pass.md)
+- [PR #16 — GitHub OIDC immutable subjects](PR-16-github-oidc-immutable-subjects.md)
+- [PR #17 — OCI image digest publishing](PR-17-oci-image-digest-publishing.md)
+- [PR #18 — Node 24 Actions and release checks](PR-18-node24-actions-and-release-checks.md)
+- [PR #19 — Obsolete SSH fixtures](PR-19-obsolete-ssh-fixtures.md)
 - [PR #21 — Health and startup checks](PR-21-health-startup.md)
-- [PR #22 — Reports, email delivery, employee IDs and approval history](PR-22-reports-email-employee-ids.md)
+- [PR #22 — Reports, email delivery, employee IDs and approval history](PR-22-reports-email-employee-ids.md) (detailed companion: [VMS-13](VMS-13.md))
 - [PR #23 — Pre-registration, credential exposure and employee onboarding](PR-23-preregistration-and-employee-onboarding.md)
 - [PR #24 — Visitor snapshots and group pass delivery](PR-24-visitor-snapshots-and-group-email.md)
 - [PR #25 — Gate gadget evidence migration](PR-25-gadget-evidence-migration.md)

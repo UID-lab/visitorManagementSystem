@@ -9,6 +9,7 @@ import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
 import { api } from '../../lib/api';
+import { openBadgeWindow } from '../../lib/printBadge';
 import { Callout, Field, PageHeader, Panel } from '../../ui/components';
 import { PresenceTable, type PresentVisitor } from '../../ui/PresenceTable';
 
@@ -256,15 +257,3 @@ export function SecurityCheckInOut() {
   );
 }
 
-function openBadgeWindow(html: string) {
-  const w = window.open('', '_blank');
-  if (!w) return;
-  w.opener = null;
-  // Wait for the badge document and its embedded portrait to load before printing.
-  w.addEventListener('load', () => {
-    w.focus();
-    w.print();
-  }, { once: true });
-  w.document.write(html);
-  w.document.close();
-}

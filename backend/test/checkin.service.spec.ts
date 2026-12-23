@@ -57,6 +57,38 @@ describe('CheckinService', () => {
     });
   });
 
+  it('rejects a group with a pending approval step regardless of policy', async () => {
+    tx.query.mockImplementation((sql: string) => sql.includes('FOR UPDATE')
+      ? Promise.resolve([{
+        id: 'v1', status: 'INVITED', source: 'PRE_REG', scheduled_end: new Date(Date.now() + 3600e3),
+        tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
+        is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
+        no_of_persons: 2, group_companion_count: 1, approval_policy: 'HOST_ONLY',
+        branch_approved: 0, group_has_unapproved_step: 1,
+      }])
+      : Promise.resolve([]));
+    await expect(svc.performCheckIn('v1', 'gate1')).rejects.toMatchObject({
+      status: 403, response: expect.objectContaining({ code: 'VISIT_NOT_APPROVED' }),
+    });
+  });
+
+  it('rejects more than six gadgets for one visitor', async () => {
+    tx.query.mockImplementation((sql: string) => sql.includes('FOR UPDATE')
+      ? Promise.resolve([{
+        id: 'v1', status: 'APPROVED', source: 'PRE_REG', scheduled_end: new Date(Date.now() + 3600e3),
+        tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
+        is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
+        no_of_persons: 1, group_companion_count: 0, approval_policy: 'HOST_ONLY',
+        branch_approved: 1, group_has_unapproved_step: 0, declared_gadgets: [],
+      }])
+      : Promise.resolve([]));
+    const gadgets = Array.from({ length: 7 }, (_, index) => ({
+      name: 'Device ' + index, serialNumber: 'SN-' + index, personIndex: 0,
+    }));
+    await expect(svc.performCheckIn('v1', 'gate1', undefined, undefined, undefined, gadgets as any))
+      .rejects.toThrow('At most six gadgets');
+  });
+
   it('roll-call includes both registration sources without a source filter', async () => {
     const query = jest.fn().mockResolvedValue([
       { visit_id: 'walk-in-1', source: 'WALK_IN', persons: 1, accounted: 0 },

@@ -6,6 +6,7 @@ import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture
 import type { Review } from './GuardReview';
 import { GadgetCaptureFields } from '../../ui/GadgetCapture';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
+import { groupEntryBlocked } from '../../lib/groupApproval';
 
 export function ArrivalVerification({ review, pending, onConfirm }: {
   review: Review; pending: boolean; onConfirm: (evidence: IdentityEvidence[], gadgets: Gadget[]) => void;
@@ -21,7 +22,8 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
   const complete = evidence.every((item): item is IdentityEvidence => Boolean(item?.face && item?.governmentId));
   const gadgets = Object.entries(gadgetsByPerson).flatMap(([person, items]) => items.map(({ clientId, ...item }) => ({ ...item, personIndex: Number(person) })));
   const gadgetsComplete = gadgets.every(item => item.name.trim() && item.serialNumber.trim());
-  const permitted = ['PENDING_APPROVAL', 'INVITED', 'APPROVED'].includes(review.status);
+  const blockedGroup = groupEntryBlocked(review);
+  const permitted = ['PENDING_APPROVAL', 'INVITED', 'APPROVED'].includes(review.status) && !blockedGroup;
   const field = (key: string) => {
     const value = review.fields.find(item => item.key === key);
     return value?.submitted ?? value?.stored ?? '';
@@ -39,7 +41,7 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
   ];
 
   return <div ref={heading} tabIndex={-1} className="arrival-verification">
-    <Callout>Capture a face photo and government ID for each visitor to verify entry at the gate. A separate visit approval is unnecessary for this path.</Callout>
+    <Callout>Capture a face photo and government ID for each visitor to verify entry at the gate. Group visits must be approved before entry.</Callout>
     <Panel title="Pre-Registered Visitor Scan & Verification" icon={<IdcardOutlined />}>
       <div className="arrival-record-status">
         <strong>Scanned visitor record</strong>
@@ -47,6 +49,7 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
       </div>
       <dl className="arrival-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
       <BookingSummary {...review} />
+      {blockedGroup && <Callout tone="error">Entry blocked. This group visit is waiting for branch approval.</Callout>}
       {permitted && <>
         <section className="arrival-captures" aria-labelledby="arrival-capture-heading">
           <h3 id="arrival-capture-heading">Required gate captures</h3>

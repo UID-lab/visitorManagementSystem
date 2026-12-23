@@ -68,3 +68,18 @@ it('defaults an absent visitor type to General', async () => {
   });
   expect(html).toContain('<div class="category">General</div>');
 });
+
+it('uses a square portrait crop and responsive print sizing for phones and tablets', async () => {
+  const html = await renderPrintBadge({
+    name: 'Alex Visitor', host: 'Test Host', branch: 'Bengaluru HQ', badgeNo: 'TENA-SQUARE',
+    visitId: '1234abcd-1234-1234-1234-12345678abcd', expires: new Date('2026-12-15T07:00:00Z'),
+    qrToken: 'v1|synthetic-pass-square',
+    facePhoto: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==',
+  });
+  expect(html).toContain('name="viewport" content="width=device-width, initial-scale=1"');
+  expect(html).toContain('width:min(98vw,850px)');
+  expect(html).toMatch(/\.portrait\{[^}]*aspect-ratio:1;[^}]*border-radius:0;[^}]*overflow:hidden/);
+  expect(html).toContain('.portrait img{display:block;width:100%;height:100%;object-fit:cover}');
+  expect(html).toContain('@media print');
+  expect(html).toContain('@page{size:100mm 78mm;margin:2mm}');
+});

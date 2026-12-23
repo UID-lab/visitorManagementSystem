@@ -5,6 +5,7 @@ import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { useState } from 'react';
 import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
 import { Panel, StatusMessage } from '../../ui/components';
+import { groupEntryBlocked } from '../../lib/groupApproval';
 
 export interface Review extends Booking {
   visitId: string;
@@ -39,15 +40,13 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
   const gadgetCount = review.noOfPersons ?? (review.companions?.length ?? 0) + 1;
   const gadgets = Object.entries(gadgetsByPerson).flatMap(([person, items]) => items.map(({ clientId, ...item }) => ({ ...item, personIndex: Number(person) })));
   const gadgetsComplete = gadgets.every(item => item.name.trim() && item.serialNumber.trim());
-  const groupNeedsApprover = Boolean(review.companions?.length) &&
-    ['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(review.approvalPolicy ?? '');
-  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing &&
-    (!groupNeedsApprover || review.branchApproved === true);
+  const blockedGroup = groupEntryBlocked(review);
+  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing && !blockedGroup;
   return <>
     <Panel title="Compare visitor details" subtitle={`${review.branch} · Host: ${review.host}`} icon={<IdcardOutlined />}>
       <IdentityThumbnails visitId={review.visitId} count={review.evidenceCount} />
       {review.identityMissing && <StatusMessage kind="error">Entry blocked. Reception must register this walk-in with all required identity images.</StatusMessage>}
-      {groupNeedsApprover && !review.branchApproved && <StatusMessage kind="error">Entry blocked. This group visit is waiting for branch approval.</StatusMessage>}
+      {blockedGroup && <StatusMessage kind="error">Entry blocked. This group visit is waiting for branch approval.</StatusMessage>}
       <section className="gate-gadget-section" aria-label="Optional visitor gadgets">
         {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index} disabled={pending}
           visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}

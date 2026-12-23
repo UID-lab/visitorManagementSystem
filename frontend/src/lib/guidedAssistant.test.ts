@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerGuideQuestion, guidesForRoles, rolesForAccess } from './guidedAssistant';
+import { answerGuideQuestion, guidesForRoles, moduleGuides, rolesForAccess } from './guidedAssistant';
 describe('role-aware local module assistant', () => {
   it('filters module guides by the logged-in permission scope', () => {
     expect(guidesForRoles(rolesForAccess(['checkin.execute'], false)).map(guide => guide.id)).toContain('gate-checkin');
@@ -104,4 +104,26 @@ it('exposes module navigation only for guides available to the current role', ()
   expect(hostModules.find(guide => guide.id === 'pre-registration')?.route).toBe('/host/pre-register');
   expect(receptionModules.find(guide => guide.id === 'walk-in')?.route).toBe('/reception/walk-in');
   expect(hostModules.some(guide => guide.id === 'walk-in')).toBe(false);
+});
+
+it('explains every indexed form field, including filters and companion fields', () => {
+  for (const guide of moduleGuides) {
+    const ids = guide.fields.map(item => item.id);
+    expect(new Set(ids).size, guide.id).toBe(ids.length);
+    for (const item of guide.fields) {
+      expect(item.instruction.length, guide.id + ':' + item.id).toBeGreaterThan(20);
+      expect(item.keywords.length, guide.id + ':' + item.id).toBeGreaterThan(0);
+    }
+  }
+  const byId = Object.fromEntries(moduleGuides.map(guide => [guide.id, guide.fields.map(item => item.id)]));
+  expect(byId['pre-registration']).toEqual(expect.arrayContaining([
+    'companionFullName', 'companionEmail', 'companionPhone', 'companionNationality', 'companionVisitorType',
+  ]));
+  expect(byId['gate-checkin']).toContain('division');
+  expect(byId.employees).toEqual(expect.arrayContaining([
+    'employeeSearch', 'branchFilter', 'roleFilter', 'statusFilter', 'targetBranch',
+  ]));
+  expect(byId.settings).toEqual(expect.arrayContaining([
+    'position', 'syncHero', 'secondaryAccentColor',
+  ]));
 });

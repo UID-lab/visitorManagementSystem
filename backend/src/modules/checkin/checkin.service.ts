@@ -99,7 +99,8 @@ export class CheckinService {
                 JSON_LENGTH(COALESCE(v.group_companions, JSON_ARRAY())) AS group_companion_count,
                 v.declared_gadgets AS declared_gadgets,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
-                EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
+                EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved,
+                EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.status IN ('PENDING','REJECTED')) AS group_has_unapproved_step, v.approval_policy, v.tenant_id, v.branch_id, v.visitor_id, v.host_user_id,
                 vi.is_blacklisted, vi.blacklist_until,
                 COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS full_name,
                 COALESCE(v.submitted_visitor->>'$.company',vi.company) AS company,
@@ -123,7 +124,8 @@ export class CheckinService {
         throw new ForbiddenException('Gate capture is available only for pre-registered visits');
       const allowedStatuses = arrival ? ['PENDING_APPROVAL', 'APPROVED', 'INVITED'] : ['APPROVED', 'INVITED'];
       const groupRequiresBranchApproval = Number(v.group_companion_count) > 0 &&
-        ['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(v.approval_policy) && !Number(v.branch_approved);
+        (Number(v.group_has_unapproved_step) === 1 ||
+          (['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(v.approval_policy) && !Number(v.branch_approved)));
       if (!allowedStatuses.includes(v.status) || (v.source === 'WALK_IN' && !Number(v.branch_approved)) || groupRequiresBranchApproval)
         throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
       if (v.source === 'WALK_IN') {
@@ -159,10 +161,17 @@ export class CheckinService {
           name: gadget.name.trim(),
           serialNumber: gadget.serialNumber.trim(),
         }))];
+        const perPerson = new Map<number, number>();
+        for (const gadget of allGadgets) {
+          const person = gadget.personIndex ?? 0;
+          perPerson.set(person, (perPerson.get(person) ?? 0) + 1);
+          if (perPerson.get(person)! > 6)
+            throw new UnprocessableEntityException('At most six gadgets can be recorded for each visitor');
+        }
         const serials = new Set(allGadgets.map(gadget => gadget.serialNumber.toLowerCase()));
         if (serials.size !== allGadgets.length) throw new UnprocessableEntityException('Gadget serial numbers must be unique');
         for (const gadget of gadgets) {
-          if (gadget.personIndex !== undefined && gadget.personIndex >= Number(v.no_of_persons))
+          if (gadget.personIndex !== undefined && (gadget.personIndex < 0 || gadget.personIndex >= Number(v.no_of_persons)))
             throw new UnprocessableEntityException('Gadget visitor index is outside this visit group');
           if (!gadget.picture) continue;
           const [format, encoded] = gadget.picture.split(',');
