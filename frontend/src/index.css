@@ -1086,3 +1086,33 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
   .assistant-module-links { display: grid; grid-template-columns: 1fr; }
   .assistant-module-links button { width: 100%; }
 }
+
+/* VMS-19: Super Admin branding reference details. */
+.branding-settings .branding-upload { margin: 14px 0 8px; }
+.branding-settings .branding-help { margin-top: 0; }
+.branding-settings .branding-upload--compact { margin: 0; min-height: 36px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
+.branding-settings .branding-media-card .branding-upload--compact { min-height: 28px; padding: 2px 4px; border: 0; font-size: 11px; font-weight: 800; }
+.branding-settings .branding-text-action { display: inline-flex; align-items: center; gap: 4px; }
+.branding-section-title { margin: 0 0 10px; font-size: 14px; font-weight: 800; }
+.branding-section-title:not(:first-child) { margin-top: 22px; }
+.branding-logo-actions { align-items: stretch; margin-top: 12px; }
+.branding-compact-button { min-height: 36px; padding: 6px 10px; font-size: 12px; }
+.branding-field-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.branding-field-label-row small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.branding-announcement-editor { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.branding-announcement-editor textarea { width: 100%; border: 0; border-radius: 0; resize: vertical; }
+.branding-announcement-editor textarea:focus { outline: 2px solid var(--teal); outline-offset: -2px; }
+.branding-announcement-toolbar { display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.branding-announcement-toolbar button { min-width: 30px; min-height: 28px; border: 0; border-radius: 6px; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
+.branding-announcement-toolbar button:hover, .branding-announcement-toolbar button:focus-visible { background: var(--canvas); outline: 1px solid var(--line); }
+.branding-counted-input { position: relative; display: block; }
+.branding-counted-input input { width: 100%; padding-right: 58px; }
+.branding-counted-input small { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.branding-accent-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.branding-accent-control > input:first-child { flex: 1 1 auto; min-width: 0; }
+.branding-accent-section .branding-color-swatch { flex: 0 0 34px; width: 34px; min-height: 34px; padding: 2px; border-radius: 7px; }
+@media (max-width: 560px) {
+  .branding-logo-actions > * { flex: 1 1 140px; }
+  .branding-accent-control { flex-wrap: wrap; }
+  .branding-accent-control > input:first-child { flex-basis: calc(100% - 84px); }
+}

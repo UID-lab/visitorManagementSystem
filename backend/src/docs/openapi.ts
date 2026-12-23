@@ -64,10 +64,12 @@ const employeeInput = {
 const employeeExample = { fullName: 'Example Employee', email: 'employee@example.com', employeeCode: 'EMP-4082',
   department: 'Aerostructures', branchId: 'branch-blr', role: 'HOST' };
 const counts =  { total: int, checkIns: int, checkOuts: int, inside: int, pending: int, overstays: int };
-const brandImage = nullable({ ...str, maxLength: 1300000, description: 'JPEG, PNG or WebP data URL, or null to use the default image.' });
+const brandImage = nullable({ ...str, maxLength: 6800000, description: 'JPEG, PNG or WebP data URL up to 5 MB, or null to use the default image.' });
 const brandSettings = obj({ headline: { ...str, minLength: 1, maxLength: 90 }, announcement: { ...str, maxLength: 300 },
   position: enums('center', 'left', 'right'), syncHero: bool, hero: brandImage, overview: brandImage,
-  logo: { ...brandImage, maxLength: 320000 } }, ['headline', 'announcement', 'position', 'syncHero']);
+  logo: nullable({ ...str, maxLength: 1400000, description: 'SVG, JPEG, PNG or WebP data URL up to 1 MB, or null to use the default logo.' }),
+  primaryAccentColor: { ...str, pattern: '^#[0-9A-Fa-f]{6}$' }, secondaryAccentColor: { ...str, pattern: '^#[0-9A-Fa-f]{6}$' },
+  brandName: { ...str, minLength: 2, maxLength: 60 } }, ['headline', 'announcement', 'position', 'syncHero']);
 const schemas: Record<string, SchemaObject> = {
   Error: obj({ code: str, message: { oneOf: [str, arr(str)] }, requestId: str, details: arr(str) }, ['code', 'message']),
   Session: obj({ accessToken: str, refreshToken: str, expiresIn: int,

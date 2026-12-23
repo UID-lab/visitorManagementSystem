@@ -119,12 +119,12 @@ export const moduleGuides: ModuleGuide[] = [
     summary: 'Manage organization branding, sign-in imagery, Overview announcement and portal theme accents.',
     steps: ['Open Super Admin settings.','Upload the logo and sign-in or Overview media.','Choose image position and whether the hero is shared with Overview.','Edit headline, announcement, accent color and brand display name.','Save changes to publish the settings.'],
     fields: [
-      field('hero','Sign-in media',['sign-in media','hero','background image'],false,'Upload a JPEG, PNG or WebP image up to 950 KB. Choose image position: center, left or right.'),
-      field('overview','Overview media',['overview media','overview banner'],false,'When Use the same image on Overview is enabled, the hero image is reused. Otherwise upload a separate JPEG, PNG or WebP image up to 950 KB.'),
-      field('logo','Organization logo',['logo','organization logo'],false,'Upload a logo image; the form accepts JPEG, PNG or WebP up to 230 KB.'),
-      field('headline','Sign-in headline',['headline','sign in headline'],true,'Enter a sign-in headline; maximum 90 characters.'),
-      field('announcement','Overview announcement',['announcement','overview announcement'],false,'Enter the announcement shown on Overview; maximum 300 characters.'),
-      field('primaryAccentColor','Primary Accent Color',['accent','accent color','primary color'],true,'Choose a six-digit hexadecimal color value.'),
+      field('hero','Sign-in media',['sign-in media','hero','background image'],false,'Upload a JPEG, PNG or WebP image up to 5 MB. Choose image position: center, left or right.'),
+      field('overview','Overview media',['overview media','overview banner'],false,'When Use the same image on Overview banner is enabled, the hero image is reused. Otherwise upload a separate JPEG, PNG or WebP image up to 5 MB.'),
+      field('logo','Organization logo',['logo','organization logo'],false,'Upload a logo image; the form accepts SVG, JPEG, PNG or WebP up to 1 MB.'),
+      field('headline','Sign-in headline',['headline','sign in headline'],true,'Enter a sign-in headline; maximum 60 characters.'),
+      field('announcement','Overview announcement',['announcement','overview announcement'],false,'Enter the announcement shown on Overview; maximum 200 characters.'),
+      field('primaryAccentColor','Primary Accent Color',['accent','accent color','primary color'],true,'Choose the primary and secondary accent colors shown as a pair, for example Teal (#0ea5e9 / #06b6d4).'),
       field('brandName','Brand Name Display',['brand name','brand display'],true,'Enter the displayed organization name; 2–60 characters.')
     ] },
   { id: 'overview', title: 'Overview', route: '/', keywords: ['overview','home','workspace','workflow cards','announcement'], roles: ['HOST','SECURITY','RECEPTION','APPROVER','BRANCH_ADMIN','SUPER_ADMIN'],

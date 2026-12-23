@@ -13,6 +13,7 @@ import { useVisitUpdates } from '../lib/visitQueries';
 import { ThemeToggle } from './Theme';
 import { Brand, StatusMessage } from './components';
 import { WorkspaceAssistant } from './WorkspaceAssistant';
+import { AnnouncementText } from './AnnouncementText';
 
 const workflows = [
   {
@@ -105,7 +106,7 @@ export function Workspace() {
   );
 
   return (
-    <div className="workspace" style={{ '--teal': branding.settings.primaryAccentColor, '--teal-hover': branding.settings.primaryAccentColor } as CSSProperties}>
+    <div className="workspace" style={{ '--teal': branding.settings.primaryAccentColor, '--teal-hover': branding.settings.secondaryAccentColor } as CSSProperties}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className="sidebar">
         <Link to="/" className="brand-link"><Brand /></Link>
@@ -166,7 +167,7 @@ export function Home() {
           style={{ objectPosition: settings.position }} />}
         <div className="hero-content">
           <h1 aria-label="HATSOFF Visitor Management">Visitor<br className="hero-break" /> management</h1>
-          {ready && settings.announcement && <p>{settings.announcement}</p>}
+          {ready && settings.announcement && <p><AnnouncementText value={settings.announcement} /></p>}
           {first && <Link className="button button--hero" to={first.to}>
             {first.label} <ArrowRightOutlined aria-hidden="true" />
           </Link>}

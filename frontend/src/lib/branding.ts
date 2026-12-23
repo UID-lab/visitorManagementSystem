@@ -12,6 +12,7 @@ export interface BrandingSettings {
   overview: string | null;
   logo: string | null;
   primaryAccentColor: string;
+  secondaryAccentColor: string;
   brandName: string;
 }
 
@@ -27,7 +28,7 @@ export const brandingDefaults: BrandingSettings = {
   headline: 'Visitor operations',
   announcement: 'Register guests, manage gate access, and see who’s on site from one workspace.',
   syncHero: true, position: 'center', hero: null, overview: null, logo: null,
-  primaryAccentColor: '#0ea5e9', brandName: 'HATSOFF Visitor Management',
+  primaryAccentColor: '#0ea5e9', secondaryAccentColor: '#06b6d4', brandName: 'HATSOFF Visitor Management',
 };
 export const defaultHero = '/hatsoff-simulator.webp';
 
@@ -51,4 +52,18 @@ export function useBranding(publicOnly = false) {
     staleTime: 1000,
   });
   return { ...query, brandingKey, ready: query.isSuccess || query.isError, settings: normalizeBrandingSettings(query.data?.settings) };
+}
+
+export const brandingImageLimits = {
+  mediaBytes: 5_000_000,
+  logoBytes: 1_000_000,
+} as const;
+
+export function accentPairLabel(primaryAccentColor: string, secondaryAccentColor: string) {
+  const primary = primaryAccentColor.toLowerCase();
+  const secondary = secondaryAccentColor.toLowerCase();
+  const name = primary === brandingDefaults.primaryAccentColor && secondary === brandingDefaults.secondaryAccentColor
+    ? 'Teal'
+    : 'Custom';
+  return `${name} (${primary} / ${secondary})`;
 }
