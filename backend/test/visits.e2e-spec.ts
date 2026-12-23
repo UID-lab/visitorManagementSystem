@@ -315,7 +315,7 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(await app.get(DataSource).query(
       'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality, visitor_type AS visitorType FROM visit_companions WHERE visit_id=?',
       [pass.visit.id],
-    )).toEqual([{ personIndex: 1, ...body.companions[0], phone: null, nationality: null }]);
+    )).toEqual([{ personIndex: 1, ...body.companions[0], phone: null, nationality: null, visitorType: 'General' }]);
     const directory = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
       .set('Authorization', auth(guard)).expect(200);
     expect(directory.body.rows.find((row: { id: string }) => row.id === pass.visit.id))

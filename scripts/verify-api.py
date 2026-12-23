@@ -302,6 +302,11 @@ def run():
     http("POST", endpoint, 403, host, capture)
     http("POST", endpoint, 403, security, {**capture, "gateId": "invalid-gate"})
     http("POST", endpoint, 403, security, {**capture, "qrToken": qr})
+    # Group visits must be approved before entry: approve, then incomplete
+    # identity evidence is the remaining blocker.
+    arrival_card = next(row for row in http("GET", tracked, 200, approver) if row["visitId"] == arrival_id)
+    http("POST", f"/v1/approvals/{arrival_card['id']}/decide", 200, approver,
+         {"decision": "APPROVED"}, template="/v1/approvals/{stepId}/decide")
     http("POST", endpoint, 422, security, {**capture, "identityEvidence": walk["identityEvidence"][:1]})
     assert http("POST", "/v1/checkin/qr/review", 200, security, {"qrToken": arrival["qrToken"]})["evidenceCount"] == 0
     active = http("POST", endpoint, 200, security, capture)
