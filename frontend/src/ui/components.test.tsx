@@ -35,7 +35,7 @@ describe('accessible form and status components', () => {
       }}><span>Done</span></PassSummary>,
     );
     expect(markup).toContain('Pending approval');
-    for (const value of ['Test Visitor', 'Ravi', 'Bengaluru', 'Visitor check-in QR code']) expect(markup).toContain(value);
+    for (const value of ['Test Visitor', 'Ravi', 'Bengaluru', 'Check-in QR code for Test Visitor']) expect(markup).toContain(value);
     for (const value of ['Copy QR token', 'Show QR token', 'signed-token</textarea>']) expect(markup).not.toContain(value);
   });
 

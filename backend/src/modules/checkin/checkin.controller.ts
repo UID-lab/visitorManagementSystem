@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestj
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { GadgetInput, IdentityEvidenceInput } from '../visitors/visit.dto';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
 import { Request } from 'express';
 import { AuthedUser } from '../../common/auth.types';
 import { CheckinService } from './checkin.service';
@@ -23,6 +23,12 @@ class ArrivalInput extends PassInput {
   identityEvidence!: IdentityEvidenceInput[];
   @IsOptional() @IsArray() @ArrayMaxSize(300) @ValidateNested({ each: true }) @Type(() => GadgetInput)
   gadgets?: GadgetInput[];
+}
+
+class PrintPassInput extends PassInput {
+  @IsString() @Length(1, 36) gateId!: string;
+  @IsOptional() @IsInt() @Min(0) @Max(49) personIndex?: number;
+  @IsOptional() @IsString() @Length(1, 200000) facePhoto?: string;
 }
 
 class ManualEntryInput {
@@ -55,6 +61,13 @@ export class CheckinController {
   @RequirePermissions('checkin.execute')
   arrival(@Req() req: Request & { user: AuthedUser }, @Body() input: ArrivalInput) {
     return this.checkin.captureArrival(input.qrToken, input.gateId, req.user, input.identityEvidence, input.gadgets ?? []);
+  }
+
+  @Post('qr/pass')
+  @HttpCode(200)
+  @RequirePermissions('checkin.execute')
+  printPass(@Req() req: Request & { user: AuthedUser }, @Body() b: PrintPassInput) {
+    return this.checkin.printPass(b.qrToken, b.gateId, req.user, b.personIndex, b.facePhoto);
   }
 
   @Post('manual')

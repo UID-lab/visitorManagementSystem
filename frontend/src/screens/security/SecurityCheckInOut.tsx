@@ -86,6 +86,16 @@ export function SecurityCheckInOut() {
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Check-in failed.' : 'SCAN_FAILED'),
   });
 
+  const printPass = useMutation({
+    meta: { errorToast: 'Could not print this pass.' },
+    mutationFn: ({ personIndex, facePhoto }: { personIndex: number; facePhoto?: string }) =>
+      api.post<{ badgeHtml: string }>('/checkin/qr/pass', {
+        qrToken: reviewed?.token, gateId: branch?.gateId, personIndex, facePhoto,
+      }).then(r => r.data),
+    onSuccess: (value) => { openBadgeWindow(value.badgeHtml); setError(''); },
+    onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Could not print this pass.' : 'Could not print this pass.'),
+  });
+
   const reminder = useMutation({
     mutationFn: (visitId: string) => api.post(`/approvals/visits/${visitId}/remind`),
     onSuccess: () => refreshVisitLists(client),
@@ -173,6 +183,8 @@ export function SecurityCheckInOut() {
     <PageHeader title="Security Scan & Gate Check-In" description={`Verify arrivals at ${branch?.name ?? 'the gate'} and issue active passes.`} />
     {error && <Callout tone="error">{error}</Callout>}
     <ArrivalVerification key={reviewed.review.visitId} review={reviewed.review} pending={doCheckIn.isPending}
+      printPending={printPass.isPending}
+      onPrintPass={(personIndex, facePhoto) => printPass.mutate({ personIndex, facePhoto })}
       onConfirm={(identityEvidence, gadgets) => doCheckIn.mutate({ qrToken: reviewed.token, identityEvidence, gadgets })} />
     <button className="button button--secondary arrival-back" type="button" disabled={doCheckIn.isPending}
       onClick={() => { setReviewed(null); setError(''); }}>Back to Gate operations</button>
@@ -209,7 +221,7 @@ export function SecurityCheckInOut() {
               </div>}
               {!result.hostNotified && <p>Host notification could not be queued.</p>}
               <button className="button button--secondary print:hidden" onClick={() => openBadgeWindow(result.badgeHtml)}>
-                <PrinterOutlined aria-hidden="true" /> Print badge
+                <PrinterOutlined aria-hidden="true" /> Print Pass
               </button>
             </div>
           )}
@@ -241,7 +253,9 @@ export function SecurityCheckInOut() {
         </li>)}</ul>
       </Panel>}
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
-        pending={doCheckIn.isPending} onConfirm={gadgets => doCheckIn.mutate({ qrToken: reviewed.token, gadgets })} />
+        pending={doCheckIn.isPending} printPending={printPass.isPending}
+        onPrintPass={personIndex => printPass.mutate({ personIndex })}
+        onConfirm={gadgets => doCheckIn.mutate({ qrToken: reviewed.token, gadgets })} />
         {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
           subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
           <button type="button" className="button button--secondary" disabled={reminder.isPending}

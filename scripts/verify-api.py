@@ -101,7 +101,7 @@ def mailbox_token(email, sender):
 
 
 
-def check_pass_email(email, token, pending=False, active=False):
+def check_pass_email(email, token, pending=False, active=False, visitor_name=None):
     subject = "Hatsoff active visitor pass" if active else "Hatsoff visitor pass · Pending approval" if pending else "Hatsoff visitor pass"
     expected_text = "Keep this active pass" if active else "Gate entry requires approval." if pending else "Show this QR code at the gate."
     for _ in range(30):
@@ -118,6 +118,8 @@ def check_pass_email(email, token, pending=False, active=False):
             assert token not in message["Text"], "Raw QR token must not appear in email text"
             assert "cid:visitor-pass-" in message["HTML"]
             assert expected_text in message["Text"]
+            if visitor_name:
+                assert f"Visitor: {visitor_name}" in message["Text"], message["Text"]
             attachment = next(part for part in (message.get("Attachments") or []) + (message.get("Inline") or [])
                               if part["FileName"] == "hatsoff-visitor-pass.png")
             with urllib.request.urlopen(message_url + "/part/" + attachment["PartID"]) as response:
@@ -229,8 +231,13 @@ def run():
     result = http("POST", "/v1/visits", 201, reception, {**walk, "scheduledStart": dt.datetime.now(dt.timezone.utc).isoformat()})
     visit, qr = result["visit"]["id"], result["qrToken"]
     assert result["passEmailScheduled"] is True
-    check_pass_email(booking["visitor"]["email"], qr, pending=True)
-    check_pass_email(booking["companions"][0]["email"], qr, pending=True)
+    assert len(result["passes"]) == 2
+    assert result["passes"][0]["name"] == booking["visitor"]["fullName"]
+    assert result["passes"][1]["name"] == booking["companions"][0]["fullName"]
+    assert result["passes"][0]["qrToken"] != result["passes"][1]["qrToken"]
+    check_pass_email(booking["visitor"]["email"], qr, pending=True, visitor_name=booking["visitor"]["fullName"])
+    check_pass_email(booking["companions"][0]["email"], result["passes"][1]["qrToken"], pending=True,
+                     visitor_name=booking["companions"][0]["fullName"])
     image_path = f"/v1/visits/{visit}/identity/1/government-id"
     http("GET", image_path, 200, security, template="/v1/visits/{id}/identity/{index}/{kind}", mime="image/jpeg")
     listing = http("GET", "/v1/visits/directory?branchId=branch-blr&search=" + code, 200, security)
@@ -299,6 +306,8 @@ def run():
     endpoint = "/v1/checkin/qr/arrival"
     capture = {"qrToken": arrival["qrToken"], "gateId": "gate-blr-main", "identityEvidence": walk["identityEvidence"]}
     http("POST", "/v1/checkin/qr", 403, security, {"qrToken": arrival["qrToken"], "gateId": "gate-blr-main"})
+    http("POST", "/v1/checkin/qr/pass", 403, security,
+         {"qrToken": arrival["passes"][1]["qrToken"], "gateId": "gate-blr-main", "personIndex": 1})
     http("POST", endpoint, 403, host, capture)
     http("POST", endpoint, 403, security, {**capture, "gateId": "invalid-gate"})
     http("POST", endpoint, 403, security, {**capture, "qrToken": qr})
@@ -307,6 +316,9 @@ def run():
     arrival_card = next(row for row in http("GET", tracked, 200, approver) if row["visitId"] == arrival_id)
     http("POST", f"/v1/approvals/{arrival_card['id']}/decide", 200, approver,
          {"decision": "APPROVED"}, template="/v1/approvals/{stepId}/decide")
+    printed = http("POST", "/v1/checkin/qr/pass", 200, security,
+                   {"qrToken": arrival["passes"][1]["qrToken"], "gateId": "gate-blr-main", "personIndex": 1})
+    assert booking["companions"][0]["fullName"] in printed["badgeHtml"]
     http("POST", endpoint, 422, security, {**capture, "identityEvidence": walk["identityEvidence"][:1]})
     assert http("POST", "/v1/checkin/qr/review", 200, security, {"qrToken": arrival["qrToken"]})["evidenceCount"] == 0
     active = http("POST", endpoint, 200, security, capture)

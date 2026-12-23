@@ -15,18 +15,23 @@ export async function recordVisitorPass(db: EntityManager, visitId: string, stag
     FROM visits v JOIN visitors vi ON vi.id=v.visitor_id WHERE v.id=?`, [visitId]);
   if (!visit) return false;
   const companions: { email?: string }[] = typeof visit.companions === 'string' ? JSON.parse(visit.companions) : visit.companions ?? [];
-  const companionRows: { email?: string }[] = await db.query(
-    "SELECT email FROM visit_companions WHERE visit_id=? AND email IS NOT NULL AND TRIM(email)<>''", [visitId],
+  const companionRows: { personIndex: number; email?: string }[] = await db.query(
+    "SELECT person_index AS personIndex, email FROM visit_companions WHERE visit_id=? AND email IS NOT NULL AND TRIM(email)<>'' ORDER BY person_index", [visitId],
   );
-  const recipients = new Map<string, string>();
-  for (const candidate of [visit.email, ...companions.map(person => person.email), ...companionRows.map(person => person.email)]) {
-    if (typeof candidate !== 'string' || !candidate.trim()) continue;
-    const email = candidate.trim();
-    recipients.set(email.toLowerCase(), email.toLowerCase());
-  }
-  for (const recipient of recipients.values()) {
+  // One pass per person, keyed by personIndex: lead and companions each get
+  // their own named QR, even when they share an inbox.
+  const recipients = new Map<number, string>();
+  const add = (personIndex: number, candidate?: string | null) => {
+    if (typeof candidate !== 'string' || !candidate.trim() || recipients.has(personIndex)) return;
+    recipients.set(personIndex, candidate.trim().toLowerCase());
+  };
+  add(0, visit.email);
+  companions.forEach((person, index) => add(index + 1, person.email));
+  for (const person of companionRows) add(Number(person.personIndex), person.email);
+  for (const [personIndex, recipient] of recipients) {
     await db.query(`INSERT INTO notifications (id,tenant_id,channel,recipient,template,payload,visit_id,next_retry_at)
-      VALUES (?,?,'EMAIL',?,?,JSON_OBJECT(),?,NOW(6))`, [randomUUID(), visit.tenantId, recipient, 'VISITOR_PASS_' + stage, visitId]);
+      VALUES (?,?,'EMAIL',?,?,JSON_OBJECT('personIndex',?),?,NOW(6))`,
+      [randomUUID(), visit.tenantId, recipient, 'VISITOR_PASS_' + stage, personIndex, visitId]);
   }
   return recipients.size > 0;
 }
@@ -108,14 +113,21 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
     let worked = false;
     try {
       worked = await db.transaction(async em => {
-        const [job] = await em.query(`SELECT id, recipient, template, visit_id AS visitId, attempts FROM notifications
+        const [job] = await em.query(`SELECT id, recipient, template, payload, visit_id AS visitId, attempts FROM notifications
           WHERE status IN ('QUEUED','FAILED') AND template IN ('VISITOR_PASS_pending','VISITOR_PASS_confirmed','VISITOR_PASS_active')
           AND next_retry_at <= NOW(6) ORDER BY next_retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`);
         if (!job) return false;
+        const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload ?? {};
+        const personIndex = Number(payload.personIndex ?? 0);
         const [visit] = await em.query(`SELECT v.status, v.scheduled_start AS starts, v.scheduled_end AS ends,
           COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS visitor, u.full_name AS host, u.email AS hostEmail, b.name AS branch,b.timezone
           FROM visits v JOIN visitors vi ON vi.id=v.visitor_id JOIN users u ON u.id=v.host_user_id
           JOIN branches b ON b.id=v.branch_id WHERE v.id=?`, [job.visitId]);
+        if (visit && personIndex > 0) {
+          const [companion] = await em.query(
+            'SELECT full_name AS fullName FROM visit_companions WHERE visit_id=? AND person_index=?', [job.visitId, personIndex]);
+          if (companion?.fullName) visit.visitor = companion.fullName;
+        }
         const pending = job.template === 'VISITOR_PASS_pending';
         const active = job.template === 'VISITOR_PASS_active';
         const valid = pending ? ['PENDING_APPROVAL'] : active ? ['CHECKED_IN', 'CHECKED_OUT'] : ['INVITED', 'APPROVED', 'CHECKED_IN'];
@@ -126,7 +138,7 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
         }
         try {
           const message = await sendVisitorPass(transport, from, job.recipient, job.id, visit,
-            signPass(job.visitId, new Date(visit.ends)), pending ? 'pending' : active ? 'active' : 'confirmed');
+            signPass(job.visitId, new Date(visit.ends), personIndex), pending ? 'pending' : active ? 'active' : 'confirmed');
           await em.query("UPDATE notifications SET status='SENT',sent_at=NOW(6),provider_ref=? WHERE id=?", [message, job.id]);
         } catch (error) {
           const attempts = Number(job.attempts) + 1;

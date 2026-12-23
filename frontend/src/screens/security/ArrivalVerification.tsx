@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, IdcardOutlined, PrinterOutlined } from '@ant-design/icons';
 import { BookingSummary } from '../../ui/BookingDetails';
 import { Callout, Panel } from '../../ui/components';
 import { IdentityCapture, type IdentityEvidence } from '../../ui/IdentityCapture';
@@ -8,8 +8,9 @@ import { GadgetCaptureFields } from '../../ui/GadgetCapture';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { groupEntryBlocked } from '../../lib/groupApproval';
 
-export function ArrivalVerification({ review, pending, onConfirm }: {
+export function ArrivalVerification({ review, pending, onConfirm, onPrintPass, printPending = false }: {
   review: Review; pending: boolean; onConfirm: (evidence: IdentityEvidence[], gadgets: Gadget[]) => void;
+  onPrintPass?: (personIndex: number, facePhoto?: string) => void; printPending?: boolean;
 }) {
   const [captures, setCaptures] = useState<Record<number, Partial<IdentityEvidence>>>({});
   const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
@@ -66,6 +67,15 @@ export function ArrivalVerification({ review, pending, onConfirm }: {
         </section>
         <DeclaredGadgets gadgets={review.gadgets} />
         {!email && <Callout tone="error">Visitor email is required before entry.</Callout>}
+        {['APPROVED', 'INVITED'].includes(review.status) && onPrintPass && <div className="button-group">
+          {evidence.map((item, index) => {
+            const name = index === 0 ? field('fullName') : review.companions?.[index - 1]?.fullName ?? `Visitor ${index + 1}`;
+            return <button key={index} type="button" className="button button--secondary" disabled={pending || printPending}
+              aria-label={`Print Pass for ${name}`} onClick={() => onPrintPass(index, item?.face)}>
+              <PrinterOutlined aria-hidden="true" /> Print Pass{count > 1 ? ` — ${name}` : ''}
+            </button>;
+          })}
+        </div>}
         <button className="button button--primary arrival-confirm" type="button" disabled={pending || !complete || !gadgetsComplete || gadgetPhotoBusy || !email}
           onClick={() => { if (complete && gadgetsComplete && !gadgetPhotoBusy) onConfirm(evidence, gadgets); }}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Issuing pass…' : 'Generate Pass & Allow Inside'}

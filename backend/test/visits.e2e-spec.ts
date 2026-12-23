@@ -78,7 +78,11 @@ describe('Visitor lifecycle (e2e)', () => {
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
       })
       .expect(201);
-    expect(res.body.qrToken).toMatch(/^v1\|/);
+    expect(res.body.qrToken).toMatch(/^v2\|/);
+    expect(res.body.passes).toHaveLength(2);
+    expect(res.body.passes[0]).toMatchObject({ personIndex: 0, name: visitorName, visitorType: 'Auditor' });
+    expect(res.body.passes[1]).toMatchObject({ personIndex: 1, name: 'Companion One', visitorType: 'Pilot' });
+    expect(res.body.passes[1].qrToken).not.toBe(res.body.passes[0].qrToken);
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
     expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2, visitorType: 'Auditor' });
     expect(await app.get(DataSource).query(
@@ -145,6 +149,21 @@ describe('Visitor lifecycle (e2e)', () => {
     await decide(approver).expect(200);
     await routes.get('/v1/visits/'+created.visit.id+'/identity/0/face')
       .set('Authorization', 'Bearer '+approver).expect(403);
+  });
+
+  it('prints per-person passes after approval and before check-in', async () => {
+    const routes = request(app.getHttpServer());
+    const leadPrint = await routes.post('/v1/checkin/qr/pass').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken: created.passes[0].qrToken, gateId: 'gate-blr-main', personIndex: 0 }).expect(200);
+    expect(leadPrint.body.badgeHtml).toContain(visitorName);
+    const companionPrint = await routes.post('/v1/checkin/qr/pass').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken: created.passes[1].qrToken, gateId: 'gate-blr-main', personIndex: 1 }).expect(200);
+    expect(companionPrint.body.badgeHtml).toContain('Companion One');
+    expect(companionPrint.body.badgeHtml).toContain('Pilot');
+    expect(companionPrint.body.badgeNo).toBe(leadPrint.body.badgeNo + '-2');
+    const review = await routes.post('/v1/checkin/qr/review').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken: created.passes[1].qrToken }).expect(200);
+    expect(review.body.scannedPerson).toMatchObject({ personIndex: 1, name: 'Companion One', visitorType: 'Pilot' });
   });
 
   it('blocks approved legacy walk-ins with missing evidence, then checks in with complete evidence', async () => {

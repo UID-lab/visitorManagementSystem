@@ -106,7 +106,9 @@ const schemas: Record<string, SchemaObject> = {
     meetingRoomId: str, notes: str, recurrenceRule: str,
   }, ['branchId', 'hostEmployeeId', 'visitor', 'meeting', 'scheduledStart', 'scheduledEnd']),
   CreatedVisit: obj({ visit: obj({ ...booking, id: str, branchId: str, status: state, purpose: category, scheduledStart: date, scheduledEnd: date }),
-    qrToken: { ...str, description: 'Signed pass token. Share with the visitor or authorised gate staff.' }, hostName: str, branchName: str,
+    qrToken: { ...str, description: 'Lead visitor signed pass token. Share with the visitor or authorised gate staff.' },
+    passes: arr(obj({ personIndex: int, name: str, visitorType: str, qrToken: str })),
+    hostName: str, branchName: str,
     passEmailScheduled: { ...bool, description: 'The email with the QR image was queued in the same transaction as the visit.' } }),
   ApprovalHistory: obj({ page: int, pageSize: int, total: int, approved: int, rejected: int, rows: arr(obj({
     id: str, visitId: str, status: enums('APPROVED', 'REJECTED'), decidedAt: date, comment: nullable(str),
@@ -125,6 +127,7 @@ const schemas: Record<string, SchemaObject> = {
   ApprovalReminder: obj({ status: enums('QUEUED') }, ['status']),
   ApprovalDecision: obj({ status: enums('APPROVED', 'REJECTED'), visitApproved: bool, invitationQueued: bool }, ['status', 'visitApproved']),
   PassReview: obj({ ...booking, source: enums('PRE_REG','WALK_IN'), evidenceCount: int, identityMissing: bool, visitId: str, status: state, branch: str, branchId: str, host: str, starts: date, ends: date,
+    approvalPolicy: str, branchApproved: bool, scannedPerson: obj({ personIndex: int, name: str, visitorType: str }),
     fields: arr(obj({ key: str, submitted: nullable(str), stored: nullable(str), match: nullable(bool) })),
     history: arr(obj({ id: str, status: state, purpose: category, scheduledStart: date, checkedInAt: nullable(date),
       checkedOutAt: nullable(date), division: nullable(str), host: str })),
@@ -132,6 +135,7 @@ const schemas: Record<string, SchemaObject> = {
   GateResult: obj({ visitId: str, status: enums('CHECKED_IN', 'CHECKED_OUT'), badgeNo: nullable(str), badgeHtml: str,
     hostNotified: { ...bool, description: 'Notification was queued. SMTP delivery is asynchronous.' },
     qrToken: str, passEmailScheduled: bool }, ['visitId', 'status', 'badgeNo', 'badgeHtml', 'hostNotified']),
+  PrintedPass: obj({ visitId: str, personIndex: int, badgeNo: str, badgeHtml: str }, ['visitId', 'personIndex', 'badgeNo', 'badgeHtml']),
   Presence: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: date, division: nullable(str), accounted: int, persons: int, company: nullable(str) }),
   Departure: obj({ visit_id: str, visitor_name: str, host_name: str, badge_no: nullable(str), since: nullable(date),
     checkedOutAt: date, division: nullable(str), persons: int, company: nullable(str) }),
@@ -299,6 +303,11 @@ export function createOpenApi(now = Date.now()): OpenAPIObject {
         description: 'Gate staff only. Capture a face photo and government ID per visitor. Eligible pre-registrations are marked inside, outstanding approval steps are skipped, and an active pass is queued for email. Rejected, revoked, blacklisted, expired, and already checked-in visits remain blocked.',
         parameters: [idempotency], requestBody: body(obj({ qrToken: str, gateId: str, identityEvidence }),
           { qrToken: pass, gateId: 'gate-blr-main', identityEvidence: [{ face: 'data:image/jpeg;base64,paste-jpeg', governmentId: 'data:image/jpeg;base64,paste-jpeg' }] }),
+      }, [400, 401, 403, 409, 410, 422, 429]) },
+      '/v1/checkin/qr/pass': { post: operation('Check-in', 'Print an approved visitor pass without checking in', 200, 'PrintedPass', {
+        description: 'Requires checkin.execute. Re-validates approval server-side; returns 403 VISIT_NOT_APPROVED until approval is granted. Allocates and reuses the badge number; printing does not change presence.',
+        parameters: [idempotency], requestBody: body(obj({ qrToken: str, gateId: str, personIndex: int, facePhoto: str }),
+          { qrToken: pass, gateId: 'gate-blr-main', personIndex: 0 }),
       }, [400, 401, 403, 409, 410, 422, 429]) },
       '/v1/checkin/manual': { post: operation('Check-in', 'Check in an eligible visit by ID', 200, 'GateResult', {
         parameters: [idempotency], requestBody: body(obj({ visitId: str, gateId: str }), { visitId: 'paste-visit-id', gateId: 'gate-blr-main' }),

@@ -19,7 +19,12 @@ describe('optional gate gadget capture', () => {
     ]} onChange={() => undefined} />);
     expect(markup).toContain('Gadget 2 name');
     expect(markup).toContain('serial number');
-    expect(markup).toContain('capture="environment"');
+    expect(markup).not.toContain('type="file"');
+    expect(markup).toContain('Open camera');
+    expect(markup).toContain('Capture the gadget with the camera. Uploads are not accepted.');
+    expect(markup).toContain('for="gadget-1-1-name"');
+    expect(markup).toContain('id="gadget-1-1-name"');
+    expect(markup).toContain('Retake photo');
     expect(markup).toContain('Captured Tablet');
     expect(markup).toContain('Remove gadget');
   });

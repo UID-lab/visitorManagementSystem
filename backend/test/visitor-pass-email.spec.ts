@@ -26,18 +26,18 @@ describe('visitor pass email', () => {
 });
 
 describe('group visitor pass recipients', () => {
-  it('queues one QR pass email for the lead and every companion, deduplicating case-insensitively', async () => {
+  it('queues one named QR pass email per person, even when companions share the lead inbox', async () => {
     const query = jest.fn()
       .mockResolvedValueOnce([{ tenantId: 'tenant-1', email: ' lead@example.test ', companions: [
         { email: 'companion@example.test' }, { email: 'LEAD@example.test' },
       ] }])
-      .mockResolvedValueOnce([{ email: 'companion@example.test ' }, { email: 'second@example.test' }])
+      .mockResolvedValueOnce([{ personIndex: 1, email: 'companion@example.test ' }, { personIndex: 2, email: 'second@example.test' }])
       .mockResolvedValue([]);
     const queued = await recordVisitorPass({ query } as any, 'visit-1', 'confirmed');
     expect(queued).toBe(true);
     const inserts = query.mock.calls.filter(([sql]: [string]) => String(sql).includes('INSERT INTO notifications'));
-    expect(inserts.map(([, params]: [string, unknown[]]) => params[2])).toEqual([
-      'lead@example.test', 'companion@example.test', 'second@example.test',
+    expect(inserts.map(([, params]: [string, unknown[]]) => [params[2], params[4]])).toEqual([
+      ['lead@example.test', 0], ['companion@example.test', 1], ['lead@example.test', 2],
     ]);
     expect(inserts.every(([, params]: [string, unknown[]]) => params[3] === 'VISITOR_PASS_confirmed')).toBe(true);
   });

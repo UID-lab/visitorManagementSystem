@@ -35,7 +35,7 @@ export class CheckinService {
     if (!parsed) throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR code is invalid or expired' });
     if (await redisClient.get(`qr:revoked:${parsed.visitId}`))
       throw new GoneException({ code: 'QR_REVOKED', message: 'This invite was cancelled' });
-    return this.performCheckIn(parsed.visitId, gateId, pin, user, undefined, gadgets);
+    return this.performCheckIn(parsed.visitId, gateId, pin, user, undefined, gadgets, parsed.personIndex);
   }
 
   async captureArrival(qrToken: string, gateId: string, user: AuthedUser, evidence: IdentityEvidenceInput[], gadgets: GadgetInput[] = []) {
@@ -45,7 +45,7 @@ export class CheckinService {
     return this.performCheckIn(pass.visitId, gateId, undefined, user, evidence.map(({ face, governmentId, gadgetPhoto }) => ({
       face: decodeIdentityImage(face), governmentId: decodeIdentityImage(governmentId),
       gadgetPhoto: gadgetPhoto ? decodeIdentityImage(gadgetPhoto) : undefined,
-    })), gadgets);
+    })), gadgets, pass.personIndex);
   }
 
   async review(qrToken: string, user: AuthedUser) {
@@ -57,7 +57,7 @@ export class CheckinService {
               (SELECT COUNT(*) FROM visit_identity_evidence e WHERE e.visit_id=v.id) AS evidenceCount,
               v.tenant_id, v.branch_id, v.visitor_id, v.submitted_visitor AS submitted, v.meeting_details AS meeting, v.declared_gadgets AS gadgets,
               v.vehicle_no AS vehicleNo, v.group_companions AS companions, v.no_of_persons AS noOfPersons,
-              v.approval_policy AS approvalPolicy,
+              v.approval_policy AS approvalPolicy, v.visitor_type AS visitorType,
               EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branchApproved,
               vi.full_name AS fullName, vi.phone, vi.email, vi.company, vi.division, vi.nationality,
               u.full_name AS host, b.name AS branch
@@ -82,20 +82,25 @@ export class CheckinService {
        ORDER BY v.created_at DESC, v.id DESC LIMIT 50`,
       [record.visitor_id, record.tenant_id, record.branch_id, record.visitId],
     );
-    return { visitId: record.visitId, status: record.status, source: record.source, evidenceCount: Number(record.evidenceCount),
+    const companionList = typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [];
+    const scannedPerson = parsed.personIndex === 0
+      ? { personIndex: 0, name: submitted?.fullName ?? record.fullName, visitorType: record.visitorType ?? 'General' }
+      : { personIndex: parsed.personIndex, name: companionList[parsed.personIndex - 1]?.fullName ?? record.fullName,
+          visitorType: companionList[parsed.personIndex - 1]?.visitorType ?? 'General' };
+    return { visitId: record.visitId, status: record.status, source: record.source, evidenceCount: Number(record.evidenceCount), scannedPerson,
       identityMissing: record.source === 'WALK_IN' && Number(record.evidenceCount) !== Number(record.noOfPersons), host: record.host, branch: record.branch,
       vehicleNo: record.vehicleNo, noOfPersons: record.noOfPersons,
-      companions: typeof record.companions === 'string' ? JSON.parse(record.companions) : record.companions ?? [],
+      companions: companionList,
       branchId: record.branch_id, starts: record.starts, ends: record.ends, approvalPolicy: record.approvalPolicy,
       branchApproved: Number(record.branchApproved) === 1, fields, history, meeting: record.meeting,
       gadgets: typeof record.gadgets === 'string' ? JSON.parse(record.gadgets) : record.gadgets ?? [] };
   }
 
   async performCheckIn(visitId: string, gateId: string, pin?: string, user?: AuthedUser,
-    arrival?: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }[], gadgets: GadgetInput[] = []): Promise<CheckInResult> {
+    arrival?: { face: Buffer; governmentId: Buffer; gadgetPhoto?: Buffer }[], gadgets: GadgetInput[] = [], personIndex = 0): Promise<CheckInResult> {
     return this.ds.transaction(async (em) => {
       const rows = await em.query(
-        `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons, v.visitor_type AS visitor_type,
+        `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons, v.badge_no, v.group_companions, v.visitor_type AS visitor_type,
                 JSON_LENGTH(COALESCE(v.group_companions, JSON_ARRAY())) AS group_companion_count,
                 v.declared_gadgets AS declared_gadgets,
                 COALESCE(v.submitted_visitor->>'$.email',vi.email) AS visitor_email,
@@ -120,6 +125,8 @@ export class CheckinService {
         if (!gates.length) throw new ForbiddenException('Gate is outside the visit branch or inactive');
       }
       if (v.is_blacklisted && (!v.blacklist_until || new Date(v.blacklist_until) > new Date())) throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
+      if (!Number.isInteger(personIndex) || personIndex < 0 || personIndex >= Number(v.no_of_persons))
+        throw new ForbiddenException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass does not belong to a visitor in this booking' });
       if (arrival && (v.source !== 'PRE_REG' || !user))
         throw new ForbiddenException('Gate capture is available only for pre-registered visits');
       const allowedStatuses = arrival ? ['PENDING_APPROVAL', 'APPROVED', 'INVITED'] : ['APPROVED', 'INVITED'];
@@ -186,7 +193,7 @@ export class CheckinService {
           VALUES (UUID(),?,?,?,'GADGETS_CAPTURED_AT_GATE','VISIT',?)`, [v.tenant_id, v.branch_id, user?.userId ?? null, visitId]);
       }
 
-      const badgeNo = `${v.tenant_id.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+      const badgeNo = v.badge_no ?? `${v.tenant_id.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
       await em.query(
         `UPDATE visits SET status='CHECKED_IN', checked_in_at=NOW(6), checked_in_gate=?, badge_no=? WHERE id=?`,
         [gateId, badgeNo, visitId],
@@ -198,16 +205,92 @@ export class CheckinService {
         [visitId, v.branch_id, v.visitor_id, v.full_name, v.host_name, badgeNo],
       );
       const expires = new Date(v.scheduled_end);
-      const qrToken = signPass(visitId, expires);
-      const [faceEvidence] = await em.query('SELECT face FROM visit_identity_evidence WHERE visit_id=? AND person_index=0', [visitId]);
+      const qrToken = signPass(visitId, expires, personIndex);
+      const person = await this.personFor(em, v, personIndex);
+      const [faceEvidence] = await em.query('SELECT face FROM visit_identity_evidence WHERE visit_id=? AND person_index=?', [visitId, personIndex]);
       const facePhoto = faceEvidence?.face
-        ? `data:image/jpeg;base64,${openEvidence(Buffer.from(faceEvidence.face), visitId, 0, 'face').toString('base64')}` : undefined;
+        ? `data:image/jpeg;base64,${openEvidence(Buffer.from(faceEvidence.face), visitId, personIndex, 'face').toString('base64')}` : undefined;
+      const personBadgeNo = personIndex === 0 ? badgeNo : `${badgeNo}-${personIndex + 1}`;
       const badgeHtml = await renderPrintBadge({
-        name: v.full_name, company: v.company, visitorType: v.visitor_type, host: v.host_name, branch: v.branch_name, badgeNo, visitId, expires, qrToken, facePhoto,
+        name: person.name, company: v.company, visitorType: person.visitorType, host: v.host_name, branch: v.branch_name,
+        badgeNo: personBadgeNo, visitId, expires, qrToken, facePhoto,
       });
       const pass = arrival ? { qrToken, passEmailScheduled: await recordVisitorPass(em, visitId, 'active') } : {};
       await this.queue.enqueueCheckInNotification(visitId, em);
-      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo, badgeHtml, hostNotified: true };
+      return { ...pass, visitId, status: 'CHECKED_IN', badgeNo: personBadgeNo, badgeHtml, hostNotified: true };
+    });
+  }
+
+
+  private async personFor(em: { query: (sql: string, params?: unknown[]) => Promise<any[]> }, v: any, personIndex: number) {
+    if (personIndex === 0) return { name: v.full_name, visitorType: v.visitor_type ?? 'General' };
+    const [row] = await em.query(
+      'SELECT full_name AS fullName, visitor_type AS visitorType FROM visit_companions WHERE visit_id=? AND person_index=?',
+      [v.id, personIndex]);
+    if (row?.fullName) return { name: row.fullName, visitorType: row.visitorType ?? 'General' };
+    const companions = typeof v.group_companions === 'string' ? JSON.parse(v.group_companions) : v.group_companions ?? [];
+    const person = companions[personIndex - 1];
+    return { name: person?.fullName ?? v.full_name, visitorType: person?.visitorType ?? 'General' };
+  }
+
+  /** Print a person's pass after QR verification and approval, without checking in. */
+  async printPass(qrToken: string, gateId: string, user: AuthedUser, personIndex?: number, facePhoto?: string) {
+    const parsed = verifyPass(qrToken);
+    if (!parsed || await redisClient.get(`qr:revoked:${parsed.visitId}`))
+      throw new GoneException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass is invalid, expired, or revoked' });
+    const targetPerson = personIndex ?? parsed.personIndex;
+    if (facePhoto && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(facePhoto))
+      throw new UnprocessableEntityException('Invalid face photo');
+    return this.ds.transaction(async (em) => {
+      const [v] = await em.query(
+        `SELECT v.id, v.status, v.source, v.scheduled_end, v.no_of_persons, v.badge_no, v.group_companions,
+                v.visitor_type AS visitor_type,
+                JSON_LENGTH(COALESCE(v.group_companions, JSON_ARRAY())) AS group_companion_count,
+                EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.approver_role='APPROVER' AND s.status='APPROVED') AS branch_approved,
+                EXISTS (SELECT 1 FROM approval_steps s WHERE s.visit_id=v.id AND s.status IN ('PENDING','REJECTED')) AS group_has_unapproved_step,
+                v.approval_policy, v.tenant_id, v.branch_id,
+                vi.is_blacklisted, vi.blacklist_until,
+                COALESCE(v.submitted_visitor->>'$.fullName',vi.full_name) AS full_name,
+                COALESCE(v.submitted_visitor->>'$.company',vi.company) AS company,
+                u.full_name AS host_name, b.name AS branch_name
+         FROM visits v JOIN visitors vi ON vi.id=v.visitor_id
+         JOIN users u ON u.id=v.host_user_id JOIN branches b ON b.id=v.branch_id
+         WHERE v.id=? FOR UPDATE OF v`, [parsed.visitId]);
+      if (!v) throw new ConflictException({ code: 'VISIT_NOT_FOUND', message: 'No such visit' });
+      assertResourcePermission(user, v.tenant_id, v.branch_id, 'checkin.execute');
+      const gates = await em.query('SELECT id FROM gates WHERE id=? AND branch_id=? AND is_active=TRUE', [gateId, v.branch_id]);
+      if (!gates.length) throw new ForbiddenException('Gate is outside the visit branch or inactive');
+      if (!Number.isInteger(targetPerson) || targetPerson < 0 || targetPerson >= Number(v.no_of_persons))
+        throw new ForbiddenException({ code: 'QR_INVALID_OR_EXPIRED', message: 'QR pass does not belong to a visitor in this booking' });
+      if (v.is_blacklisted && (!v.blacklist_until || new Date(v.blacklist_until) > new Date()))
+        throw new ForbiddenException({ code: 'VISITOR_BLACKLISTED', message: 'Blacklisted visitor' });
+      const groupBlocked = Number(v.group_companion_count) > 0 &&
+        (Number(v.group_has_unapproved_step) === 1 ||
+          (['HOST_THEN_APPROVER', 'APPROVER_ONLY'].includes(v.approval_policy) && !Number(v.branch_approved)));
+      if (!['APPROVED', 'INVITED', 'CHECKED_IN'].includes(v.status) ||
+          (v.source === 'WALK_IN' && !Number(v.branch_approved)) || groupBlocked)
+        throw new ForbiddenException({ code: 'VISIT_NOT_APPROVED', message: `Visit status is ${v.status}` });
+      if (new Date(v.scheduled_end).getTime() + 6 * 3600e3 < Date.now())
+        throw new GoneException({ code: 'VISIT_EXPIRED', message: 'Scheduled window has passed' });
+      let badgeNo = v.badge_no;
+      if (!badgeNo) {
+        badgeNo = `${v.tenant_id.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+        await em.query('UPDATE visits SET badge_no=? WHERE id=?', [badgeNo, v.id]);
+      }
+      const person = await this.personFor(em, v, targetPerson);
+      const [faceEvidence] = await em.query(
+        'SELECT face FROM visit_identity_evidence WHERE visit_id=? AND person_index=?', [v.id, targetPerson]);
+      const storedFace = faceEvidence?.face
+        ? `data:image/jpeg;base64,${openEvidence(Buffer.from(faceEvidence.face), v.id, targetPerson, 'face').toString('base64')}` : undefined;
+      const personBadgeNo = targetPerson === 0 ? badgeNo : `${badgeNo}-${targetPerson + 1}`;
+      const badgeHtml = await renderPrintBadge({
+        name: person.name, company: v.company, visitorType: person.visitorType, host: v.host_name, branch: v.branch_name,
+        badgeNo: personBadgeNo, visitId: v.id, expires: new Date(v.scheduled_end),
+        qrToken: signPass(v.id, new Date(v.scheduled_end), targetPerson), facePhoto: storedFace ?? facePhoto,
+      });
+      await em.query(`INSERT INTO audit_log (id,tenant_id,branch_id,actor_user_id,action,entity_kind,entity_id)
+        VALUES (UUID(),?,?,?,'PASS_PRINTED','VISIT',?)`, [v.tenant_id, v.branch_id, user.userId, v.id]);
+      return { visitId: v.id, personIndex: targetPerson, badgeNo: personBadgeNo, badgeHtml };
     });
   }
 

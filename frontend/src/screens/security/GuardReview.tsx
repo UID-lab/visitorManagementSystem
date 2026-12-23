@@ -3,7 +3,7 @@ import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
 import { GadgetCaptureFields } from '../../ui/GadgetCapture';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { useState } from 'react';
-import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, IdcardOutlined, PrinterOutlined } from '@ant-design/icons';
 import { Panel, StatusMessage } from '../../ui/components';
 import { groupEntryBlocked } from '../../lib/groupApproval';
 
@@ -20,6 +20,7 @@ export interface Review extends Booking {
   meeting?: { category: string; subject?: string; agenda?: string; location?: string };
   gadgets?: Gadget[];
   approvalPolicy?: string;
+  scannedPerson?: { personIndex: number; name: string; visitorType: string };
   branchApproved?: boolean;
   starts: string;
   ends: string;
@@ -32,7 +33,10 @@ const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', 
 const pretty = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('en-IN') : '—';
 
-export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: (gadgets: Gadget[]) => void; pending: boolean }) {
+export function GuardReview({ review, onConfirm, pending, onPrintPass, printPending = false }: {
+  review: Review; onConfirm: (gadgets: Gadget[]) => void; pending: boolean;
+  onPrintPass?: (personIndex: number) => void; printPending?: boolean;
+}) {
   const [showProfile, setShowProfile] = useState(false);
   const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
   const [gadgetPhotoBusyByPerson, setGadgetPhotoBusyByPerson] = useState<Record<number, boolean>>({});
@@ -74,6 +78,14 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
       <div className="button-group">
         <button type="button" className="button button--secondary" aria-expanded={showProfile} aria-controls="visitor-profile"
           onClick={() => setShowProfile(!showProfile)}>{showProfile ? 'Close visitor profile' : 'Open visitor profile'}</button>
+        {ready && onPrintPass && Array.from({ length: gadgetCount }, (_, index) => {
+          const name = index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1'
+            : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1));
+          return <button key={index} type="button" className="button button--secondary" disabled={pending || printPending}
+            aria-label={`Print Pass for ${name}`} onClick={() => onPrintPass(index)}>
+            <PrinterOutlined aria-hidden="true" /> Print Pass{gadgetCount > 1 ? ` — ${name}` : ''}
+          </button>;
+        })}
         <button type="button" className="button button--primary" disabled={!ready || pending || !gadgetsComplete || gadgetPhotoBusy} onClick={() => { if (!gadgetPhotoBusy) onConfirm(gadgets); }}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Checking in…' : 'Confirm check-in'}
         </button>
