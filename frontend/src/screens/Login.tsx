@@ -2,7 +2,7 @@ import { defaultHero, useBranding } from '../lib/branding';
 import { startSession } from '../lib/session';
 import axios from 'axios';
 import { FormEvent, useState } from 'react';
-import { ArrowRightOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from '../ui/Toast';
@@ -13,6 +13,7 @@ export function Login() {
   const { settings, ready } = useBranding(true);
   const navigate = useNavigate();
   const client = useQueryClient();
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -70,7 +71,12 @@ export function Login() {
               <label htmlFor="password">Password</label>
               <div className="input-with-icon">
                 <LockOutlined aria-hidden="true" />
-                <input id="password" name="password" type="password" autoComplete="current-password" required />
+                <input id="password" name="password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required />
+                <button type="button" className="password-visibility-toggle"
+                  aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                  aria-pressed={passwordVisible} onClick={() => setPasswordVisible(visible => !visible)}>
+                  {passwordVisible ? <EyeInvisibleOutlined aria-hidden="true" /> : <EyeOutlined aria-hidden="true" />}
+                </button>
               </div>
             </div>
             {error && <Callout tone="error">{error}</Callout>}

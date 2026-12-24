@@ -18,6 +18,7 @@ export function PasswordRecovery({ completing = false }: { completing?: boolean 
     const password = String(form.get('password') ?? '');
     setError('');
     if (completing && password !== form.get('confirm')) { setError('The passwords must match.'); return; }
+    if (completing && password.length < 5) { setError('Use at least 5 characters.'); return; }
     if (completing && (!/[A-Z]/.test(password) || !/[^A-Za-z\s]/.test(password))) {
       setError('Include an uppercase letter and a number or symbol.'); return;
     }
@@ -42,11 +43,11 @@ export function PasswordRecovery({ completing = false }: { completing?: boolean 
       {!done && <form className="form-stack" onSubmit={submit} aria-busy={pending}>
         {completing ? <>
           <Field id="recovery-password" label="New password"><input id="recovery-password" name="password" type={visible ? 'text' : 'password'}
-            autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+            autoComplete="new-password" required minLength={5} maxLength={128} /></Field>
           <Field id="recovery-confirm" label="Confirm new password"><input id="recovery-confirm" name="confirm" type={visible ? 'text' : 'password'}
-            autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+            autoComplete="new-password" required minLength={5} maxLength={128} /></Field>
           <label className="recovery-visibility"><input type="checkbox" checked={visible} onChange={event => setVisible(event.target.checked)} /> Show passwords</label>
-          <p>Use 12 or more characters, an uppercase letter, and a number or symbol.</p>
+          <p>Use at least 5 characters, including an uppercase letter and a number or symbol.</p>
         </> : <Field id="recovery-email" label="Email address"><input id="recovery-email" name="email" type="email" autoComplete="email" required maxLength={255} /></Field>}
         {error && <Callout tone="error">{error}</Callout>}
         {completing && !token && <Callout tone="error">Open the one-time link sent by your administrator.</Callout>}

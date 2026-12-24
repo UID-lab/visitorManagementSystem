@@ -127,10 +127,53 @@ export function WorkspaceAssistant() {
         <strong>{current.title}</strong><span>Step {step + 1} of {steps.length}</span><p>{current.description}</p>
         <div className="assistant-actions"><button type="button" disabled={step === 0} onClick={() => move(-1)}>Back</button><button type="button" onClick={() => step + 1 === steps.length ? exitTour() : move(1)}>{step + 1 === steps.length ? 'Finish' : 'Next'}</button><button type="button" onClick={exitTour}>Exit</button><button type="button" onClick={() => speakLocally(current.narration, true)}>Replay</button><button type="button" onClick={stopLocalSpeech}>Stop voice</button></div>
       </div>}
+      <section className="assistant-questions" aria-labelledby="assistant-guide-heading">
+        <h3 id="assistant-guide-heading">Guide & common questions</h3>
+        <p>Browse the modules available to your role. Open a module or expand its guide to see steps and field explanations.</p>
+        {currentGuide && <div className="assistant-module-help">
+          <h4>Help for this screen</h4>
+          <div className="assistant-module-links">
+            <button type="button" onClick={() => respond(`How do I use ${currentGuide.title}?`)}>Explain this module</button>
+            <button type="button" onClick={() => respond(`What fields are on the ${currentGuide.title} form?`)}>List required and optional fields</button>
+          </div>
+        </div>}
+        <h4>Browse available modules</h4>
+        <nav className="assistant-module-links" aria-label="Open an available module">{guides.map(guide => <button type="button" key={guide.id} onClick={() => { respond(`How do I use ${guide.title}?`); jumpTo(guide.route); }}>How do I use {guide.title}?</button>)}</nav>
+        {guides.some(guide => guide.id === 'gate-checkin') && <div className="assistant-quick-questions">
+          <h4>Gate Operations quick answers</h4>
+          <div className="assistant-module-links" aria-label="Common gadget questions">
+            {['Are gadgets required at check-in?', 'How do I add multiple gadgets?', 'Can I take gadget photos with my phone?', 'Where do gadget photos appear?'].map(item =>
+              <button type="button" key={item} onClick={() => respond(item)}>{item}</button>)}
+          </div>
+        </div>}
+        {guides.map(guide => <details key={guide.id}>
+          <summary>How do I use {guide.title}?</summary>
+          <button type="button" onClick={() => jumpTo(guide.route)}>Open {guide.title}</button>
+          <p>{guide.summary}</p>
+          {guide.fields.map(field => <details key={field.id}>
+            <summary>What does {field.label} mean?</summary>
+            <p>{field.instruction}</p>
+            {field.options && <p>Options: {field.options.join(', ')}</p>}
+            <button type="button" onClick={() => respond(`Explain the ${field.label} field in ${guide.title}.`)}>
+              Ask about this field
+            </button>
+          </details>)}
+        </details>)}
+      </section>
       <form onSubmit={event => { event.preventDefault(); ask(); }} className="assistant-input"><input aria-label="Ask a module question" value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about a module or field…" /><button type="submit" disabled={!question.trim()} aria-label="Send question"><SendOutlined /></button></form>
     </section>}
     <button type="button" className="assistant-launcher" aria-label="Open HATSOFF helicopter assistant" onClick={() => { if (open) { recognitionRef.current?.stop(); recognitionRef.current = null; setMic(false); } setOpen(value => !value); }}>
-      <svg viewBox="0 0 64 64" role="img" aria-label="Helicopter"><path d="M12 36h31l8 7H22zM27 30h12l6 6H22zM30 30l3-8h4l-1 8M47 39l9 5-2 3-12-5M31 22h8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><path d="M20 47h26" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/><path className="assistant-rotor" d="M22 18h28" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>
+      <svg className="assistant-helicopter-icon" viewBox="0 0 96 64" role="img" aria-label="Helicopter">
+        <g fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 35h39c5 0 9 3 12 7H27c-7 0-11-2-12-7Z" />
+          <path d="M27 35c2-9 8-15 18-15h7c7 0 12 5 14 15Z" />
+          <path d="M41 21v13M49 21v13M65 37l18-10 5 2-14 13" />
+          <path d="M84 23v18M78 32h12" />
+          <path d="M30 44l-5 8M60 44l5 8M21 52h51" />
+          <path d="M45 19V13" /><path d="M23 13h45" className="assistant-rotor" />
+          <path d="M45 13h-5" />
+        </g>
+      </svg>
       <span>Guide</span>
     </button>
   </div>;

@@ -24,6 +24,7 @@ export class MeetingInput {
 }
 
 export class GadgetInput {
+  @IsOptional() @IsInt() @Min(0) @Max(49) personIndex?: number;
   @Transform(trim) @IsString() @Length(1, 120) name!: string;
   @Transform(trim) @IsString() @Length(1, 80) serialNumber!: string;
   @IsOptional() @IsString() @MaxLength(48000)
@@ -38,6 +39,7 @@ export class IdentityEvidenceInput {
 
 export class CompanionInput {
   @Transform(trim) @IsString() @Length(2, 120) fullName!: string;
+  @Transform(({ value }) => value ?? 'General') @IsIn(['Pilot', 'Contractor', 'Family', 'Auditor', 'Govt Delegate', 'General']) visitorType = 'General';
   @IsOptional() @Transform(trim) @Matches(e164) phone?: string;
   @IsOptional() @IsIn(countries) nationality?: CountryCode;
   @Transform(trim) @IsEmail() @MaxLength(255) email!: string;

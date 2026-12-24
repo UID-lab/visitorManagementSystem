@@ -55,7 +55,7 @@ export async function renderPrintBadge(badge: Badge) {
   .name{font-size:9cqw;font-weight:800;line-height:1.02;-webkit-line-clamp:2}
   .company{font-size:4.2cqw;color:#364656;line-height:1.15;margin:.6cqw 0 1.4cqw;-webkit-line-clamp:1}
   .facts{font-size:3.5cqw;line-height:1.16;-webkit-line-clamp:3}.qr svg,.barcode svg{display:block;width:100%;height:auto}
-  .qr{align-self:center}.portrait{display:grid;place-items:center;min-width:0;aspect-ratio:1;border:1px solid #d6e0e5;border-radius:50%;overflow:hidden;background:#edf3f5}.portrait img{display:block;width:100%;height:100%;object-fit:cover}.expiry,.serial{display:flex;align-items:center;justify-content:space-between;margin:0 6%;font-size:2.9cqw;min-width:0}
+  .qr{align-self:center}.portrait{display:grid;place-items:center;min-width:0;aspect-ratio:1;border:1px solid #d6e0e5;border-radius:0;overflow:hidden;background:#edf3f5}.portrait img{display:block;width:100%;height:100%;object-fit:cover}.expiry,.serial{display:flex;align-items:center;justify-content:space-between;margin:0 6%;font-size:2.9cqw;min-width:0}
   .expiry{background:#101a2b;color:white;gap:.75cqw;white-space:nowrap;padding-right:.8cqw;font-size:2.75cqw}
   .expiry strong{display:grid;place-items:center;background:#bf3c15;padding:0 1.2cqw;height:100%}.expiry small{margin-left:auto;color:#e3e7ec}.serial{font-size:3.35cqw;gap:1cqw}
   .barcode{width:35%;flex:none}.side{position:absolute;writing-mode:vertical-rl;transform:rotate(180deg);color:white;font-weight:bold;font-size:2.25cqw;letter-spacing:.08em;padding:1.6cqw .55cqw}

@@ -23,7 +23,7 @@ async function bootstrap() {
     next();
   });
 
-  app.use('/v1/branding', json({ limit: '3mb' }));
+  app.use('/v1/branding', json({ limit: '16mb' }));
   app.use('/v1/visits', json({ limit: '10mb' }));
   app.use('/v1/checkin/qr/arrival', json({ limit: '10mb' }));
   app.useBodyParser('json', { limit: '320kb' });

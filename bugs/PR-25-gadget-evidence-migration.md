@@ -11,3 +11,16 @@ Reference: https://github.com/UID-lab/visitorManagementSystem/pull/25
 - **Root cause:** the bulk-import path needed explicit role assignment and the same welcome-mail behavior as individual employee creation.
 - **Fix:** assign the Host role in the target branch and invoke the shared welcome-mail batch path for imported employees.
 - **Verification:** `employees-welcome.spec.ts` asserts Host role/branch mapping and one welcome-mail batch for imported employees.
+
+## Affected files
+
+- `backend/src/config/data-source.ts`
+- `backend/src/migrations/0016-gate-gadget-evidence.ts`
+- `backend/src/modules/checkin/checkin.service.ts`
+- `backend/src/modules/visitors/evidence-crypto.ts`
+- `backend/src/modules/visitors/visit.dto.ts`
+- `backend/src/modules/visitors/visits.service.ts`
+- `backend/test/employees-welcome.spec.ts`
+- `frontend/src/index.css`
+- `frontend/src/ui/EntryDetails.tsx`
+- `frontend/src/ui/IdentityCapture.tsx`

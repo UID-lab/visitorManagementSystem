@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { ArrivalVerification } from './ArrivalVerification';
 import type { IdentityEvidence } from '../../ui/IdentityCapture';
+import type { Gadget } from '../../ui/EntryDetails';
 import { refreshVisitLists } from '../../lib/visitQueries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from '@ant-design/icons';
@@ -8,6 +9,7 @@ import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
 import { api } from '../../lib/api';
+import { openBadgeWindow } from '../../lib/printBadge';
 import { Callout, Field, PageHeader, Panel } from '../../ui/components';
 import { PresenceTable, type PresentVisitor } from '../../ui/PresenceTable';
 
@@ -41,7 +43,6 @@ export function SecurityCheckInOut() {
   const [division, setDivision] = useState('');
   const [reviewed, setReviewed] = useState<{ token: string; review: Review } | null>(null);
   const [result, setResult] = useState<CheckInResult | null>(null);
-  const [token, setToken] = useState('');
   const [error, setError] = useState('');
   const [camera, setCamera] = useState<'idle' | 'starting' | 'active'>('idle');
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -76,12 +77,23 @@ export function SecurityCheckInOut() {
 
   const doCheckIn = useMutation({
     meta: { successToast: 'Visitor checked in.', errorToast: 'Check-in failed.' },
-    mutationFn: ({ qrToken, identityEvidence }: { qrToken: string; identityEvidence?: IdentityEvidence[] }) =>
+    mutationFn: ({ qrToken, identityEvidence, gadgets }: { qrToken: string; identityEvidence?: IdentityEvidence[]; gadgets?: Gadget[] }) =>
       api.post<CheckInResult>(identityEvidence ? '/checkin/qr/arrival' : '/checkin/qr', {
         qrToken, gateId: branch?.gateId, identityEvidence,
+        gadgets: gadgets?.map(({ clientId, ...gadget }) => gadget) ?? [],
       }).then(r => r.data),
-    onSuccess: (value) => { setResult(value); setReviewed(null); setToken(''); setError(''); void refreshVisitLists(client); },
+    onSuccess: (value) => { setResult(value); setReviewed(null); setError(''); void refreshVisitLists(client); },
     onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Check-in failed.' : 'SCAN_FAILED'),
+  });
+
+  const printPass = useMutation({
+    meta: { errorToast: 'Could not print this pass.' },
+    mutationFn: ({ personIndex, facePhoto }: { personIndex: number; facePhoto?: string }) =>
+      api.post<{ badgeHtml: string }>('/checkin/qr/pass', {
+        qrToken: reviewed?.token, gateId: branch?.gateId, personIndex, facePhoto,
+      }).then(r => r.data),
+    onSuccess: (value) => { openBadgeWindow(value.badgeHtml); setError(''); },
+    onError: (err) => setError(axios.isAxiosError(err) ? err.response?.data?.message ?? 'Could not print this pass.' : 'Could not print this pass.'),
   });
 
   const reminder = useMutation({
@@ -106,7 +118,7 @@ export function SecurityCheckInOut() {
 
   const startScanner = async () => {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setError('Camera requires HTTPS or localhost. You can paste a QR token here.');
+      setError('Camera requires HTTPS or localhost.');
       return;
     }
     if (scannerRef.current) return;
@@ -155,7 +167,7 @@ export function SecurityCheckInOut() {
       setCamera('idle');
       setError(/NotAllowed|Permission|SecurityError/i.test(String(error))
         ? 'Camera access was denied. Allow camera access in your browser, then try again.'
-        : 'Could not open a camera. Close other apps using it or paste the QR token.');
+        : 'Could not open a camera. Close other apps using it and try again.');
     }
   };
 
@@ -171,7 +183,9 @@ export function SecurityCheckInOut() {
     <PageHeader title="Security Scan & Gate Check-In" description={`Verify arrivals at ${branch?.name ?? 'the gate'} and issue active passes.`} />
     {error && <Callout tone="error">{error}</Callout>}
     <ArrivalVerification key={reviewed.review.visitId} review={reviewed.review} pending={doCheckIn.isPending}
-      onConfirm={identityEvidence => doCheckIn.mutate({ qrToken: reviewed.token, identityEvidence })} />
+      printPending={printPass.isPending}
+      onPrintPass={(personIndex, facePhoto) => printPass.mutate({ personIndex, facePhoto })}
+      onConfirm={(identityEvidence, gadgets) => doCheckIn.mutate({ qrToken: reviewed.token, identityEvidence, gadgets })} />
     <button className="button button--secondary arrival-back" type="button" disabled={doCheckIn.isPending}
       onClick={() => { setReviewed(null); setError(''); }}>Back to Gate operations</button>
   </>;
@@ -183,7 +197,7 @@ export function SecurityCheckInOut() {
         setSelectedBranch(id); setReviewed(null); setResult(null); setError(''); reminder.reset();
       }} /></div>
       <div className="gate-layout">
-        <Panel title="Visitor check-in" subtitle="Scan a visitor’s pass or enter its QR token." icon={<QrcodeOutlined />}>
+        <Panel title="Visitor check-in" subtitle="Start the camera and scan the visitor’s QR pass." icon={<QrcodeOutlined />}>
           <div className="scanner-frame" data-camera={camera}>
             <div id="scanner" />
             {camera !== 'active' && (
@@ -196,14 +210,6 @@ export function SecurityCheckInOut() {
             )}
           </div>
           {camera === 'active' && <button type="button" className="button button--secondary camera-stop" onClick={() => void stopScanner()}>Stop camera</button>}
-          <form className="token-form" aria-busy={preview.isPending || doCheckIn.isPending} onSubmit={(event) => { event.preventDefault(); preview.mutate(token.trim()); }}>
-            <Field id="gate-token" label="QR token">
-              <input id="gate-token" placeholder="Paste token" value={token} onChange={(event) => setToken(event.target.value)} required />
-            </Field>
-            <button className="button button--primary" disabled={preview.isPending || doCheckIn.isPending || !branch?.gateId}>
-              {preview.isPending ? 'Validating…' : 'Review pass'}
-            </button>
-          </form>
           {error && <Callout tone="error">{error}</Callout>}
           {result && (
             <div className="badge-summary" aria-live="polite">
@@ -215,7 +221,7 @@ export function SecurityCheckInOut() {
               </div>}
               {!result.hostNotified && <p>Host notification could not be queued.</p>}
               <button className="button button--secondary print:hidden" onClick={() => openBadgeWindow(result.badgeHtml)}>
-                <PrinterOutlined aria-hidden="true" /> Print badge
+                <PrinterOutlined aria-hidden="true" /> Print Pass
               </button>
             </div>
           )}
@@ -247,7 +253,9 @@ export function SecurityCheckInOut() {
         </li>)}</ul>
       </Panel>}
       {reviewed && <div className="review-stack"><GuardReview key={reviewed.review.visitId} review={reviewed.review}
-        pending={doCheckIn.isPending} onConfirm={() => doCheckIn.mutate({ qrToken: reviewed.token })} />
+        pending={doCheckIn.isPending} printPending={printPass.isPending}
+        onPrintPass={personIndex => printPass.mutate({ personIndex })}
+        onConfirm={gadgets => doCheckIn.mutate({ qrToken: reviewed.token, gadgets })} />
         {reviewed.review.status === 'PENDING_APPROVAL' && <Panel title="Awaiting approval" className="approval-reminder-panel"
           subtitle="Send an email reminder to the reviewer responsible for the current approval step.">
           <button type="button" className="button button--secondary" disabled={reminder.isPending}
@@ -263,11 +271,3 @@ export function SecurityCheckInOut() {
   );
 }
 
-function openBadgeWindow(html: string) {
-  const w = window.open('', '_blank');
-  if (!w) return;
-  w.opener = null;
-  w.document.write(html);
-  w.document.close();
-  w.setTimeout(() => w.print(), 0);
-}

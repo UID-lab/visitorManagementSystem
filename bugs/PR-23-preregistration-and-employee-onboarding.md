@@ -21,3 +21,23 @@ Reference: https://github.com/UID-lab/visitorManagementSystem/pull/23
 - **Root cause:** some reads used the first-write-wins visitor identity profile instead of the visit's submitted snapshot.
 - **Fix:** prefer visit-scoped submitted visitor fields when rendering approval/history and visit information.
 - **Verification:** visit and approval e2e tests exercise snapshot-based values.
+
+## Affected files
+
+- `backend/src/docs/openapi.ts`
+- `backend/src/modules/approvals/approvals.service.ts`
+- `backend/src/modules/auth/auth.controller.ts`
+- `backend/src/modules/queue/pass-email.ts`
+- `backend/src/modules/queue/visitor-mail.ts`
+- `backend/src/modules/users/employees.service.ts`
+- `backend/src/modules/users/welcome-mailer.ts`
+- `backend/src/modules/visitors/visit.dto.ts`
+- `backend/src/modules/visitors/visitors.controller.ts`
+- `backend/src/modules/visitors/visits.service.ts`
+- `backend/test/ (employees, visitor-mail, visits specs)`
+- `frontend/src/screens/employees/BulkEmployeeImport.tsx`
+- `frontend/src/screens/employees/Employees.tsx`
+- `frontend/src/screens/host/HostPreRegistration.tsx`
+- `frontend/src/ui/EntryDetails.tsx`
+- `frontend/src/ui/components.tsx`
+- `scripts/verify-api.py`

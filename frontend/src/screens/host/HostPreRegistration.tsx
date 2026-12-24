@@ -49,7 +49,6 @@ export function HostPreRegistration() {
   const booking = useBooking();
   const [review, setReview] = useState<z.output<typeof schema> | null>(null);
   const [entry, setEntry] = useState(emptyEntry);
-  const [imageBusy, setImageBusy] = useState(false);
   const [now, setNow] = useState(() => minuteFloor(Date.now()));
   useEffect(() => {
     const interval = window.setInterval(() => setNow(minuteFloor(Date.now())), 1000);
@@ -220,9 +219,9 @@ export function HostPreRegistration() {
           </div>
         </Panel>
         {create.isError && <Callout tone="error">{(create.error as any)?.response?.data?.message ?? 'Could not create'}</Callout>}
-        <EntryDetailsFields value={entry} onChange={setEntry} onBusy={setImageBusy} employeeIdLabel={superAdmin ? 'Super Admin employee ID' : undefined} />
+        <EntryDetailsFields value={entry} onChange={setEntry} employeeIdLabel={superAdmin ? 'Super Admin employee ID' : undefined} />
         <div className="form-actions">
-          <button className="button button--primary" disabled={create.isPending || imageBusy}>
+          <button className="button button--primary" disabled={create.isPending}>
             {create.isPending ? 'Registering…' : 'Register visit'} <ArrowRightOutlined aria-hidden="true" />
           </button>
         </div>

@@ -17,6 +17,9 @@ type Decision = {
 type HistoryPage = { total: number; approved: number; rejected: number; pageSize: number; rows: Decision[] };
 const formatTime = (value: string) => new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 const statusLabel = (status: Decision['status']) => status === 'APPROVED' ? 'Approved' : 'Rejected';
+export const visibleDecisionComment = (comment: string | null) => comment?.split(/\r?\n/)
+  .filter(line => !/visit reference\s+[0-9a-f]{8}-[0-9a-f-]{27}/i.test(line))
+  .join('\n').trim() || '';
 
 export function ApprovalHistory() {
   const { data } = useWorkspace();
@@ -81,8 +84,7 @@ export function ApprovalHistory() {
     </Panel>
     {detail && <Modal open title={detail.visitor} footer={null} onCancel={() => setDetail(null)}>
       <p>{statusLabel(detail.status)} · {formatTime(detail.decidedAt)}{detail.reviewer && ` · ${detail.reviewer}`}</p>
-      <p>Visit reference {detail.visitId}</p>
-      {detail.comment && <p>{detail.comment}</p>}
+      {visibleDecisionComment(detail.comment) && <p>{visibleDecisionComment(detail.comment)}</p>}
       <DeclaredGadgets gadgets={detail.gadgets} />
     </Modal>}
   </>;

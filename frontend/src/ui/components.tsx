@@ -4,7 +4,7 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
   InfoCircleOutlined,
-  LoadingOutlined, IdcardOutlined, PrinterOutlined, UserOutlined,
+  LoadingOutlined, PrinterOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -101,13 +101,15 @@ export function StatusMessage({ kind, children }: { kind?: 'loading' | 'error'; 
 export interface CreatedPass {
   passEmailScheduled?: boolean;
   qrToken: string;
+  passes?: { personIndex: number; name: string; visitorType: string; qrToken: string }[];
   hostName: string;
   branchName: string;
   visit: { status: string; scheduledStart: string; scheduledEnd: string; visitorDivision?: string };
 }
 
-export function PassSummary({ title, instructions, pass, visitor, visitorType, facePhoto, children }: {
-  title: string; instructions: string; pass: CreatedPass; visitor: string; visitorType?: string; facePhoto?: string; children: ReactNode;
+export function PassSummary({ title, instructions, pass, visitor, visitorType, facePhoto, facePhotos, children }: {
+  title: string; instructions: string; pass: CreatedPass; visitor: string; visitorType?: string; facePhoto?: string;
+  facePhotos?: Record<number, string | undefined>; children: ReactNode;
 }) {
   const pending = pass.visit.status === 'PENDING_APPROVAL';
   const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -119,23 +121,25 @@ export function PassSummary({ title, instructions, pass, visitor, visitorType, f
       {pass.passEmailScheduled && <p className="muted" role="status">The QR pass is queued for email delivery.</p>}
       <div className="pass-stage">
         <RegistrationConfetti />
-        <article className="visitor-pass" aria-label="Visitor pass">
-          <header><span className="pass-icon" aria-hidden="true"><IdcardOutlined /></span>
-            <h2>Visitor pass</h2>
+        {(pass.passes?.length ? pass.passes : [{ personIndex: 0, name: visitor, visitorType: visitorType ?? 'General', qrToken: pass.qrToken }]).map(person => (
+        <article className="visitor-pass" aria-label={`Visitor pass for ${person.name}`} key={person.personIndex}>
+          <header><h2>Visitor pass</h2>
             <span className={pending ? 'pass-state pass-state--pending' : 'pass-state'}>{pending ? 'Pending approval' : 'Approved'}</span>
           </header>
           <div className="pass-identity">
-            <div className="pass-code"><QRCodeSVG value={pass.qrToken} size={152} marginSize={4} title="Visitor check-in QR code" /></div>
-            <div className="pass-face">{facePhoto ? <img src={facePhoto} alt="Visitor face" /> : <UserOutlined aria-label="No visitor photo captured" />}</div>
+            <div className="pass-code"><QRCodeSVG value={person.qrToken} size={152} marginSize={4} title={`Check-in QR code for ${person.name}`} /></div>
+            <div className="pass-face">{(facePhotos?.[person.personIndex] ?? (person.personIndex === 0 ? facePhoto : undefined))
+              ? <img src={facePhotos?.[person.personIndex] ?? facePhoto} alt={`Face of ${person.name}`} /> : null}</div>
           </div>
           <dl>
-            <div><dt>Visitor</dt><dd>{visitor}</dd></div>
-            <div><dt>Visitor type</dt><dd>{visitorType ?? 'General'}</dd></div>
+            <div><dt>Visitor</dt><dd>{person.name}</dd></div>
+            <div><dt>Visitor type</dt><dd>{person.visitorType ?? 'General'}</dd></div>
             <div><dt>Host</dt><dd>{pass.hostName}</dd></div>
             <div><dt>Valid</dt><dd>{valid}</dd></div>
             <div><dt>Doors</dt><dd>{pass.branchName}</dd></div>
           </dl>
         </article>
+        ))}
       </div>
       <div className="pass-actions">
         <button type="button" className="button button--secondary" onClick={() => window.print()}><PrinterOutlined aria-hidden="true" /> Print pass</button>

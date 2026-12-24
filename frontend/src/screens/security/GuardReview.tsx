@@ -1,21 +1,27 @@
 import { IdentityImage, IdentityThumbnails } from '../../ui/IdentityThumbnails';
 import { DeclaredGadgets, type Gadget } from '../../ui/EntryDetails';
+import { GadgetCaptureFields } from '../../ui/GadgetCapture';
 import { BookingSummary, type Booking } from '../../ui/BookingDetails';
 import { useState } from 'react';
-import { CheckCircleOutlined, IdcardOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, IdcardOutlined, PrinterOutlined } from '@ant-design/icons';
 import { Panel, StatusMessage } from '../../ui/components';
+import { groupEntryBlocked } from '../../lib/groupApproval';
 
 export interface Review extends Booking {
   visitId: string;
   status: string;
   source: 'PRE_REG' | 'WALK_IN';
   evidenceCount: number;
+  noOfPersons?: number;
   identityMissing: boolean;
   branch: string;
   branchId: string;
   host: string;
   meeting?: { category: string; subject?: string; agenda?: string; location?: string };
   gadgets?: Gadget[];
+  approvalPolicy?: string;
+  scannedPerson?: { personIndex: number; name: string; visitorType: string };
+  branchApproved?: boolean;
   starts: string;
   ends: string;
   fields: { key: string; submitted: string | null; stored: string | null; match: boolean | null }[];
@@ -27,13 +33,31 @@ const labels: Record<string, string> = { fullName: 'Full name', phone: 'Phone', 
 const pretty = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const dateTime = (date: string | null) => date ? new Date(date).toLocaleString('en-IN') : '—';
 
-export function GuardReview({ review, onConfirm, pending }: { review: Review; onConfirm: () => void; pending: boolean }) {
+export function GuardReview({ review, onConfirm, pending, onPrintPass, printPending = false }: {
+  review: Review; onConfirm: (gadgets: Gadget[]) => void; pending: boolean;
+  onPrintPass?: (personIndex: number) => void; printPending?: boolean;
+}) {
   const [showProfile, setShowProfile] = useState(false);
-  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing;
+  const [gadgetsByPerson, setGadgetsByPerson] = useState<Record<number, Gadget[]>>({});
+  const [gadgetPhotoBusyByPerson, setGadgetPhotoBusyByPerson] = useState<Record<number, boolean>>({});
+  const gadgetPhotoBusy = Object.values(gadgetPhotoBusyByPerson).some(Boolean);
+  const gadgetCount = review.noOfPersons ?? (review.companions?.length ?? 0) + 1;
+  const gadgets = Object.entries(gadgetsByPerson).flatMap(([person, items]) => items.map(({ clientId, ...item }) => ({ ...item, personIndex: Number(person) })));
+  const gadgetsComplete = gadgets.every(item => item.name.trim() && item.serialNumber.trim());
+  const blockedGroup = groupEntryBlocked(review);
+  const ready = ['INVITED', 'APPROVED'].includes(review.status) && !review.identityMissing && !blockedGroup;
   return <>
     <Panel title="Compare visitor details" subtitle={`${review.branch} · Host: ${review.host}`} icon={<IdcardOutlined />}>
       <IdentityThumbnails visitId={review.visitId} count={review.evidenceCount} />
       {review.identityMissing && <StatusMessage kind="error">Entry blocked. Reception must register this walk-in with all required identity images.</StatusMessage>}
+      {blockedGroup && <StatusMessage kind="error">Entry blocked. This group visit is waiting for branch approval.</StatusMessage>}
+      <section className="gate-gadget-section" aria-label="Optional visitor gadgets">
+        {Array.from({ length: gadgetCount }, (_, index) => <GadgetCaptureFields key={index} personIndex={index} disabled={pending}
+          visitorLabel={index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1' : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1))}
+          value={gadgetsByPerson[index] ?? []}
+          onChange={update => setGadgetsByPerson(previous => ({ ...previous, [index]: typeof update === 'function' ? update(previous[index] ?? []) : update }))}
+              onBusy={busy => setGadgetPhotoBusyByPerson(previous => ({ ...previous, [index]: busy }))} />)}
+      </section>
       <div className="comparison-grid" role="table" aria-label="Visitor details comparison">
         <div role="row" className="comparison-row comparison-head">
           <span role="columnheader">Field</span><span role="columnheader">Submitted</span>
@@ -54,7 +78,15 @@ export function GuardReview({ review, onConfirm, pending }: { review: Review; on
       <div className="button-group">
         <button type="button" className="button button--secondary" aria-expanded={showProfile} aria-controls="visitor-profile"
           onClick={() => setShowProfile(!showProfile)}>{showProfile ? 'Close visitor profile' : 'Open visitor profile'}</button>
-        <button type="button" className="button button--primary" disabled={!ready || pending} onClick={onConfirm}>
+        {ready && onPrintPass && Array.from({ length: gadgetCount }, (_, index) => {
+          const name = index === 0 ? review.fields.find(field => field.key === 'fullName')?.stored ?? 'Visitor 1'
+            : review.companions?.[index - 1]?.fullName ?? ('Visitor ' + (index + 1));
+          return <button key={index} type="button" className="button button--secondary" disabled={pending || printPending}
+            aria-label={`Print Pass for ${name}`} onClick={() => onPrintPass(index)}>
+            <PrinterOutlined aria-hidden="true" /> Print Pass{gadgetCount > 1 ? ` — ${name}` : ''}
+          </button>;
+        })}
+        <button type="button" className="button button--primary" disabled={!ready || pending || !gadgetsComplete || gadgetPhotoBusy} onClick={() => { if (!gadgetPhotoBusy) onConfirm(gadgets); }}>
           <CheckCircleOutlined aria-hidden="true" /> {pending ? 'Checking in…' : 'Confirm check-in'}
         </button>
       </div>

@@ -2,11 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { IdentityCapture } from './IdentityCapture';
 
-describe('gate gadget capture disclosure', () => {
-  it('keeps the optional gadget card collapsed until requested', () => {
+describe('gate identity capture', () => {
+  it('keeps gadget entry out of the face and government ID capture cards', () => {
     const markup = renderToStaticMarkup(<IdentityCapture id="gate-capture" atGate onChange={() => undefined} />);
-    expect(markup).toContain('Add Gadget Photo (Optional)');
-    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('Capture Image');
+    expect(markup).toContain('Capture Govt ID');
+    expect(markup).not.toContain('Add Gadget Photo');
     expect(markup).not.toContain('Capture Gadget Photo');
   });
 

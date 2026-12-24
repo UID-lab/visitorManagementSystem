@@ -13,10 +13,11 @@ import { Field, PageHeader, StatusMessage } from '../../ui/components';
 import { CountryFlag } from '../../ui/CountryFlag';
 import { useTheme } from '../../ui/Theme';
 import { nationalityName } from '../../ui/VisitorPhoneFields';
+import { VisitorTitleChips, visitorSourceTitle, type VisitorSource } from '../../ui/VisitorTitleChips';
 
 const statuses = ['INVITED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CHECKED_IN', 'CHECKED_OUT', 'EXPIRED', 'CANCELLED'];
 const label = (status: string) => ({
-  INVITED: 'Pre-registered', PENDING_APPROVAL: 'Awaiting clearance', CHECKED_IN: 'Inside', CHECKED_OUT: 'Checked out',
+  INVITED: 'Invited', PENDING_APPROVAL: 'Awaiting clearance', APPROVED: 'Approved', CHECKED_IN: 'Inside', CHECKED_OUT: 'Checked out',
 }[status] ?? status.charAt(0) + status.slice(1).toLowerCase());
 const timestamp = (date?: string) => date ? new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const clock = (date: string) => new Date(date).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
@@ -28,7 +29,7 @@ function timeInside(start: string, end?: string) {
 const tone = (status: string) => ['CHECKED_IN', 'APPROVED'].includes(status) ? 'success' :
   status === 'PENDING_APPROVAL' ? 'pending' : status === 'REJECTED' ? 'danger' : 'neutral';
 interface Visit extends Booking {
-  id: string; status: string; visitor: string; visitorType?: string; company?: string; phone?: string; email?: string; nationality?: string;
+  id: string; status: string; source: VisitorSource; visitor: string; visitorType?: string; company?: string; phone?: string; email?: string; nationality?: string;
   host: string; division?: string; badgeNo?: string; starts: string; checkedInAt?: string; checkedOutAt?: string;
   gadgetNames?: string[]; gadgets?: Gadget[]; gadgetCount?: number; evidenceCount: number; meeting?: { subject?: string; agenda?: string; location?: string };
 }
@@ -78,16 +79,16 @@ export function VisitorDirectory() {
             <th>Check-in / out</th><th>Equipment & pass</th><th>Entry clearance</th></tr></thead>
           <tbody>{result.rows.map(visit => <tr key={visit.id}>
             <td><IdentityThumbnails visitId={visit.id} count={visit.evidenceCount} showPlaceholder /></td>
-            <td><strong>{visit.visitor}</strong>{visit.visitorType && <span className="registry-chip">{visit.visitorType}</span>}{visit.company && <span className="registry-chip">{visit.company}</span>}</td>
+            <td><strong>{visit.visitor}</strong><VisitorTitleChips source={visit.source} visitorType={visit.visitorType} company={visit.company} /></td>
             <td>{visit.phone && <div className="directory-phone">{visit.nationality && <CountryFlag country={visit.nationality} />}<span>{visit.phone}</span></div>}
               {visit.nationality && <span className="registry-chip">{nationalityName(visit.nationality)}</span>}
               {!visit.nationality && !visit.phone && '—'}</td>
             <td>{visit.host}{visit.division && <small>{visit.division}</small>}</td>
             <td>{visit.checkedInAt ? <><time dateTime={visit.checkedInAt}>{clock(visit.checkedInAt)}</time>
               <small>{visit.checkedOutAt ? `Out ${clock(visit.checkedOutAt)} · ${timeInside(visit.checkedInAt, visit.checkedOutAt)} inside` : `${timeInside(visit.checkedInAt)} ago`}</small></>
-              : <><span>{visit.status === 'INVITED' ? 'Pre-registered' : '—'}</span>{visit.status === 'INVITED' && <small>{timestamp(visit.starts)}</small>}</>}</td>
+              : <><span>{visitorSourceTitle(visit.source) ?? '—'}</span>{visit.status === 'INVITED' && <small>{timestamp(visit.starts)}</small>}</>}</td>
             <td><div className="directory-equipment">
-              {visit.gadgetCount ? <><LaptopOutlined aria-hidden="true" /> {visit.gadgetNames?.length ? visit.gadgetNames.join(', ') : `${visit.gadgetCount} declared`}</>
+              {visit.gadgetCount ? <><LaptopOutlined aria-hidden="true" /> {visit.gadgets?.length ? visit.gadgets.map(item => item.name).join(', ') : `${visit.gadgetCount} declared`}</>
                 : <><StopOutlined aria-hidden="true" /> No equipment</>}
             </div>{visit.badgeNo && <small>{visit.badgeNo}</small>}</td>
             <td><span className={`registry-chip registry-chip--${tone(visit.status)} directory-clearance`}>{label(visit.status)}</span>
@@ -104,7 +105,7 @@ export function VisitorDirectory() {
       </section>
     </>}
     {selected && <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><Modal open title={<span className="visitor-detail-title">{selected.visitor}<small>{selected.company ?? 'Visitor record'} · {selected.badgeNo ?? 'Badge pending'}</small></span>} onCancel={() => setSelected(undefined)} footer={null} width={900} className="visitor-detail-modal">
-      <div className="visitor-detail-overview"><span className={`registry-chip registry-chip--${tone(selected.status)}`}>{label(selected.status)}</span><span>Host: <strong>{selected.host}</strong></span><span>Scheduled: <strong>{timestamp(selected.starts)}</strong></span><span>Visitor Type: <strong>{selected.visitorType ?? 'General'}</strong></span></div>
+      <div className="visitor-detail-overview"><VisitorTitleChips source={selected.source} visitorType={selected.visitorType} company={selected.company} /><span className={`registry-chip registry-chip--${tone(selected.status)}`}>{label(selected.status)}</span><span>Host: <strong>{selected.host}</strong></span><span>Scheduled: <strong>{timestamp(selected.starts)}</strong></span><span>Visitor Type: <strong>{selected.visitorType ?? 'General'}</strong></span></div>
       <section className="visitor-detail-section"><h3>Visitor information</h3><dl className="visitor-detail-grid">
         <div><dt>Visitor email</dt><dd>{selected.email ?? '—'}</dd></div>
         <div><dt>Meeting subject</dt><dd>{selected.meeting?.subject ?? '—'}</dd></div>
@@ -112,7 +113,7 @@ export function VisitorDirectory() {
         <div><dt>Agenda</dt><dd>{selected.meeting?.agenda ?? '—'}</dd></div>
       </dl></section>
       <section className="visitor-detail-section"><h3>Visit information</h3><BookingSummary {...selected} /></section>
-      {selected.gadgets?.some(item => item.picture) && <section className="visitor-detail-section"><h3>Captured gadget photos</h3><div className="visitor-gadget-photos">{selected.gadgets.filter(item => item.picture).map(item => <figure key={item.serialNumber}><img src={item.picture} alt={'Captured ' + item.name} /><figcaption>{item.name} · {item.serialNumber}</figcaption></figure>)}</div></section>}
+      {selected.gadgets?.some(item => item.picture) && <section className="visitor-detail-section"><h3>Captured gadget photos</h3><div className="visitor-gadget-photos">{selected.gadgets.filter(item => item.picture).map(item => <figure key={item.serialNumber}><img src={item.picture} alt={'Captured ' + item.name} /><figcaption>{typeof item.personIndex === 'number' ? `Visitor ${item.personIndex + 1} · ` : ''}{item.name} · {item.serialNumber}</figcaption></figure>)}</div></section>}
       <section className="visitor-detail-section"><DeclaredGadgets gadgets={selected.gadgets} /></section>
       <section className="visitor-detail-section"><h3>Identity evidence</h3>
       {Array.from({ length: Number(selected.evidenceCount) }, (_, index) => <section key={index}>

@@ -13,9 +13,9 @@ export class RecoveryRequest {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
   @IsEmail() @MaxLength(255) email!: string;
 }
-class RecoveryCompletion {
+export class RecoveryCompletion {
   @IsString() @Matches(/^[A-Za-z0-9_-]{43}$/) token!: string;
-  @IsString() @Length(12, 128) @Matches(/^(?=.*[A-Z])(?=.*[^A-Za-z\s]).+$/) password!: string;
+  @IsString() @Length(5, 128) @Matches(/^(?=.*[A-Z])(?=.*[^A-Za-z\s]).+$/) password!: string;
 }
 
 @Controller()

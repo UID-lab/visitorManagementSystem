@@ -60,7 +60,7 @@ export class VisitsService {
     }
   }
 
-  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }, options: { preApproved?: boolean; actorId?: string } = {}): Promise<{ visit: Visit; qrToken: string; hostName: string; branchName: string; passEmailScheduled: boolean }> {
+  async createVisit(tenantId: string, input: CreateVisitInput, request?: { actor: string; key: string }, options: { preApproved?: boolean; actorId?: string } = {}): Promise<{ visit: Visit; qrToken: string; passes: { personIndex: number; name: string; visitorType: string; qrToken: string }[]; hostName: string; branchName: string; passEmailScheduled: boolean }> {
     this.assertPhone(input.visitor.phone, input.visitor.nationality);
     for (const person of input.companions ?? []) {
       if (person.phone) this.assertPhone(person.phone, person.nationality);
@@ -104,9 +104,18 @@ export class VisitsService {
         : 'Host employee ID does not match an active host at this branch');
       const hostUserId: string = host[0].id;
       const assignedApprover = options.preApproved ? undefined : input.assignedApproverId;
-      const response = (visit: Visit) => ({
-        visit, qrToken: signPass(visit.id, visit.scheduledEnd), hostName: host[0].hostName, branchName: host[0].branchName,
-      });
+      const response = (visit: Visit) => {
+        const companions = (typeof visit.companions === 'string' ? JSON.parse(visit.companions) : visit.companions ?? []) as { fullName: string; visitorType?: string }[];
+        const passes = [
+          { personIndex: 0, name: visit.submittedVisitor?.fullName ?? input.visitor.fullName, visitorType: visit.visitorType ?? 'General',
+            qrToken: signPass(visit.id, visit.scheduledEnd, 0) },
+          ...companions.map((person, index) => ({
+            personIndex: index + 1, name: person.fullName, visitorType: person.visitorType ?? 'General',
+            qrToken: signPass(visit.id, visit.scheduledEnd, index + 1),
+          })),
+        ];
+        return { visit, qrToken: passes[0].qrToken, passes, hostName: host[0].hostName, branchName: host[0].branchName };
+      };
       if (requestKey) {
         await em.query('INSERT INTO visit_create_requests (request_key, body_hash) VALUES (?,?) ON DUPLICATE KEY UPDATE request_key=request_key', [requestKey, bodyHash]);
         const [previous] = await em.query('SELECT body_hash, visit_id FROM visit_create_requests WHERE request_key=? FOR UPDATE', [requestKey]);
@@ -147,9 +156,9 @@ export class VisitsService {
 
       const companions = input.companions ?? [];
       if (companions.length) {
-        await em.query('INSERT INTO visit_companions (visit_id, person_index, full_name, email, phone, nationality) VALUES ' +
-          companions.map(() => '(?,?,?,?,?,?)').join(','), companions.flatMap(({ fullName, email, phone, nationality }, index) =>
-            [visit.id, index + 1, fullName, email, phone ?? null, nationality ?? null]));
+        await em.query('INSERT INTO visit_companions (visit_id, person_index, full_name, email, phone, nationality, visitor_type) VALUES ' +
+          companions.map(() => '(?,?,?,?,?,?,?)').join(','), companions.flatMap(({ fullName, email, phone, nationality, visitorType }, index) =>
+            [visit.id, index + 1, fullName, email, phone ?? null, nationality ?? null, visitorType]));
       }
 
       if (evidence.length) {

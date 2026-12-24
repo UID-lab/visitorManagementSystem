@@ -31,3 +31,23 @@ Reference: https://github.com/UID-lab/visitorManagementSystem/pull/22
 - **Root cause:** HOST_ONLY pre-registrations create no `approval_steps` row, but history queried only that table; results were also ordered oldest first.
 - **Fix:** union host-approved pre-registration visits into history and sort newest first.
 - **Verification:** MySQL e2e history coverage checks host-approved records and ordering.
+
+## Affected files
+
+- `.github/workflows/ci.yml`
+- `backend/src/common/mail/email-assets.ts`
+- `backend/src/common/mail/templates.ts`
+- `backend/src/docs/openapi.ts`
+- `backend/src/modules/approvals/approvals.service.ts`
+- `backend/src/modules/auth/password-reset.service.ts`
+- `backend/src/modules/queue/pass-email.ts`
+- `backend/src/modules/queue/visitor-mail.ts`
+- `backend/src/modules/reports/reports.controller.ts`
+- `backend/src/modules/reports/reports.service.ts`
+- `backend/src/modules/storage/storage.service.ts`
+- `backend/src/modules/users/employee.dto.ts`
+- `backend/src/modules/users/employees.service.ts`
+- `backend/src/modules/users/welcome-mailer.ts`
+- `backend/test/ (email, employees, password-reset, reports, visitor-mail specs)`
+- `bugs/README.md`
+- `bugs/VMS-13.md`

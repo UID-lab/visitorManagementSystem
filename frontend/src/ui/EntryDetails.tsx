@@ -1,34 +1,32 @@
+import type { Dispatch, SetStateAction } from 'react';
 import { IdcardOutlined } from '@ant-design/icons';
 import { Field, Panel } from './components';
 
-export type Gadget = { name: string; serialNumber: string; picture?: string };
+export type Gadget = { clientId?: number; personIndex?: number; name: string; serialNumber: string; picture?: string };
 export type EntryDetails = {
   hostEmployeeId: string;
   subject: string;
   agenda: string;
   location: string;
-  gadgets: Gadget[];
 };
 
-export const emptyEntry = (): EntryDetails => ({ hostEmployeeId: '', subject: '', agenda: '', location: '', gadgets: [] });
+export const emptyEntry = (): EntryDetails => ({ hostEmployeeId: '', subject: '', agenda: '', location: '' });
 
 export function entryPayload(entry: EntryDetails, category: string) {
   return {
     hostEmployeeId: entry.hostEmployeeId,
     meeting: { category, subject: entry.subject, agenda: entry.agenda, location: entry.location.trim() || undefined },
-    gadgets: entry.gadgets,
   };
 }
 
 export function EntryDetailsFields({ value, onChange, employeeIdReadOnly = false, employeeIdLabel = 'Host employee ID' }: {
   value: EntryDetails;
-  onChange: (value: EntryDetails) => void;
-  onBusy: (busy: boolean) => void;
+  onChange: Dispatch<SetStateAction<EntryDetails>>;
   employeeIdReadOnly?: boolean;
   employeeIdLabel?: string;
 }) {
-  const set = (key: 'hostEmployeeId' | 'subject' | 'agenda' | 'location', text: string) =>
-    onChange({ ...value, [key]: text });
+  const set = (key: keyof EntryDetails, text: string) =>
+    onChange(previous => ({ ...previous, [key]: text }));
 
   return <Panel title="Entry details" subtitle="Confirm the host employee ID and meeting details." icon={<IdcardOutlined />}>
     <fieldset className="entry-fields">
@@ -45,8 +43,9 @@ export function EntryDetailsFields({ value, onChange, employeeIdReadOnly = false
 export function DeclaredGadgets({ gadgets }: { gadgets?: Gadget[] }) {
   if (!gadgets?.length) return null;
   return <section className="declared-gadgets"><h3>Declared gadgets</h3><ol className="gadget-list">
-    {gadgets.map((item, index) => <li className="gadget-row" key={item.serialNumber}>
+    {gadgets.map((item, index) => <li className="gadget-row" key={item.serialNumber || index}>
       <strong>{String(index + 1).padStart(2, '0')} - {item.name}</strong>
+      {typeof item.personIndex === 'number' && <span>Visitor {item.personIndex + 1}</span>}
       <span>Serial {item.serialNumber}</span>
       {item.picture && <img src={item.picture} alt={'Photo of ' + item.name} />}
     </li>)}

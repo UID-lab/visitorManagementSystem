@@ -43,6 +43,64 @@ describe('CheckinService', () => {
     await expect(svc.performCheckIn('v1', 'gate1')).rejects.toMatchObject({ status: 403 });
   });
 
+  it.each(['PRE_REG', 'WALK_IN'])('rejects an unapproved %s group at the gate', async source => {
+    tx.query.mockImplementation((sql: string) => sql.includes('FOR UPDATE')
+      ? Promise.resolve([{
+        id: 'v1', status: 'APPROVED', source, scheduled_end: new Date(Date.now() + 3600e3),
+        tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
+        is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
+        no_of_persons: 2, group_companion_count: 1, approval_policy: 'APPROVER_ONLY', branch_approved: 0,
+      }])
+      : Promise.resolve([]));
+    await expect(svc.performCheckIn('v1', 'gate1')).rejects.toMatchObject({
+      status: 403, response: expect.objectContaining({ code: 'VISIT_NOT_APPROVED' }),
+    });
+  });
+
+  it('rejects a group with a pending approval step regardless of policy', async () => {
+    tx.query.mockImplementation((sql: string) => sql.includes('FOR UPDATE')
+      ? Promise.resolve([{
+        id: 'v1', status: 'INVITED', source: 'PRE_REG', scheduled_end: new Date(Date.now() + 3600e3),
+        tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
+        is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
+        no_of_persons: 2, group_companion_count: 1, approval_policy: 'HOST_ONLY',
+        branch_approved: 0, group_has_unapproved_step: 1,
+      }])
+      : Promise.resolve([]));
+    await expect(svc.performCheckIn('v1', 'gate1')).rejects.toMatchObject({
+      status: 403, response: expect.objectContaining({ code: 'VISIT_NOT_APPROVED' }),
+    });
+  });
+
+  it('rejects more than six gadgets for one visitor', async () => {
+    tx.query.mockImplementation((sql: string) => sql.includes('FOR UPDATE')
+      ? Promise.resolve([{
+        id: 'v1', status: 'APPROVED', source: 'PRE_REG', scheduled_end: new Date(Date.now() + 3600e3),
+        tenant_id: 't1', branch_id: 'b1', visitor_id: 'vis1', host_user_id: 'h1',
+        is_blacklisted: 0, full_name: 'Ravi Kumar', company: 'HAL', host_name: 'S. Gilbert', branch_name: 'Bengaluru HQ',
+        no_of_persons: 1, group_companion_count: 0, approval_policy: 'HOST_ONLY',
+        branch_approved: 1, group_has_unapproved_step: 0, declared_gadgets: [],
+      }])
+      : Promise.resolve([]));
+    const gadgets = Array.from({ length: 7 }, (_, index) => ({
+      name: 'Device ' + index, serialNumber: 'SN-' + index, personIndex: 0,
+    }));
+    await expect(svc.performCheckIn('v1', 'gate1', undefined, undefined, undefined, gadgets as any))
+      .rejects.toThrow('At most six gadgets');
+  });
+
+  it('roll-call includes both registration sources without a source filter', async () => {
+    const query = jest.fn().mockResolvedValue([
+      { visit_id: 'walk-in-1', source: 'WALK_IN', persons: 1, accounted: 0 },
+      { visit_id: 'pre-reg-1', source: 'PRE_REG', persons: 2, accounted: 0 },
+    ]);
+    const service = new CheckinService({ query } as any, queue as any);
+    const rows = await service.rollCall('b1', 't1');
+    expect(rows.map((row: any) => row.source)).toEqual(['WALK_IN', 'PRE_REG']);
+    expect(query.mock.calls[0][0]).toContain('v.source AS source');
+    expect(query.mock.calls[0][0]).not.toMatch(/v\.source\s*=/i);
+  });
+
   it('rejects check-out when not checked in', async () => {
     tx.query.mockImplementation((sql: string) =>
       sql.includes('FOR UPDATE') ? Promise.resolve([{ status: 'APPROVED' }]) : Promise.resolve([]));

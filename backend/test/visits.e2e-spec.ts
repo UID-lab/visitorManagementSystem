@@ -72,19 +72,23 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({
         branchId: 'branch-blr', hostUserId: 'user-host-ravi', hostEmployeeId: selected.employeeCode, meeting, source: 'WALK_IN', visitorType: 'Auditor',
-        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }],
+        identityEvidence: [evidence, evidence], vehicleNo: 'ka 01-ab 1234', companions: [{ fullName: ' Companion One ', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN', visitorType: 'Pilot' }],
         visitor: { fullName: visitorName, email: checkinKey + '@example.test', phone: `+91${Date.now().toString().slice(-10)}`, company: 'TestCo', division: 'Flight Test' },
         scheduledStart: new Date().toISOString(),
         scheduledEnd: new Date(Date.now() + 2 * 3600e3).toISOString(),
       })
       .expect(201);
-    expect(res.body.qrToken).toMatch(/^v1\|/);
+    expect(res.body.qrToken).toMatch(/^v2\|/);
+    expect(res.body.passes).toHaveLength(2);
+    expect(res.body.passes[0]).toMatchObject({ personIndex: 0, name: visitorName, visitorType: 'Auditor' });
+    expect(res.body.passes[1]).toMatchObject({ personIndex: 1, name: 'Companion One', visitorType: 'Pilot' });
+    expect(res.body.passes[1].qrToken).not.toBe(res.body.passes[0].qrToken);
     expect(res.body.visit.status).toBe('PENDING_APPROVAL');
     expect(res.body.visit).toMatchObject({ vehicleNo: 'KA 01-AB 1234', noOfPersons: 2, visitorType: 'Auditor' });
     expect(await app.get(DataSource).query(
-      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
+      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality, visitor_type AS visitorType FROM visit_companions WHERE visit_id=?',
       [res.body.visit.id],
-    )).toEqual([{ personIndex: 1, fullName: 'Companion One', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN' }]);
+    )).toEqual([{ personIndex: 1, fullName: 'Companion One', email: 'companion@example.test', phone: '+919111111176', nationality: 'IN', visitorType: 'Pilot' }]);
     const captures: { marker: string }[] = await app.get(DataSource).query(
       'SELECT HEX(LEFT(face, 7)) AS marker FROM visit_identity_evidence WHERE visit_id=? ORDER BY person_index',
       [res.body.visit.id],
@@ -147,6 +151,21 @@ describe('Visitor lifecycle (e2e)', () => {
       .set('Authorization', 'Bearer '+approver).expect(403);
   });
 
+  it('prints per-person passes after approval and before check-in', async () => {
+    const routes = request(app.getHttpServer());
+    const leadPrint = await routes.post('/v1/checkin/qr/pass').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken: created.passes[0].qrToken, gateId: 'gate-blr-main', personIndex: 0 }).expect(200);
+    expect(leadPrint.body.badgeHtml).toContain(visitorName);
+    const companionPrint = await routes.post('/v1/checkin/qr/pass').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken: created.passes[1].qrToken, gateId: 'gate-blr-main', personIndex: 1 }).expect(200);
+    expect(companionPrint.body.badgeHtml).toContain('Companion One');
+    expect(companionPrint.body.badgeHtml).toContain('Pilot');
+    expect(companionPrint.body.badgeNo).toBe(leadPrint.body.badgeNo + '-2');
+    const review = await routes.post('/v1/checkin/qr/review').set('Authorization', 'Bearer '+guard)
+      .send({ qrToken: created.passes[1].qrToken }).expect(200);
+    expect(review.body.scannedPerson).toMatchObject({ personIndex: 1, name: 'Companion One', visitorType: 'Pilot' });
+  });
+
   it('blocks approved legacy walk-ins with missing evidence, then checks in with complete evidence', async () => {
     const db = app.get(DataSource);
     const [companion] = await db.query('SELECT * FROM visit_identity_evidence WHERE visit_id=? AND person_index=1', [created.visit.id]);
@@ -163,9 +182,18 @@ describe('Visitor lifecycle (e2e)', () => {
       .post('/v1/checkin/qr')
       .set('Authorization', `Bearer ${guard}`)
       .set('Idempotency-Key', checkinKey)
-      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' })
+      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main', gadgets: [
+        { personIndex: 0, name: 'Gate Laptop', serialNumber: 'GATE-LAPTOP-01', picture: sampleImage },
+        { personIndex: 1, name: 'Gate Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage },
+      ] })
       .expect(200);
     expect(res.body.status).toBe('CHECKED_IN');
+    const directoryAfterGateCapture = await request(app.getHttpServer()).get('/v1/visits/directory')
+      .query({ branchId: 'branch-blr', search: visitorName }).set('Authorization', 'Bearer '+guard).expect(200);
+    expect(directoryAfterGateCapture.body.rows[0].gadgets).toEqual([
+      expect.objectContaining({ personIndex: 0, name: 'Gate Laptop', serialNumber: 'GATE-LAPTOP-01', picture: sampleImage }),
+      expect.objectContaining({ personIndex: 1, name: 'Gate Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage }),
+    ]);
     expect(res.body.badgeHtml).toContain('<div class="category">Auditor</div>');
     expect(res.body.badgeNo).toMatch(/-/);
 
@@ -183,7 +211,10 @@ describe('Visitor lifecycle (e2e)', () => {
       .post('/v1/checkin/qr')
       .set('Authorization', `Bearer ${guard}`)
       .set('Idempotency-Key', checkinKey)
-      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main' });
+      .send({ qrToken: created.qrToken, gateId: 'gate-blr-main', gadgets: [
+        { personIndex: 0, name: 'Gate Laptop', serialNumber: 'GATE-LAPTOP-01', picture: sampleImage },
+        { personIndex: 1, name: 'Gate Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage },
+      ] });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ visitId: created.visit.id, status: 'CHECKED_IN' });
   });
@@ -287,7 +318,7 @@ describe('Visitor lifecycle (e2e)', () => {
       branchId:'branch-blr', hostUserId:'user-host-ravi', hostEmployeeId:'EMP-0005',
       source:'PRE_REG', approvalPolicy:'HOST_THEN_APPROVER', meeting, visitor,
       scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now()+3600000).toISOString(),
-      gadgets:[{name:'Laptop',serialNumber:'SER-01'}],
+      gadgets:[{name:'Laptop',serialNumber:'SER-01',picture:'data:image/jpeg;base64,/9j/2Q=='},{name:'Tablet',serialNumber:'SER-02',picture:'data:image/jpeg;base64,/9j/2Q=='}],
       vehicleNo: 'KA-02-BB-1234', companions: [{ fullName: 'Test Companion', email: 'test-companion@example.test' }],
     };
     const routes = request(app.getHttpServer());
@@ -301,13 +332,16 @@ describe('Visitor lifecycle (e2e)', () => {
     const allApprovals = () => routes.get('/v1/approvals/pending?includeTracked=true').set('Authorization', auth(superToken)).expect(200);
     expect((await allApprovals()).body.find((item: any) => item.visitId === pass.visit.id)).toMatchObject({ approvalStage: 'HOST', canDecide: false });
     expect(await app.get(DataSource).query(
-      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality FROM visit_companions WHERE visit_id=?',
+      'SELECT person_index AS personIndex, full_name AS fullName, email, phone, nationality, visitor_type AS visitorType FROM visit_companions WHERE visit_id=?',
       [pass.visit.id],
-    )).toEqual([{ personIndex: 1, ...body.companions[0], phone: null, nationality: null }]);
+    )).toEqual([{ personIndex: 1, ...body.companions[0], phone: null, nationality: null, visitorType: 'General' }]);
     const directory = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
       .set('Authorization', auth(guard)).expect(200);
     expect(directory.body.rows.find((row: { id: string }) => row.id === pass.visit.id))
-      .toMatchObject({ gadgetCount: 1, gadgetNames: ['Laptop'] });
+      .toMatchObject({ gadgetCount: 2, gadgetNames: ['Laptop', 'Tablet'], gadgets: [
+        { name: 'Laptop', serialNumber: 'SER-01', picture: 'data:image/jpeg;base64,/9j/2Q==' },
+        { name: 'Tablet', serialNumber: 'SER-02', picture: 'data:image/jpeg;base64,/9j/2Q==' },
+      ] });
     const scan = () => routes.post('/v1/checkin/qr').set('Authorization',auth(guard)).send({qrToken:pass.qrToken,gateId:'gate-blr-main'});
     await scan().expect(403);
     const pending = (token: string) => routes.get('/v1/approvals/pending?branchId=branch-blr').set('Authorization',auth(token)).expect(200);
@@ -352,7 +386,22 @@ describe('Visitor lifecycle (e2e)', () => {
     expect(preview.body).toMatchObject({ vehicleNo: body.vehicleNo, noOfPersons: 2, companions: body.companions });
     await remind(guard).expect(409);
     expect(preview.body.gadgets[0].serialNumber).toBe('SER-01');
-    await scan().expect(200);
+    await routes.post('/v1/checkin/qr/arrival').set('Authorization', auth(guard)).send({
+      qrToken: pass.qrToken, gateId: 'gate-blr-main', identityEvidence: [evidence, evidence],
+      gadgets: [
+        { personIndex: 0, name: 'Gate Camera', serialNumber: 'GATE-CAMERA-01', picture: sampleImage },
+        { personIndex: 1, name: 'Visitor Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage },
+      ],
+    }).expect(200);
+    const afterGateCapture = await routes.get('/v1/visits/directory').query({ branchId: 'branch-blr', search: visitor.fullName })
+      .set('Authorization', auth(guard)).expect(200);
+    expect(afterGateCapture.body.rows.find((row: any) => row.id === pass.visit.id)).toMatchObject({
+      gadgetCount: 4,
+      gadgets: expect.arrayContaining([
+        expect.objectContaining({ personIndex: 0, name: 'Gate Camera', serialNumber: 'GATE-CAMERA-01', picture: sampleImage }),
+        expect.objectContaining({ personIndex: 1, name: 'Visitor Tablet', serialNumber: 'GATE-TABLET-02', picture: sampleImage }),
+      ]),
+    });
     await routes.post('/v1/checkin/'+pass.visit.id+'/checkout').set('Authorization',auth(guard)).expect(200);
   });
 
