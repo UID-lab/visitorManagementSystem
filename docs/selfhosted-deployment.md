@@ -39,7 +39,7 @@ one-shot migration:
 | `db` | MySQL 8.0.46, named volume `db-data` | Docker network only |
 | `redis` | Redis 7.4.9, AOF, named volume `redis-data` | Docker network only |
 | `elasticmq` | SQS-compatible queue (replaces AWS SQS), volume `elasticmq-data` | Docker network only |
-| `migrate` | TypeORM migrations, profile-gated one-shot | — |
+| `migrate` | TypeORM migrations, one-shot; runs automatically before `api`/`worker` start | — |
 
 Key design points:
 
@@ -76,10 +76,13 @@ chmod 600 .env.selfhost
 #   openssl rand -hex 32        (JWT / QR / OTP / DB passwords)
 #   openssl rand -base64 32     (IDENTITY_DATA_KEY)
 docker compose -f compose.selfhost.yml --env-file .env.selfhost build
-docker compose -f compose.selfhost.yml --env-file .env.selfhost --profile migrate run --rm migrate
 docker compose -f compose.selfhost.yml --env-file .env.selfhost up -d
 curl -fsS http://127.0.0.1:8088/v1/health
 ```
+
+`up -d` runs the `migrate` one-shot first; `api` and `worker` start only
+after it completes successfully. To re-run migrations manually:
+`docker compose -f compose.selfhost.yml --env-file .env.selfhost run --rm migrate`.
 
 ### First tenant and Super Admin
 
@@ -133,7 +136,6 @@ path on this x86_64 PC is building locally from an approved commit:
 git fetch && git checkout <approved-commit>
 # take a database backup first (above)
 docker compose -f compose.selfhost.yml --env-file .env.selfhost build
-docker compose -f compose.selfhost.yml --env-file .env.selfhost --profile migrate run --rm migrate
 docker compose -f compose.selfhost.yml --env-file .env.selfhost up -d
 curl -fsS http://127.0.0.1:8088/v1/health
 ```

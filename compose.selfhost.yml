@@ -91,7 +91,6 @@ services:
 
   migrate:
     <<: *api
-    profiles: ["migrate"]
     command: ["node_modules/.bin/typeorm", "migration:run", "-d", "dist/config/data-source.js"]
     volumes:
       - ./db/schema.sql:/db/schema.sql:ro
