@@ -1,2 +1,7 @@
 # Installed dependencies are recreated from package lockfiles.
 node_modules/
+
+# Self-hosted production secrets and local backups: never commit.
+.env.selfhost
+.env.selfhost.*
+backups/
