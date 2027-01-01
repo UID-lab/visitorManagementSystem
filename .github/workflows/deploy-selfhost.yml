@@ -1,0 +1,146 @@
+name: Deploy self-hosted production
+
+# Manual deployment to the Hatsoff VMS PC only.
+# Never triggered by push, pull_request, or fork code.
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: 'Full 40-char commit SHA on main to deploy (empty = current origin/main)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to hatsoffvms
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, hatsoff-vms]
+    environment: selfhost-production
+    timeout-minutes: 30
+    steps:
+      - name: Verify runner host and prerequisites
+        run: |
+          set -euo pipefail
+          echo "Host: $(hostname)"
+          echo "User: $(whoami)"
+          test "$(hostname)" = "hatsoffvms"
+          test -d "$HOME/visitorManagementSystem/.git"
+          test -f "$HOME/visitorManagementSystem/.env.selfhost"
+          test -f "$HOME/visitorManagementSystem/compose.selfhost.yml"
+          test -x "$HOME/backup-vms.sh"
+          docker --version
+          docker compose version
+
+      - name: Record current deployed revision
+        id: current
+        working-directory: /home/vms_admin/visitorManagementSystem
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Production checkout is dirty; refusing to deploy."
+            git status --short
+            exit 1
+          fi
+          PREVIOUS_SHA="$(git rev-parse HEAD)"
+          echo "previous_sha=$PREVIOUS_SHA" >> "$GITHUB_OUTPUT"
+          echo "Current deployed revision: $PREVIOUS_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Back up database before deployment
+        run: |
+          set -euo pipefail
+          "$HOME/backup-vms.sh"
+          ls -lt "$HOME/backups"/hal_vms-*.sql.gz | head -3
+
+      - name: Fetch and check out exact target revision
+        id: target
+        working-directory: /home/vms_admin/visitorManagementSystem
+        env:
+          INPUT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --prune origin main
+          if [ -n "$INPUT_SHA" ]; then
+            if ! printf '%s' "$INPUT_SHA" | grep -Eq '^[a-f0-9]{40}$'; then
+              echo "::error::commit_sha must be a full 40-character lowercase SHA."
+              exit 1
+            fi
+            TARGET_SHA="$INPUT_SHA"
+          else
+            TARGET_SHA="$(git rev-parse origin/main)"
+          fi
+          # Only revisions already merged to main may deploy.
+          git merge-base --is-ancestor "$TARGET_SHA" origin/main
+          git checkout --detach "$TARGET_SHA"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "Deploying revision: $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build self-hosted stack
+        working-directory: /home/vms_admin/visitorManagementSystem
+        run: docker compose -f compose.selfhost.yml --env-file .env.selfhost build
+
+      - name: Start self-hosted stack (runs migrations)
+        working-directory: /home/vms_admin/visitorManagementSystem
+        run: docker compose -f compose.selfhost.yml --env-file .env.selfhost up -d
+
+      - name: Wait for local health
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            if curl -fsS http://127.0.0.1:8088/v1/health | grep -q '"status":"ok"'; then
+              echo "Local health OK on attempt $attempt"
+              curl -fsS http://127.0.0.1:8088/v1/health
+              echo
+              exit 0
+            fi
+            echo "Waiting for health ($attempt/36)..."
+            sleep 5
+          done
+          echo "::error::Local health check did not pass within 3 minutes."
+          exit 1
+
+      - name: Verify public site
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            if curl -fsS -o /dev/null https://hatsoff-training.co.in; then
+              echo "Public site OK on attempt $attempt"
+              exit 0
+            fi
+            echo "Waiting for public site ($attempt/12)..."
+            sleep 5
+          done
+          echo "::error::Public site check failed."
+          exit 1
+
+      - name: Deployment summary
+        if: success()
+        run: |
+          {
+            echo "### Self-hosted deployment succeeded"
+            echo "- Previous revision: ${{ steps.current.outputs.previous_sha }}"
+            echo "- Deployed revision: ${{ steps.target.outputs.target_sha }}"
+            echo "- Public URL: https://hatsoff-training.co.in"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect diagnostics on failure
+        if: failure()
+        working-directory: /home/vms_admin/visitorManagementSystem
+        run: |
+          set +e
+          echo "===== docker compose ps ====="
+          docker compose -f compose.selfhost.yml --env-file .env.selfhost ps
+          echo "===== recent api/worker/web logs ====="
+          docker compose -f compose.selfhost.yml --env-file .env.selfhost logs --tail=100 api worker web
+          echo "::error::Deployment failed. No automatic database restore was attempted."
+          echo "Previous revision was: ${{ steps.current.outputs.previous_sha }}"
+          echo "To roll back code manually, re-run this workflow with commit_sha set to the previous revision after reviewing migration compatibility."
+          exit 1
