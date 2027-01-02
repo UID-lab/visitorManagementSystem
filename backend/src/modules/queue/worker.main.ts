@@ -4,7 +4,7 @@ import { relayNotifications } from './notification-outbox';
 import { randomUUID } from 'node:crypto';
 import { StorageService } from '../storage/storage.service';
 import { archiveEvidence } from '../visitors/archive-evidence';
-import { mailConfigured } from '../../common/mail/transport';
+import { mailConfigured, mailErrorDetails } from '../../common/mail/transport';
 import { createServer } from 'node:http';
 import { SQSClient, ReceiveMessageCommand, DeleteMessageCommand } from '@aws-sdk/client-sqs';
 import { logger } from '../../common/logger';
@@ -65,7 +65,7 @@ async function poll(queueUrl: string, handler: (m: any) => Promise<void>, signal
         }
         await sqs.send(new DeleteMessageCommand({ QueueUrl: queueUrl, ReceiptHandle: m.ReceiptHandle! }));
       } catch (e) {
-        logger.error({ errorType: (e as Error).name }, 'worker.handler.failed');
+        logger.error({ errorType: (e as Error).name, ...mailErrorDetails(e) }, 'worker.handler.failed');
       }
     }
   }

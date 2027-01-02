@@ -2,7 +2,7 @@ import { createMailTransport } from '../src/common/mail/transport';
 import { logger } from '../src/common/logger';
 import { runVisitorPassDelivery } from '../src/modules/queue/pass-email';
 
-jest.mock('../src/common/mail/transport', () => ({ createMailTransport: jest.fn(), verifiedSender: () => 'vms@example.test', replyAddress: (a?: string) => a }));
+jest.mock('../src/common/mail/transport', () => ({ createMailTransport: jest.fn(), mailErrorDetails: (e:any)=>({code:e?.code??'SMTP_FAILURE'}), verifiedSender: () => 'vms@example.test', replyAddress: (a?: string) => a }));
 jest.mock('../src/common/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('../src/modules/checkin/pass-token', () => ({ signPass: () => 'signed-token' }));
 

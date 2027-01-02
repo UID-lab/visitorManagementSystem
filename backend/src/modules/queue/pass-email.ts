@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { DataSource, EntityManager } from 'typeorm';
-import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
+import { createMailTransport, mailErrorDetails, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { toBuffer } from 'qrcode';
 import { signPass } from '../checkin/pass-token';
 import { logger } from '../../common/logger';
@@ -102,7 +102,7 @@ export async function sendVisitorPass(transport: Transport, from: string, to: st
       { filename: 'pass-icon.png', content: passIconPng, contentType: 'image/png', cid: iconCid, contentDisposition: 'inline' },
     ],
   });
-  if (!result.accepted.length) throw new Error('Visitor pass recipient was rejected by the mail provider');
+  if (!result.accepted.length) throw Object.assign(new Error('Visitor pass recipient was rejected by the mail provider'), { code: 'SMTP_RECIPIENT_REJECTED' });
   return result.messageId;
 }
 
@@ -145,12 +145,11 @@ export async function runVisitorPassDelivery(db: DataSource, signal?: AbortSigna
           const dead = attempts >= 5;
           await em.query('UPDATE notifications SET status=?,attempts=?,next_retry_at=TIMESTAMPADD(SECOND,?,NOW(6)) WHERE id=?',
             [dead ? 'DEAD' : 'FAILED', attempts, 30 * 2 ** (attempts - 1), job.id]);
-          logger.warn({ notificationId: job.id, attempts }, 'visitor_pass.delivery_failed');
+          logger.warn({ notificationId: job.id, attempts, ...mailErrorDetails(error) }, 'visitor_pass.delivery_failed');
           if (dead) {
-            const code = (error as { code?: string })?.code;
             logger.error({
               event: 'visitor_pass.dead', notificationId: job.id, visitId: job.visitId, template: job.template, attempts,
-              code: typeof code === 'string' && /^[A-Za-z0-9_]+$/.test(code) ? code : 'DELIVERY_FAILURE',
+              ...mailErrorDetails(error),
             }, 'visitor_pass.delivery_dead');
           }
         }

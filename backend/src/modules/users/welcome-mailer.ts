@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createMailTransport, mailConfigured, verifiedSender } from '../../common/mail/transport';
+import { createMailTransport, mailConfigured, mailErrorDetails, verifiedSender } from '../../common/mail/transport';
 import { renderEmail } from '../../common/mail/templates';
 import { logger } from '../../common/logger';
 import { issueSetupLink, welcomeLinkMinutes } from '../auth/reset-link';
@@ -34,7 +34,7 @@ export class WelcomeMailer {
       return { sent: true, permanent: false };
     } catch (error) {
       const code = (error as { code?: string })?.code;
-      logger.warn({ employeeId: id, code: typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code : 'SMTP_FAILURE' }, 'employee.welcome_email_failed');
+      logger.warn({ employeeId: id, ...mailErrorDetails(error) }, 'employee.welcome_email_failed');
       // Configuration problems and rejected recipients will not succeed on a retry.
       return { sent: false, permanent: code === 'SMTP_NOT_CONFIGURED' || code === 'SMTP_RECIPIENT_REJECTED' };
     }

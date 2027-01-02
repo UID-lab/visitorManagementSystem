@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
-import { createMailTransport, replyAddress, verifiedSender } from '../../common/mail/transport';
+import { createMailTransport, mailErrorDetails, replyAddress, verifiedSender } from '../../common/mail/transport';
 import { DataSource, EntityManager } from 'typeorm';
 import { AuthedUser } from '../../common/auth.types';
 import { logger } from '../../common/logger';
@@ -55,7 +55,7 @@ export class PasswordResetService {
       const [request] = await db.query('SELECT requested_at AS requestedAt FROM password_reset_requests WHERE user_id=?', [user.id]);
       return { ...user, requestedAt: request.requestedAt };
     });
-    if (user) void this.notifyAdmins(user).catch(() => logger.warn({ userId: user.id }, 'password_reset.admin_notification_failed'));
+    if (user) void this.notifyAdmins(user).catch(error => logger.warn({ userId: user.id, ...mailErrorDetails(error) }, 'password_reset.admin_notification_failed'));
     return confirmation;
   }
 
@@ -70,8 +70,16 @@ export class PasswordResetService {
     if (!admins.length || !process.env.VISITOR_MAIL_FROM) return;
     const mailer = transport();
     const requestedAt = new Date(user.requestedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
-    for (const { email } of admins) await mailer.sendMail({ from: process.env.VISITOR_MAIL_FROM, to: email,
-      subject: 'HATSOFF password reset request', text: `A staff password reset request was raised at ${requestedAt} IST. Review it in Employee & Admin Management.` });
+    for (const { email } of admins) {
+      try {
+        const result = await mailer.sendMail({ from: process.env.VISITOR_MAIL_FROM, to: email,
+          subject: 'HATSOFF password reset request', text: `A staff password reset request was raised at ${requestedAt} IST. Review it in Employee & Admin Management.` });
+        if (!result.accepted.length) throw Object.assign(new Error('Recipient rejected'), { code: 'SMTP_RECIPIENT_REJECTED' });
+      } catch (error) {
+        // One unreachable admin must not stop notification of the remaining admins.
+        logger.warn({ userId: user.id, ...mailErrorDetails(error) }, 'password_reset.admin_notification_failed');
+      }
+    }
   }
 
   async pending(actor: AuthedUser) {
@@ -114,9 +122,9 @@ export class PasswordResetService {
     try {
       const result = await transport().sendMail({ from: process.env.NODE_ENV === 'production' ? verifiedSender() : admin.email,
         replyTo: replyAddress(admin.email), to: user.email, subject: 'Set a new HATSOFF password', ...content });
-      if (!result.accepted.length) throw new Error('Recipient rejected');
-    } catch {
-      logger.warn({ userId: id, adminId: actor.userId }, 'password_reset.delivery_failed');
+      if (!result.accepted.length) throw Object.assign(new Error('Recipient rejected'), { code: 'SMTP_RECIPIENT_REJECTED' });
+    } catch (error) {
+      logger.warn({ userId: id, adminId: actor.userId, ...mailErrorDetails(error) }, 'password_reset.delivery_failed');
       await this.revokeUndelivered(id, token, prepared.previousStatus, Boolean(Number(user.mustChange)));
       // The administrator must see the failure; the unusable token has been withdrawn so the request can be retried.
       throw new ServiceUnavailableException('The mail server could not send the reset link');

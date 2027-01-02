@@ -2,7 +2,7 @@ import { Settings } from 'luxon';
 import { createMailTransport } from '../src/common/mail/transport';
 import { ReportsService, reportPeriod } from '../src/modules/reports/reports.service';
 
-jest.mock('../src/common/mail/transport', () => ({ createMailTransport: jest.fn(), mailConfigured: () => true }));
+jest.mock('../src/common/mail/transport', () => ({ createMailTransport: jest.fn(), mailConfigured: () => true, mailErrorDetails: (e: any) => ({ code: e?.code ?? 'SMTP_FAILURE' }) }));
 
 // "Now" is 2026-12-18 10:30 IST, so yesterday is 2026-12-17.
 const realNow = Settings.now;
@@ -17,7 +17,7 @@ const visits = Array.from({ length: 8 }, (_, index) => {
 });
 
 function setup() {
-  const sendMail = jest.fn().mockResolvedValue({});
+  const sendMail = jest.fn().mockResolvedValue({ accepted: ['admin@example.test'] });
   jest.mocked(createMailTransport).mockReturnValue({ sendMail } as any);
   const writes: unknown[][] = [];
   const query = jest.fn(async (sql: string, params: any[] = []) => {
@@ -57,5 +57,12 @@ describe('weekly report', () => {
     await (service as any).deliver('daily', 'branch:b1', [branch], false, false);
     await (service as any).deliver('weekly', 'branch:b1', [branch], false, false);
     expect(writes).toEqual([['branch:b1', '2026-12-17'], ['weekly:branch:b1', '2026-12-17']]);
+  });
+
+  it('does not report sent when the provider rejects every recipient', async () => {
+    const { sendMail, service, writes } = setup();
+    sendMail.mockResolvedValue({ accepted: [], rejected: ['admin@example.test'] });
+    await expect(service.sendWeekly(branch, false)).rejects.toThrow('rejected');
+    expect(writes).toEqual([]);
   });
 });

@@ -27,7 +27,7 @@ describe('Employee directory (HTTP integration)', () => {
   }
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false, sendAll: async (list: { id: string }[]) => new Map(list.map(item => [item.id, true])) }).compile();
+    const module = await Test.createTestingModule({ imports: [require('../src/app.module').AppModule] }).overrideProvider(WelcomeMailer).useValue({ send: async () => false, sendWithRetry: async () => false, sendAll: async (list: { id: string }[]) => new Map(list.map(item => [item.id, true])) }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.setGlobalPrefix('v1');
