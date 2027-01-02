@@ -64,14 +64,14 @@ describe('single employee creation welcome email status', () => {
   const input = { ...row(1), branchId: 'b1', role: 'HOST' } as any;
 
   it('reports "sent" only when the mail server accepted the message', async () => {
-    const welcome = { send: jest.fn().mockResolvedValue(true) };
+    const welcome = { sendWithRetry: jest.fn().mockResolvedValue(true) };
     const { service } = setup(welcome);
     await expect(service.create(admin, input)).resolves.toMatchObject({ welcomeEmailSent: true, welcomeEmail: 'sent' });
-    expect(welcome.send).toHaveBeenCalledWith(expect.any(String), 'Host 1', 'host1@example.test');
+    expect(welcome.sendWithRetry).toHaveBeenCalledWith(expect.any(String), 'Host 1', 'host1@example.test');
   });
 
   it('keeps the account and reports "failed" when the email could not be sent', async () => {
-    const welcome = { send: jest.fn().mockResolvedValue(false) };
+    const welcome = { sendWithRetry: jest.fn().mockResolvedValue(false) };
     const { em, service } = setup(welcome);
     await expect(service.create(admin, input)).resolves.toMatchObject({ welcomeEmailSent: false, welcomeEmail: 'failed' });
     expect(inserts(em)).toHaveLength(1);

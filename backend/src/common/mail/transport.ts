@@ -22,6 +22,16 @@ export function replyAddress(address?: string): string | undefined {
   return address && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(address) && !/[\r\n]/.test(address) ? address : undefined;
 }
 
+/** Sanitized SMTP failure details safe to log: never the provider message/response, which can echo addresses. */
+export function mailErrorDetails(error: unknown): { code: string; responseCode?: number; command?: string } {
+  const e = error as { code?: unknown; responseCode?: unknown; command?: unknown } | null;
+  return {
+    code: typeof e?.code === 'string' && /^[A-Za-z0-9_]+$/.test(e.code) ? e.code : 'SMTP_FAILURE',
+    ...(typeof e?.responseCode === 'number' ? { responseCode: e.responseCode } : {}),
+    ...(typeof e?.command === 'string' && /^[A-Z ]+$/.test(e.command) ? { command: e.command } : {}),
+  };
+}
+
 let sesClient: SESv2Client | undefined;
 
 export function createMailTransport() {

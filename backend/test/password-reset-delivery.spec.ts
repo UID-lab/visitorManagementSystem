@@ -5,7 +5,7 @@ import { PasswordResetService } from '../src/modules/auth/password-reset.service
 jest.mock('argon2', () => ({ hash: jest.fn() }));
 jest.mock('../src/common/redis.module', () => ({ redisClient: { set: jest.fn().mockResolvedValue('OK') } }));
 jest.mock('../src/common/mail/transport', () => ({
-  createMailTransport: jest.fn(), replyAddress: (a?: string) => a, verifiedSender: () => 'vms@example.test',
+  createMailTransport: jest.fn(), mailErrorDetails: (e:any)=>({code:e?.code??'SMTP_FAILURE'}), replyAddress: (a?: string) => a, verifiedSender: () => 'vms@example.test',
 }));
 
 const actor = { userId: 'admin', tenantId: 't1', roles: [{ roleCode: 'SUPER_ADMIN', branchId: null }] } as any;

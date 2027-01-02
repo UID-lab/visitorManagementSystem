@@ -73,10 +73,22 @@ export function assertProductionConfig() {
   }
   if (emailProvider() === 'ses' && !process.env.SQS_SES_EVENTS_URL?.startsWith('https://'))
     throw new Error('SQS_SES_EVENTS_URL must be an HTTPS queue URL for the SES provider');
+  for (const key of ['VISITOR_MAIL_FROM', 'REPORTS_FROM']) {
+    const sender = process.env[key]!;
+    const address = sender.match(/<([^<>]+)>/)?.[1] ?? sender.trim();
+    if (!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(address))
+      throw new Error(`${key} must contain a valid email address`);
+  }
   if (emailProvider() === 'smtp') {
     if (!process.env.SMTP_URL) throw new Error('SMTP_URL is required for the SMTP provider');
+    if (process.env.SMTP_URL.includes('REPLACE_')) throw new Error('SMTP_URL still contains a REPLACE_ placeholder');
     const smtp = new URL(process.env.SMTP_URL);
     if (smtp.protocol !== 'smtps:' && (smtp.protocol !== 'smtp:' || smtp.searchParams.get('requireTLS') !== 'true'))
       throw new Error('SMTP_URL must use implicit TLS or require STARTTLS');
+    const host = smtp.hostname.toLowerCase();
+    if (host.endsWith('.invalid') || host === 'example.com' || host.endsWith('.example.com'))
+      throw new Error('SMTP_URL host is a placeholder, not a real mail server');
+    if (selfhosted && (!smtp.username || !smtp.password))
+      throw new Error('SMTP_URL must include username and password credentials in self-hosted production');
   }
 }

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DateTime } from 'luxon';
-import { createMailTransport, mailConfigured } from '../../common/mail/transport';
+import { createMailTransport, mailConfigured, mailErrorDetails } from '../../common/mail/transport';
 import { DataSource } from 'typeorm';
 
 const zone = process.env.WEEKLY_REPORT_TIMEZONE || 'Asia/Kolkata';
@@ -153,7 +153,7 @@ export class ReportsService {
       )).length) return { sent: false, reason: 'Scheduled report already sent' };
 
       const reports = await Promise.all(branches.map(item => this.activity(item, from, to)));
-      await createMailTransport().sendMail({
+      const result = await createMailTransport().sendMail({
         from: process.env.REPORTS_FROM || 'reports@hal.example.com',
         bcc: recipients.map(item => item.email),
         subject: `Hatsoff VMS ${kind} report · ${tenantWide ? 'All branches' : branch.name}${manual ? ' (manual)' : ''}`,
@@ -163,10 +163,14 @@ export class ReportsService {
           filename: `${report.branch.id}-visitor-statistics-${periodLabel.replace(' to ', '_to_')}.csv`, content: this.csv(report), contentType: 'text/csv',
         })),
       });
+      if (!result.accepted?.length) {
+        this.logger.error(`report delivery rejected for ${scope}: ${JSON.stringify(mailErrorDetails({ code: 'SMTP_RECIPIENT_REJECTED' }))}`);
+        throw new ServiceUnavailableException('The mail server rejected the report recipients');
+      }
       if (!manual) await runner.query(
         'INSERT INTO daily_report_deliveries (scope_key, period_end) VALUES (?,?)', [dedupeScope, to],
       );
-      return { sent: true, recipientCount: recipients.length };
+      return { sent: true, recipientCount: result.accepted.length };
     } finally {
       try { await runner.query('SELECT RELEASE_LOCK(?)', [lock]); }
       finally { await runner.release(); }

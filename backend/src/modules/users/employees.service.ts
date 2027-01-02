@@ -71,7 +71,7 @@ export class EmployeesService {
     const passwordHash = await argon2.hash(input.password);
     const id = await this.write(user, em => this.insert(em, user, input, passwordHash));
     // The account exists regardless of the outcome; report exactly what happened to the email.
-    const welcomeEmailSent = await this.welcome.send(id, input.fullName, input.email.toLowerCase());
+    const welcomeEmailSent = await this.welcome.sendWithRetry(id, input.fullName, input.email.toLowerCase());
     return { id, welcomeEmailSent, welcomeEmail: (welcomeEmailSent ? 'sent' : 'failed') as WelcomeStatus };
   }
 

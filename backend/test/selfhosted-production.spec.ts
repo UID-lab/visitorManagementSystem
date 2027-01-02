@@ -21,7 +21,7 @@ const config = {
   SQS_NOTIFICATIONS_URL: 'http://elasticmq:9324/queue/hal-vms-notifications',
   SQS_JOBS_URL: 'http://elasticmq:9324/queue/hal-vms-jobs',
   EMAIL_PROVIDER: 'smtp',
-  SMTP_URL: 'smtps://mail.example.com:465',
+  SMTP_URL: 'smtps://resend:fixture-key@smtp.resend.com:465',
   VISITOR_MAIL_FROM: 'visitors@example.com',
   REPORTS_FROM: 'reports@example.com',
   RESET_PUBLIC_ORIGIN: 'https://hatsoff-training.co.in',
@@ -39,7 +39,7 @@ it('accepts self-hosted production without AWS services, DB TLS CA, or a documen
 it('accepts STARTTLS SMTP and an optional DB TLS CA', () => {
   jest.replaceProperty(process, 'env', {
     ...config,
-    SMTP_URL: 'smtp://mail.example.com:587?requireTLS=true',
+    SMTP_URL: 'smtp://resend:fixture-key@smtp.resend.com:587?requireTLS=true',
     DB_TLS_CA: '/run/certs/mysql-ca.pem',
   });
   expect(assertProductionConfig).not.toThrow();
@@ -52,7 +52,13 @@ it.each([
   ['IDENTITY_DATA_KEY', 'not-a-key'],
   ['DB_NAME', 'hal_vms_bootstrap'],
   ['EMAIL_PROVIDER', 'ses'],
-  ['SMTP_URL', 'smtp://mail.example.com:587'],
+  ['SMTP_URL', 'smtp://resend:fixture-key@smtp.resend.com:587'],
+  ['SMTP_URL', 'smtps://resend:fixture-key@smtp.invalid:465'],
+  ['SMTP_URL', 'smtps://resend:REPLACE_WITH_RESEND_API_KEY@smtp.resend.com:465'],
+  ['SMTP_URL', 'smtps://resend@smtp.resend.com:465'],
+  ['SMTP_URL', 'smtps://smtp.resend.com:465'],
+  ['VISITOR_MAIL_FROM', 'not-an-email'],
+  ['REPORTS_FROM', 'HATSOFF <reports@>'],
   ['RESET_PUBLIC_ORIGIN', 'http://hatsoff-training.co.in'],
   ['AWS_ENDPOINT', 'https://sqs.ap-south-1.amazonaws.com'],
   ['SQS_JOBS_URL', 'https://sqs.ap-south-1.amazonaws.com/123/hal-vms-jobs'],
